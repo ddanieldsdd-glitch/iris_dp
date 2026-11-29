@@ -123,8 +123,23 @@
   frame.style.cssText = 'position:absolute;border:2px solid rgba(232,150,63,.9);box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none;display:none';
   const frameLabel = document.createElement('div');
   frameLabel.style.cssText = 'position:absolute;left:6px;top:4px;color:#e8963f;font:600 12px -apple-system,system-ui,sans-serif';
+  // El calco (ST.2): una foto de la localización en transparencia dentro
+  // del marco, para encajar la cámara con ella y modelar encima.
+  const calco = document.createElement('img');
+  calco.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5;display:none;pointer-events:none';
+  frame.appendChild(calco);
   frame.appendChild(frameLabel);
   document.body.appendChild(frame);
+  function setCalco(o) {
+    if (!o || !o.src) {
+      calco.style.display = 'none';
+      calco.removeAttribute('src');
+      return;
+    }
+    if (calco.getAttribute('src') !== o.src) calco.src = o.src;
+    calco.style.opacity = String(o.opacity === undefined ? 0.5 : o.opacity);
+    calco.style.display = 'block';
+  }
   let camView = null;
   let selectedBox = null;
 
@@ -151,7 +166,7 @@
       g.fillText(t, 64, 66);
       const tx = new THREE.CanvasTexture(c);
       tx.colorSpace = THREE.SRGBColorSpace;
-      return new THREE.MeshBasicMaterial({ map: tx });
+      return new THREE.MeshBasicMaterial({ map: tx, toneMapped: false });
     }),
   );
   cubeScene.add(cubeMesh);
@@ -194,6 +209,76 @@
   // Aro para girar y flecha para subir lo seleccionado (como en Unreal).
   let gizmo = null;
   const UP = new THREE.Vector3(0, 1, 0);
+
+  // ── El gizmo como Unreal (UI.4) ────────────────────────────────────────
+  // Q elegir, W mover por ejes, E girar, R escalar; sin modo, lo de antes
+  // (arrastrar mueve, aro y flecha). El imán redondea lo que se arrastra:
+  // metros al mover, grados al girar y veces al escalar (0 = sin imán).
+  let gizmoMode = 'all';
+  const snap = { move: 0, rotate: 0, scale: 0 };
+  let scalableIds = new Set();
+  const snapTo = (v, step) => (step > 0 ? Math.round(v / step) * step : v);
+  function setGizmoMode(m) {
+    gizmoMode = ['select', 'move', 'rotate', 'scale', 'all'].includes(m) ? m : 'all';
+    if (selectedId) highlight(selectedId);
+  }
+
+  // Dibujar a mano (ST.2): paredes, un suelo o un volumen, tocando sus
+  // esquinas en el suelo. Tocar la primera cierra; Intro, doble toque o
+  // «Terminar» en la app acaban. La app pega los puntos y crea las piezas.
+  let drawing = null;
+  const drawMat = new THREE.LineBasicMaterial({ color: 0xe8963f, depthTest: false, transparent: true });
+  const drawDot = new THREE.MeshBasicMaterial({ color: 0xe8963f, depthTest: false, transparent: true });
+  function setDrawing(kind) {
+    if (drawing) {
+      scene.remove(drawing.group);
+      dispose(drawing.group);
+      drawing = null;
+    }
+    renderer.domElement.style.cursor = kind ? 'crosshair' : '';
+    if (!kind) return;
+    const group = new THREE.Group();
+    const line = new THREE.Line(new THREE.BufferGeometry(), drawMat);
+    line.renderOrder = 998;
+    group.add(line);
+    scene.add(group);
+    drawing = { kind, closed: kind !== 'walls', pts: [], group, line, cursor: null };
+  }
+  function drawLayout() {
+    if (!drawing) return;
+    const pts = drawing.pts.map((p) => p.clone());
+    if (drawing.cursor) pts.push(drawing.cursor.clone());
+    if (drawing.closed && pts.length > 2) pts.push(pts[0].clone());
+    drawing.line.geometry.dispose();
+    drawing.line.geometry = new THREE.BufferGeometry().setFromPoints(pts.map((p) => p.clone().setY(p.y + 0.01)));
+  }
+  function drawClick(e) {
+    const p = onPlane(e, 0);
+    if (!p) return;
+    const first = drawing.pts[0];
+    if (first && drawing.pts.length > 2) {
+      const a = first.clone().project(cam), { w, h } = size();
+      const px = Math.hypot((a.x + 1) / 2 * w - e.clientX, (1 - a.y) / 2 * h - e.clientY);
+      if (px < 14) {
+        drawing.pts.push(first.clone());
+        finishDraw();
+        return;
+      }
+    }
+    drawing.pts.push(p);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), drawDot);
+    dot.position.copy(p);
+    dot.renderOrder = 999;
+    drawing.group.add(dot);
+    drawLayout();
+  }
+  function finishDraw() {
+    if (!drawing) return;
+    const d = drawing;
+    setDrawing(null);
+    post({ type: 'drawn', kind: d.kind, pts: d.pts.map((p) => [p.x, -p.z]) });
+  }
+  renderer.domElement.addEventListener('dblclick', () => { if (drawing) finishDraw(); });
 
   // Colocar algo nuevo (ED.2): una diana naranja sigue al puntero por el
   // suelo y el toque dice dónde va.
@@ -249,9 +334,21 @@
     const cmd = e.metaKey || e.ctrlKey;
     let key = null;
     if (e.code === 'Escape') key = 'escape';
+    else if (drawing && (e.code === 'Enter' || e.code === 'NumpadEnter')) { e.preventDefault(); finishDraw(); return; }
     else if (!cmd && (e.code === 'Delete' || e.code === 'Backspace')) key = 'delete';
     else if (cmd && e.code === 'KeyD') key = 'duplicate';
     else if (cmd && e.code === 'KeyZ') key = e.shiftKey ? 'redo' : 'undo';
+    // Plano a plano y entornos del estudio (ST.1, ST.4).
+    else if (!cmd && e.code === 'ArrowRight') key = 'next';
+    else if (!cmd && e.code === 'ArrowLeft') key = 'prev';
+    else if (!cmd && /^Digit[12]$/.test(e.code)) key = 'workspace' + e.code.slice(5);
+    else if (!cmd && !e.altKey && /^Key[QWER]$/.test(e.code)) {
+      const mode = { KeyQ: 'select', KeyW: 'move', KeyE: 'rotate', KeyR: 'scale' }[e.code];
+      e.preventDefault();
+      setGizmoMode(mode);
+      post({ type: 'gizmo', mode });
+      return;
+    }
     if (!key) return;
     e.preventDefault();
     post({ type: 'key', key });
@@ -304,7 +401,7 @@
   }
 
   renderer.domElement.addEventListener('pointermove', (e) => {
-    if (!fly) return;
+    if (!fly || fly.keysOnly) return;
     e.stopImmediatePropagation();
     fly.yaw -= e.movementX * 0.0035;
     fly.pitch = Math.min(Math.max(fly.pitch - e.movementY * 0.0035, -1.5), 1.5);
@@ -312,9 +409,11 @@
   }, true);
 
   renderer.domElement.addEventListener('pointerup', (e) => {
-    if (fly && e.button === 2) {
+    if (fly && !fly.keysOnly && e.button === 2) {
       e.stopImmediatePropagation();
       endFly();
+      // Por la cámara del plano: la cámara se queda donde se ha volado.
+      if (camView) poseNow();
     }
   }, true);
 
@@ -369,16 +468,46 @@
       return;
     }
     down = { x, y };
-    // Colocando algo nuevo (ED.2): el toque es para soltarlo.
-    if (placing) return;
-    // ¿Empieza un arrastre? El aro o la flecha, el asa de puntería, o lo ya
-    // seleccionado.
-    const gHit = gizmo && rayAt(e).intersectObject(gizmo, true).find((h) => h.object.userData.gizmo);
-    if (gHit) {
+    // Colocando algo nuevo (ED.2) o dibujando: el toque es para eso.
+    if (placing || drawing) return;
+    // ¿Empieza un arrastre? Un vértice, el aro o la flecha, el asa de
+    // puntería, o lo ya seleccionado.
+    const vHit = vtx && rayAt(e).intersectObjects(vtx.handles, false)[0];
+    const gHit = !vHit && gizmo && rayAt(e).intersectObject(gizmo, true).find((h) => h.object.userData.gizmo);
+    if (vHit) {
+      const at = onPlane(e, vtx.z);
+      if (at) drag = { mode: 'vertex', target: vHit.object, plane: vtx.z, start: at.clone(), last: at, alt: e.altKey };
+    } else if (gHit) {
       const t = gizmo.userData.target, g = gizmo.userData;
-      if (gHit.object.userData.gizmo === 'rotate') {
+      const kind = gHit.object.userData.gizmo;
+      if (kind === 'rotate') {
         const at = onPlane(e, g.ringY);
-        if (at) drag = { mode: 'rotate', target: t, plane: g.ringY, last: angleAround(at, g.center), total: 0 };
+        if (at) drag = { mode: 'rotate', target: t, plane: g.ringY, last: angleAround(at, g.center), total: 0, applied: 0 };
+      } else if (kind === 'plane') {
+        // El cuadrado amarillo: libre por el suelo.
+        const at = onPlane(e, g.center.y);
+        if (at) drag = { mode: 'move', target: t, plane: g.center.y, start: at.clone(), last: at };
+      } else if (kind === 'axis') {
+        // Mover por un eje: x (rojo) o el fondo de la planta (verde).
+        const at = onPlane(e, g.center.y);
+        if (at) drag = { mode: 'axis', target: t, axis: gHit.object.userData.axis.clone(), plane: g.center.y, start: at.clone(), total: 0, applied: 0 };
+      } else if (kind === 'scale') {
+        const axis = gHit.object.userData.axis;
+        const n = new THREE.Vector3();
+        cam.getWorldDirection(n);
+        n.y = 0;
+        if (n.lengthSq() < 1e-6) n.set(0, 0, 1);
+        const vplane = new THREE.Plane().setFromNormalAndCoplanarPoint(n.normalize(), g.center);
+        const at = axis === 'up'
+          ? rayAt(e).ray.intersectPlane(vplane, new THREE.Vector3())
+          : onPlane(e, g.center.y);
+        if (at) {
+          drag = {
+            mode: 'scale', target: t, axis, dir: gHit.object.userData.dir, vplane,
+            plane: g.center.y, start: at.clone(), sx: e.clientX,
+            half: g.half, scale0: t.scale.clone(), k: [1, 1, 1],
+          };
+        }
       } else {
         const n = new THREE.Vector3();
         cam.getWorldDirection(n);
@@ -394,7 +523,7 @@
     } else if (selectedId) {
       const hit = rayAt(e).intersectObjects(picks, true).find((i) => idOf(i.object) === selectedId && visible(i.object));
       const target = hit && picks.find((o) => o.userData.id === selectedId);
-      if (target && target.userData.movable) {
+      if (target && target.userData.movable && gizmoMode !== 'select' && gizmoMode !== 'scale') {
         const y0 = target.userData.dragY !== undefined ? target.userData.dragY : 0;
         const at = onPlane(e, y0);
         if (at) drag = { mode: 'move', target, plane: y0, start: at.clone(), last: at };
@@ -404,10 +533,64 @@
       e.stopImmediatePropagation();
       controls.enabled = false;
       renderer.domElement.setPointerCapture(e.pointerId);
+      if (gHit) dimGizmoBut(gHit.object.userData);
     }
   }, true);
 
+  // ── Lo que cambia, junto al cursor (UI.7) ───────────────────────────────
+  const hud = document.createElement('div');
+  Object.assign(hud.style, {
+    position: 'fixed', pointerEvents: 'none', display: 'none', zIndex: 20,
+    background: 'rgba(16,18,20,0.88)', color: '#fff', font: '600 12px -apple-system, sans-serif',
+    padding: '3px 7px', borderRadius: '5px', whiteSpace: 'nowrap',
+  });
+  document.body.appendChild(hud);
+  const num = (v) => v.toFixed(2).replace('.', ',');
+  const signed = (v) => (v >= 0 ? '+' : '−') + num(Math.abs(v));
+  function hudText(d) {
+    switch (d.mode) {
+      case 'axis':
+        return (d.axis.x !== 0 ? 'X ' : 'Y ') + signed(d.applied) + ' m';
+      case 'move':
+        if (!d.start || !d.last) return '';
+        return 'X ' + signed(snapTo(d.last.x - d.start.x, snap.move)) + ' m · Y ' + signed(-snapTo(d.last.z - d.start.z, snap.move)) + ' m';
+      case 'rotate':
+        return 'Giro ' + (d.applied <= 0 ? '+' : '−') + Math.round(Math.abs(d.applied) * 180 / Math.PI) + '°';
+      case 'lift':
+        return 'Z ' + signed(d.total) + ' m';
+      case 'scale': {
+        const name = { x: 'Ancho', z: 'Fondo', up: 'Alto', all: 'Escala' }[d.axis] || 'Escala';
+        const k = d.axis === 'x' ? d.k[0] : d.axis === 'up' ? d.k[1] : d.axis === 'z' ? d.k[2] : d.k[0];
+        return name + ' ×' + num(k);
+      }
+    }
+    return '';
+  }
+  function showHud(e) {
+    const text = drag ? hudText(drag) : '';
+    if (!text) { hud.style.display = 'none'; return; }
+    hud.textContent = text;
+    hud.style.left = (e.clientX + 16) + 'px';
+    hud.style.top = (e.clientY + 14) + 'px';
+    hud.style.display = 'block';
+  }
+  // Mientras se arrastra un eje, los demás se apagan.
+  function dimGizmoBut(data) {
+    if (!gizmo) return;
+    gizmo.traverse((o) => {
+      const m = o.material;
+      if (!m || m.visible === false || !o.userData.gizmo) return;
+      const same = o.userData.gizmo === data.gizmo && o.userData.axis === data.axis;
+      m.opacity = same ? 1 : 0.22;
+    });
+  }
+
   renderer.domElement.addEventListener('pointermove', (e) => {
+    if (drag) requestAnimationFrame(() => showHud(e));
+    if (drawing && drawing.pts.length) {
+      drawing.cursor = onPlane(e, 0);
+      drawLayout();
+    }
     if (placing && placeGhost) {
       const p = onPlane(e, 0);
       placeGhost.visible = !!p;
@@ -434,7 +617,44 @@
       if (d < -Math.PI) d += 2 * Math.PI;
       drag.last = a;
       drag.total += d;
-      drag.target.rotateOnWorldAxis(UP, d);
+      const want = snapTo(drag.total, snap.rotate * Math.PI / 180);
+      drag.target.rotateOnWorldAxis(UP, want - drag.applied);
+      drag.applied = want;
+      if (selectedBox) selectedBox.update();
+      return;
+    }
+    if (drag.mode === 'axis') {
+      const at = onPlane(e, drag.plane);
+      if (!at) return;
+      drag.total = at.clone().sub(drag.start).dot(drag.axis);
+      const want = snapTo(drag.total, snap.move);
+      const step = drag.axis.clone().multiplyScalar(want - drag.applied);
+      drag.applied = want;
+      drag.target.position.add(step);
+      if (gizmo) {
+        gizmo.position.add(step);
+        gizmo.userData.center.add(step);
+      }
+      if (selectedBox) selectedBox.update();
+      return;
+    }
+    if (drag.mode === 'scale') {
+      let k;
+      if (drag.axis === 'all') {
+        k = 1 + (e.clientX - drag.sx) / 200;
+      } else if (drag.axis === 'up') {
+        const p = rayAt(e).ray.intersectPlane(drag.vplane, new THREE.Vector3());
+        if (!p) return;
+        k = 1 + (p.y - drag.start.y) / Math.max(0.05, drag.half[1] * 2);
+      } else {
+        const at = onPlane(e, drag.plane);
+        if (!at) return;
+        const i = drag.axis === 'x' ? 0 : 2;
+        k = 1 + at.clone().sub(drag.start).dot(drag.dir) / Math.max(0.05, drag.half[i]);
+      }
+      k = Math.max(0.05, snap.scale > 0 ? Math.max(snap.scale, snapTo(k, snap.scale)) : k);
+      drag.k = drag.axis === 'all' ? [k, k, k] : drag.axis === 'x' ? [k, 1, 1] : drag.axis === 'up' ? [1, k, 1] : [1, 1, k];
+      drag.target.scale.set(drag.scale0.x * drag.k[0], drag.scale0.y * drag.k[1], drag.scale0.z * drag.k[2]);
       if (selectedBox) selectedBox.update();
       return;
     }
@@ -447,6 +667,7 @@
       gizmo.position.add(new THREE.Vector3(d.x, 0, d.z));
       gizmo.userData.center.add(new THREE.Vector3(d.x, 0, d.z));
     }
+    if (drag.mode === 'vertex') vtxLayout(drag.target);
     if (drag.mode === 'aim' && aimHandle.userData.line) {
       const pos = aimHandle.userData.line.geometry.attributes.position;
       pos.setXYZ(1, aimHandle.position.x, aimHandle.position.y, aimHandle.position.z);
@@ -456,6 +677,7 @@
   });
 
   renderer.domElement.addEventListener('pointerup', (e) => {
+    hud.style.display = 'none';
     if (drag) {
       const d = drag;
       drag = null;
@@ -463,12 +685,32 @@
       controls.enabled = true;
       if (d.mode === 'move') {
         const dx = d.last.x - d.start.x, dz = d.last.z - d.start.z;
-        if (Math.hypot(dx, dz) > 0.01) post({ type: 'move', id: selectedId, dx, dy: -dz });
+        const sdx = snapTo(dx, snap.move), sdz = snapTo(dz, snap.move);
+        if (Math.hypot(sdx, sdz) > 0.01) post({ type: 'move', id: selectedId, dx: sdx, dy: -sdz });
       } else if (d.mode === 'rotate') {
         // En planta el giro va al revés que en three (y hacia el fondo).
-        if (Math.abs(d.total) > 0.002) post({ type: 'rotate', id: selectedId, deg: -d.total * 180 / Math.PI });
+        if (Math.abs(d.applied) > 0.002) post({ type: 'rotate', id: selectedId, deg: -d.applied * 180 / Math.PI });
+      } else if (d.mode === 'axis') {
+        const m = d.axis.clone().multiplyScalar(d.applied);
+        if (Math.abs(d.applied) > 0.005) post({ type: 'move', id: selectedId, dx: m.x, dy: -m.z });
+      } else if (d.mode === 'scale') {
+        // Ancho (x local), alto y fondo (z local): la app lo pasa a medidas.
+        const [kx, ky, kz] = d.k;
+        if (Math.abs(kx - 1) + Math.abs(ky - 1) + Math.abs(kz - 1) > 0.005) {
+          post({ type: 'scale', id: selectedId, sx: kx, sy: kz, sz: ky });
+        } else {
+          d.target.scale.copy(d.scale0);
+        }
       } else if (d.mode === 'lift') {
         if (Math.abs(d.total) > 0.005) post({ type: 'lift', id: selectedId, dz: d.total });
+      } else if (d.mode === 'vertex') {
+        const h = d.target, moved = d.last.distanceTo(d.start) > 0.01;
+        if (!moved && d.alt && !h.userData.mid) {
+          // Alt y toque: se quita ese vértice.
+          post({ type: 'vertexRemove', id: vtx.id, i: h.userData.i });
+        } else if (moved) {
+          post({ type: 'vertex', id: vtx.id, i: h.userData.i, insert: !!h.userData.mid, x: h.position.x, y: -h.position.z });
+        }
       } else {
         const p = aimHandle.position;
         post({ type: 'aim', id: selectedId, x: p.x, y: -p.z, z: p.y });
@@ -479,6 +721,10 @@
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     down = null;
     if (moved > 5) return;
+    if (drawing) {
+      drawClick(e);
+      return;
+    }
     if (placing) {
       const p = onPlane(e, 0);
       if (p) post({ type: 'place', x: p.x, y: -p.z });
@@ -495,6 +741,195 @@
     highlight(id);
     post({ type: 'select', id });
   });
+
+  // ── La cámara del plano en la mano (ST.4) ──────────────────────────────
+  // Mirando por una cámara, el visor es su visor: arrastrar mira (como una
+  // cabeza de trípode), W A S D Q E la mueven, la rueda avanza y, en el
+  // iPad, dos dedos la desplazan y pellizcar avanza. Al soltar, la nueva
+  // posición va a la app, que mueve la cámara de la planta.
+  let look = null;
+  const touches = new Map();
+  let poseTimer = null;
+
+  function poseNow() {
+    if (!camView) return;
+    const f = new THREE.Vector3();
+    cam.getWorldDirection(f);
+    post({
+      type: 'camPose',
+      id: camView.id,
+      x: cam.position.x,
+      y: -cam.position.z,
+      h: cam.position.y - camView.z0,
+      yawDeg: Math.atan2(f.x, -f.z) * 180 / Math.PI,
+      tiltDeg: Math.asin(clamp(f.y, -1, 1)) * 180 / Math.PI,
+    });
+  }
+
+  // Grabar un movimiento (ST.4): mientras se graba, la pose de la cámara
+  // quince veces por segundo; al parar, la toma va a la app. «Ver la toma»
+  // la repite en el visor.
+  let rec = null, play = null;
+  function poseSample(t) {
+    const f = new THREE.Vector3();
+    cam.getWorldDirection(f);
+    return [
+      +t.toFixed(3), cam.position.x, -cam.position.z, cam.position.y - camView.z0,
+      Math.atan2(f.x, -f.z) * 180 / Math.PI, Math.asin(clamp(f.y, -1, 1)) * 180 / Math.PI,
+    ];
+  }
+  function setRecording(on) {
+    if (on && camView) {
+      play = null;
+      rec = { t0: performance.now(), id: camView.id, s: [], next: 0 };
+      return;
+    }
+    if (!rec) return;
+    const r = rec;
+    rec = null;
+    if (camView && camView.id === r.id) r.s.push(poseSample((performance.now() - r.t0) / 1000));
+    post({ type: 'camMove', id: r.id, samples: r.s });
+  }
+  function stepRecording(now) {
+    if (!rec) return;
+    if (!camView || camView.id !== rec.id) { setRecording(false); return; }
+    const t = (now - rec.t0) / 1000;
+    if (t >= rec.next && rec.s.length < 1800) {
+      rec.s.push(poseSample(t));
+      rec.next = t + 1 / 15;
+    }
+  }
+  function setPlaying(o) {
+    play = o && camView && Array.isArray(o.samples) && o.samples.length > 1
+      ? { s: o.samples, t0: performance.now() }
+      : null;
+    if (play) { rec = null; look = null; }
+  }
+  function stepPlaying(now) {
+    if (!play || !camView) { play = null; return; }
+    const t = (now - play.t0) / 1000, s = play.s;
+    let i = 0;
+    while (i < s.length - 2 && s[i + 1][0] < t) i++;
+    const a = s[i], b = s[i + 1];
+    const k = clamp((t - a[0]) / Math.max(b[0] - a[0], 1e-3), 0, 1);
+    const L = (j) => a[j] + (b[j] - a[j]) * k;
+    let dy = b[4] - a[4];
+    if (dy > 180) dy -= 360;
+    if (dy < -180) dy += 360;
+    const yaw = (a[4] + dy * k) * Math.PI / 180, tilt = L(5) * Math.PI / 180;
+    cam.position.set(L(1), camView.z0 + L(3), -L(2));
+    cam.quaternion.setFromEuler(new THREE.Euler(tilt, -yaw, 0, 'YXZ'));
+    aimTarget();
+    if (t >= s[s.length - 1][0]) { play = null; post({ type: 'played' }); }
+  }
+
+  function poseSoon() {
+    clearTimeout(poseTimer);
+    poseTimer = setTimeout(poseNow, 280);
+  }
+
+  function aimTarget() {
+    const f = new THREE.Vector3();
+    cam.getWorldDirection(f);
+    controls.target.copy(cam.position).add(f.multiplyScalar(5));
+  }
+
+  function pilotMove(v) {
+    cam.position.add(v);
+    controls.target.add(v);
+    poseSoon();
+  }
+
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (!camView) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) {
+      // Dos dedos: desplazar y avanzar, no mirar.
+      const [a, b] = [...touches.values()];
+      look = { two: true, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dist: Math.hypot(a.x - b.x, a.y - b.y), moved: false };
+      controls.enabled = false;
+      return;
+    }
+    if (e.button !== 0 || placing || drawing || measuring || brushing || fly) return;
+    const euler = new THREE.Euler().setFromQuaternion(cam.quaternion, 'YXZ');
+    look = { x: e.clientX, y: e.clientY, yaw: euler.y, pitch: euler.x, moved: false };
+    controls.enabled = false;
+  }, true);
+
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!look || !camView) return;
+    if (look.two) {
+      if (touches.size < 2) return;
+      const [a, b] = [...touches.values()];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const f = new THREE.Vector3();
+      cam.getWorldDirection(f);
+      const right = new THREE.Vector3().crossVectors(f, UP).normalize();
+      const v = new THREE.Vector3()
+        .addScaledVector(right, -(mid.x - look.mid.x) * 0.01)
+        .addScaledVector(UP, (mid.y - look.mid.y) * 0.01)
+        .addScaledVector(f, (dist - look.dist) * 0.015);
+      look.mid = mid;
+      look.dist = dist;
+      look.moved = true;
+      pilotMove(v);
+      return;
+    }
+    const dx = e.clientX - look.x, dy = e.clientY - look.y;
+    if (!look.moved && Math.hypot(dx, dy) < 4) return;
+    look.moved = true;
+    // Como una cabeza de trípode: a la derecha gira a la derecha y hacia
+    // arriba mira arriba (igual que el vuelo con el botón derecho).
+    const k = (camP.fov * Math.PI / 180) / Math.max(size().h, 1);
+    const yaw = look.yaw - dx * k, pitch = clamp(look.pitch - dy * k, -1.5, 1.5);
+    cam.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+    aimTarget();
+  }, true);
+
+  function endLook(e) {
+    touches.delete(e.pointerId);
+    if (!look) return;
+    if (look.two && touches.size > 0) return;
+    const moved = look.moved;
+    look = null;
+    controls.enabled = true;
+    if (moved) {
+      down = null;
+      clearTimeout(poseTimer);
+      poseNow();
+    }
+  }
+  renderer.domElement.addEventListener('pointerup', endLook, true);
+  renderer.domElement.addEventListener('pointercancel', endLook, true);
+
+  renderer.domElement.addEventListener('wheel', (e) => {
+    if (!camView || fly) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const f = new THREE.Vector3();
+    cam.getWorldDirection(f);
+    pilotMove(f.multiplyScalar(-e.deltaY * 0.004));
+  }, { capture: true, passive: false });
+
+  const PILOT_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'];
+  window.addEventListener('keydown', (e) => {
+    if (!camView || fly || e.metaKey || e.ctrlKey) return;
+    if (!PILOT_KEYS.includes(e.code)) return;
+    e.preventDefault();
+    const euler = new THREE.Euler().setFromQuaternion(cam.quaternion, 'YXZ');
+    fly = { yaw: euler.y, pitch: euler.x, last: performance.now(), dist: 5, keysOnly: true };
+    controls.enabled = false;
+    keys.add(e.code);
+  }, true);
+  window.addEventListener('keyup', (e) => {
+    if (!fly || !fly.keysOnly) return;
+    keys.delete(e.code);
+    if ([...keys].some((k) => PILOT_KEYS.includes(k))) return;
+    endFly();
+    poseNow();
+  }, true);
 
   function visible(o) {
     for (let p = o; p; p = p.parent) if (!p.visible) return false;
@@ -550,7 +985,76 @@
       aimHandle.userData.line = line;
       scene.add(aimHandle, line);
     }
-    if (target.userData.movable && (target.userData.rotatable || target.userData.liftable)) addGizmo(target);
+    if (target.userData.movable || scalableIds.has(id)) addGizmo(target);
+  }
+
+  // Modelar en el 3D (ST.2): las puntas de la pared o los vértices del
+  // forjado seleccionado, como asas. Los del centro de cada lado (más
+  // pequeños) añaden un vértice. La app pega la punta al soltarla.
+  let vtx = null;
+  const vtxMat = new THREE.MeshBasicMaterial({ color: 0xe8963f, depthTest: false, transparent: true });
+  const vtxMidMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthTest: false });
+  function setVertices(o) {
+    if (vtx) {
+      scene.remove(vtx.group);
+      dispose(vtx.group);
+      vtx = null;
+    }
+    if (!o || !o.pts || o.pts.length < 2) return;
+    const group = new THREE.Group();
+    const z = o.z || 0, handles = [], corners = [];
+    o.pts.forEach((p, i) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 10), vtxMat);
+      m.position.copy(V(p[0], p[1], z));
+      m.renderOrder = 999;
+      m.userData = { i, mid: false };
+      group.add(m); handles.push(m); corners.push(m);
+    });
+    if (o.closed) {
+      corners.forEach((a, i) => {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), vtxMidMat);
+        m.renderOrder = 999;
+        m.userData = { i, mid: true };
+        group.add(m); handles.push(m);
+      });
+    }
+    const line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xe8963f, depthTest: false, transparent: true }));
+    line.renderOrder = 998;
+    group.add(line);
+    scene.add(group);
+    vtx = { id: o.id, z, closed: !!o.closed, handles, corners, group, line };
+    vtxLayout();
+  }
+  // Las asas, del mismo tamaño en pantalla esté cerca o lejos.
+  function scaleVertices() {
+    if (!vtx) return;
+    const px = cam.isOrthographicCamera
+      ? (cam.top - cam.bottom) / cam.zoom / Math.max(size().h, 1)
+      : null;
+    for (const hd of vtx.handles) {
+      const world = px !== null
+        ? px * 14
+        : cam.position.distanceTo(hd.position) * Math.tan((cam.fov * Math.PI / 180) / 2) * 2 / Math.max(size().h, 1) * 14;
+      hd.scale.setScalar(Math.max(world, 0.02) / 0.13);
+    }
+  }
+
+  // La línea entre las puntas y los del centro de cada lado, tras mover una.
+  function vtxLayout(dragging) {
+    if (!vtx) return;
+    const pts = vtx.corners.map((c) => c.position.clone());
+    if (dragging && dragging.userData.mid) {
+      pts.splice(dragging.userData.i + 1, 0, dragging.position.clone());
+    }
+    if (vtx.closed) pts.push(pts[0].clone());
+    vtx.line.geometry.setFromPoints(pts);
+    if (!vtx.closed) return;
+    const n = vtx.corners.length;
+    for (const h of vtx.handles) {
+      if (!h.userData.mid || h === dragging) continue;
+      const a = vtx.corners[h.userData.i].position, b = vtx.corners[(h.userData.i + 1) % n].position;
+      h.position.copy(a).add(b).multiplyScalar(0.5);
+    }
   }
 
   // Ángulo en planta (en contra de las agujas, con y hacia el fondo) de p
@@ -566,21 +1070,106 @@
     const flat = (color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.95 });
     const pickMat = new THREE.MeshBasicMaterial({ visible: false });
     gizmo = new THREE.Group();
-    gizmo.userData = { target, center: new THREE.Vector3(c.x, base, c.z), ringY: base + 0.03 };
+    gizmo.userData = { target, center: new THREE.Vector3(c.x, base, c.z), ringY: base + 0.03, half: [s.x / 2, s.y / 2, s.z / 2] };
+    const mode = gizmoMode;
+    if (mode === 'select') return;
+    const movable = !!target.userData.movable;
+    // El giro del objeto en planta: las asas de escalar van con él.
+    const q = new THREE.Quaternion();
+    target.getWorldQuaternion(q);
+    const yaw = new THREE.Euler().setFromQuaternion(q, 'YXZ').y;
+    const localX = new THREE.Vector3(1, 0, 0).applyAxisAngle(UP, yaw);
+    const localZ = new THREE.Vector3(0, 0, 1).applyAxisAngle(UP, yaw);
+    // Como en Unreal (UI.7): todo sale del centro de la pieza y mide lo
+    // mismo se mire desde donde se mire (según lo lejos que esté la cámara).
+    const O = new THREE.Vector3(c.x, c.y, c.z);
+    const L = Math.min(6, Math.max(0.45, cam.position.distanceTo(O) * 0.14));
+    const R = L * 0.045;
+    gizmo.userData.center = O.clone();
+    gizmo.userData.ringY = O.y;
+    // Un eje: barra, punta (flecha o cubo) y una funda invisible para
+    // acertar con el dedo.
+    const axisMesh = (dir, color, tipKind, data) => {
+      const mat = flat(color);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(R, R, L, 10), mat);
+      shaft.quaternion.setFromUnitVectors(UP, dir);
+      shaft.position.copy(O).addScaledVector(dir, L / 2);
+      const tip = tipKind === 'cone'
+        ? new THREE.Mesh(new THREE.ConeGeometry(R * 3.4, R * 8, 16), mat)
+        : new THREE.Mesh(new THREE.BoxGeometry(R * 5, R * 5, R * 5), mat);
+      tip.quaternion.setFromUnitVectors(UP, dir);
+      tip.position.copy(O).addScaledVector(dir, L + (tipKind === 'cone' ? R * 4 : 0));
+      const grab = new THREE.Mesh(new THREE.CylinderGeometry(R * 5, R * 5, L * 1.15, 8), pickMat);
+      grab.quaternion.copy(shaft.quaternion);
+      grab.position.copy(O).addScaledVector(dir, L * 0.6);
+      for (const m of [shaft, tip, grab]) {
+        m.renderOrder = 12;
+        Object.assign(m.userData, data);
+        gizmo.add(m);
+      }
+    };
+    // Un cuadrado de plano entre dos ejes (mover libre por el suelo).
+    const planeSquare = (a, b, color, data) => {
+      const q = L * 0.3;
+      const geo = new THREE.PlaneGeometry(q, q);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.45, side: THREE.DoubleSide }));
+      const n = new THREE.Vector3().crossVectors(a, b).normalize();
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+      m.position.copy(O).addScaledVector(a, q * 0.5 + L * 0.12).addScaledVector(b, q * 0.5 + L * 0.12);
+      m.renderOrder = 12;
+      Object.assign(m.userData, data);
+      gizmo.add(m);
+    };
+    if (mode === 'move' && movable) {
+      // X roja y fondo (Y de la planta) verde; Z azul para subir y bajar.
+      axisMesh(new THREE.Vector3(1, 0, 0), 0xe0483e, 'cone', { gizmo: 'axis', axis: new THREE.Vector3(1, 0, 0) });
+      axisMesh(new THREE.Vector3(0, 0, -1), 0x3fbf6a, 'cone', { gizmo: 'axis', axis: new THREE.Vector3(0, 0, -1) });
+      if (target.userData.liftable) axisMesh(UP.clone(), 0x3d8bfd, 'cone', { gizmo: 'lift' });
+      planeSquare(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), 0xf2c230, { gizmo: 'plane' });
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(R * 2.2, 12, 10), flat(0xf2f2f2));
+      dot.position.copy(O);
+      dot.renderOrder = 12;
+      gizmo.add(dot);
+    }
+    if (mode === 'scale' && scalableIds.has(target.userData.id)) {
+      // Ejes del objeto con cubos: ancho rojo, fondo verde, alto azul; el
+      // cubo blanco del centro escala todo.
+      axisMesh(localX, 0xe0483e, 'cube', { gizmo: 'scale', axis: 'x', dir: localX });
+      axisMesh(localZ.clone().negate(), 0x3fbf6a, 'cube', { gizmo: 'scale', axis: 'z', dir: localZ.clone().negate() });
+      axisMesh(UP.clone(), 0x3d8bfd, 'cube', { gizmo: 'scale', axis: 'up', dir: UP });
+      const mid = new THREE.Mesh(new THREE.BoxGeometry(R * 6, R * 6, R * 6), flat(0xf2f2f2));
+      const grab = new THREE.Mesh(new THREE.BoxGeometry(R * 10, R * 10, R * 10), pickMat);
+      for (const m of [mid, grab]) {
+        m.position.copy(O);
+        m.renderOrder = 12;
+        m.userData = { gizmo: 'scale', axis: 'all', dir: null };
+        gizmo.add(m);
+      }
+    }
+    if (mode !== 'all' && mode !== 'rotate') {
+      scene.add(gizmo);
+      return;
+    }
     if (target.userData.rotatable) {
-      const r = Math.max(s.x, s.z) / 2 + 0.25;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.03, 8, 72), flat(0x3d8bfd));
+      // Con E, el aro en el centro como en Unreal; en libre, a ras de suelo
+      // alrededor de la pieza, como siempre.
+      const inCentre = mode === 'rotate';
+      const r = inCentre ? L * 0.85 : Math.max(s.x, s.z) / 2 + 0.25;
+      const thick = inCentre ? R * 0.9 : 0.03;
+      const ringAt = inCentre ? O.y : base + 0.03;
+      gizmo.userData.ringY = ringAt;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, thick, 8, 72), flat(0x3d8bfd));
       // Más gordo e invisible: para acertar con el dedo.
-      const grab = new THREE.Mesh(new THREE.TorusGeometry(r, 0.14, 6, 48), pickMat);
+      const grab = new THREE.Mesh(new THREE.TorusGeometry(r, Math.max(0.14, R * 4), 6, 48), pickMat);
       for (const m of [ring, grab]) {
         m.rotation.x = Math.PI / 2;
-        m.position.set(c.x, base + 0.03, c.z);
+        m.position.set(c.x, ringAt, c.z);
         m.renderOrder = 11;
         m.userData.gizmo = 'rotate';
         gizmo.add(m);
       }
     }
-    if (target.userData.liftable) {
+    if (target.userData.liftable && mode === 'all') {
       const top = box.max.y + 0.2, len = 0.6;
       const mat = flat(0x3fbf6a);
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, len, 10), mat);
@@ -639,6 +1228,78 @@
   }
 
   // Un aparato en RGB alumbra con su color; si no, con su temperatura.
+  // El haz en el aire (ST.3): la cáscara del cono se ve más cerca del
+  // foco y por el centro, y se apaga hacia la punta y hacia los bordes,
+  // como la luz que dispersa el humo. Más humo, más haz.
+  function beamMaterial(col, opacity, len) {
+    return new THREE.ShaderMaterial({
+      uniforms: { color: { value: new THREE.Color(col) }, opacity: { value: opacity }, len: { value: Math.max(len, 0.01) } },
+      vertexShader: `
+        varying float vAlong;
+        varying vec3 vN;
+        varying vec3 vView;
+        uniform float len;
+        void main() {
+          vAlong = clamp(-position.y / len, 0.0, 1.0);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vN = normalize(normalMatrix * normal);
+          vView = normalize(-mv.xyz);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform vec3 color;
+        uniform float opacity;
+        varying float vAlong;
+        varying vec3 vN;
+        varying vec3 vView;
+        void main() {
+          float edge = pow(abs(dot(normalize(vN), normalize(vView))), 1.6);
+          float fall = pow(1.0 - vAlong, 1.4) * (0.35 + 0.65 * smoothstep(0.0, 0.08, vAlong));
+          gl_FragColor = vec4(color * opacity * edge * fall * 2.2, 1.0);
+        }`,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+  }
+
+  // Perfil IES (ST.3): la caída del haz cada 2,5° desde el eje se pinta
+  // como la imagen que proyecta el foco. Hasta dónde llega (donde baja del
+  // 2 %) es la apertura del foco; el borde lo da la curva, no la penumbra.
+  const iesCache = new Map();
+  function iesHalf(curve) {
+    let last = 0;
+    curve.forEach((v, k) => { if (v >= 0.02) last = k; });
+    return clamp((last + 1) * 2.5, 5, 80) * Math.PI / 180;
+  }
+  function iesTexture(curve) {
+    const key = curve.join(',');
+    if (iesCache.has(key)) return iesCache.get(key);
+    const half = iesHalf(curve), N = 128, c = document.createElement('canvas');
+    c.width = c.height = N;
+    const g = c.getContext('2d'), img = g.createImageData(N, N);
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const r = Math.hypot((x + 0.5) / N * 2 - 1, (y + 0.5) / N * 2 - 1);
+        const deg = Math.atan(r * Math.tan(half)) * 180 / Math.PI;
+        const k = deg / 2.5, i = Math.floor(k), t = k - i;
+        const a = curve[i] === undefined ? 0 : curve[i];
+        const b = curve[i + 1] === undefined ? 0 : curve[i + 1];
+        const v = r > 1 ? 0 : Math.round(255 * Math.max(0, a + (b - a) * t));
+        const o = (y * N + x) * 4;
+        img.data[o] = img.data[o + 1] = img.data[o + 2] = v;
+        img.data[o + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.NoColorSpace;
+    iesCache.set(key, tex);
+    return tex;
+  }
+
   function lightColor(l, fallback) {
     return l.rgb != null ? new THREE.Color(l.rgb) : cctColor(l.cct || fallback);
   }
@@ -653,6 +1314,59 @@
     if (id) m.name = id;
     if (id) { m.userData.id = id; picks.push(m); }
     return m;
+  }
+
+  // «Textura desde la foto» (ST.2): la foto enderezada de la localización,
+  // de borde a borde de la cara de una pared o del contorno de un suelo.
+  // Llega como las miniaturas (iris.thumbs) y va al glTF de Unreal.
+  const photoMats = new Map();
+  function photoMaterial(key) {
+    const tx = key && thumbTex[key];
+    if (!tx) return null;
+    let m = photoMats.get(key);
+    if (!m || m.map !== tx) {
+      m = new THREE.MeshStandardMaterial({ map: tx, roughness: 0.88, side: THREE.DoubleSide });
+      m.name = 'IRIS_foto_' + key.replace(/\.jpg$/, '');
+      photoMats.set(key, m);
+    }
+    return m;
+  }
+
+  // A lo largo de la pared (0 al principio, 1 al final) y de su pie a lo
+  // más alto.
+  function photoWallUV(geo, w) {
+    const pts = w.points, z0 = w.z0 || 0, top = Math.max(...w.tops, 0.1);
+    const cum = [0];
+    for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+    const total = Math.max(cum[cum.length - 1], 1e-3);
+    const p = geo.attributes.position, uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = -p.getZ(i);
+      let best = Infinity, s = 0;
+      for (let k = 1; k < pts.length; k++) {
+        const ax = pts[k - 1][0], ay = pts[k - 1][1], dx = pts[k][0] - ax, dy = pts[k][1] - ay;
+        const len2 = dx * dx + dy * dy;
+        if (len2 < 1e-9) continue;
+        const t = clamp(((x - ax) * dx + (y - ay) * dy) / len2, 0, 1);
+        const d = Math.hypot(ax + dx * t - x, ay + dy * t - y);
+        if (d < best) { best = d; s = cum[k - 1] + t * (cum[k] - cum[k - 1]); }
+      }
+      uv[i * 2] = s / total;
+      uv[i * 2 + 1] = (p.getY(i) - z0) / top;
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
+
+  // Sobre el contorno de un forjado, visto desde arriba (antes del giro).
+  function photoSolidUV(geo) {
+    geo.computeBoundingBox();
+    const b = geo.boundingBox, w = Math.max(b.max.x - b.min.x, 1e-3), h = Math.max(b.max.y - b.min.y, 1e-3);
+    const p = geo.attributes.position, uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      uv[i * 2] = (p.getX(i) - b.min.x) / w;
+      uv[i * 2 + 1] = (p.getY(i) - b.min.y) / h;
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   }
 
   function insidePoly(x, y, poly) {
@@ -1006,8 +1720,10 @@
       if (hole.length >= 3) shape.holes.push(new THREE.Path(hole.map((p) => new THREE.Vector2(p[0], p[1]))));
     }
     let geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
-    const mat = (s.mat && archMaterial(s.mat, false)) || solidFallback;
-    if (mat.map) geo = boxUV(geo, mat) || geo;
+    const photo = photoMaterial(s.photo);
+    const mat = photo || (s.mat && archMaterial(s.mat, false)) || solidFallback;
+    if (photo) photoSolidUV(geo);
+    else if (mat.map) geo = boxUV(geo, mat) || geo;
     const m = new THREE.Mesh(geo, mat);
     m.rotation.x = -Math.PI / 2;
     m.position.y = s.z0 || 0;
@@ -1188,6 +1904,11 @@
     } else {
       wall = meshFrom(pos, wallMaterial(w), w.id);
       if (wall.material && wall.material.map) boxUV(wall.geometry, wall.material);
+    }
+    const photo = photoMaterial(w.photo);
+    if (photo) {
+      wall.material = photo;
+      photoWallUV(wall.geometry, w);
     }
     tagPiece(wall, w);
     L.walls.add(wall);
@@ -1596,6 +2317,7 @@
       root.add(new THREE.HemisphereLight(0xdfe8f0, 0x3a3328, power(sc.sun ? 0.6 : 0.38)));
       root.add(new THREE.AmbientLight(0xffffff, power(0.12)));
     }
+    applyTone();
     post({ type: 'lightMode', physical, ev100: physical ? sc.exposure.ev100 : null });
 
     // Niebla o humo (F6.21.2): espesa la escena y hace visibles los haces.
@@ -1754,6 +2476,12 @@
           : new THREE.SpotLight(col, power(0.6 + (f.watts || 500) / 1600), 0, half, 0.45, LEGACY_DECAY);
         sl.position.copy(p);
         sl.target.position.copy(a);
+        if (Array.isArray(f.ies) && f.ies.length > 2) {
+          sl.angle = iesHalf(f.ies);
+          sl.penumbra = 0;
+          sl.map = iesTexture(f.ies);
+        }
+        sl.userData.sizeM = (f.source && f.source.sizeM) || 0.3;
         if (castShadows && shadows < maxShadows) {
           shadows++;
           sl.castShadow = true;
@@ -1771,12 +2499,19 @@
       const half = clamp((f.beamDeg || 60) / 2, 4, 62) * Math.PI / 180;
       const cg = new THREE.ConeGeometry(t * Math.tan(half), t, 36, 1, true);
       cg.translate(0, -t / 2, 0);
-      // Con niebla, el haz se ve más (hasta unas tres veces).
-      const beamOpacity = (f.beamDeg > 80 ? 0.05 : 0.11) * (1 + 2 * fogAmount);
-      const cone = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: beamOpacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      // Con niebla, el haz se ve más (hasta unas tres veces) y aparece
+      // aunque los conos estén quitados: es lo que se vería en el set. Con
+      // luz real, más fuerte cuanto más candelas tiene el foco para la
+      // exposición de la cámara.
+      const lvl = physical
+        ? clamp(Math.sqrt((((f.source && f.source.cd) || 0) * k) / 0.104) * 0.5, 0.25, 2.5)
+        : 1;
+      const beamOpacity = (f.beamDeg > 80 ? 0.05 : 0.11) * (1 + 2 * fogAmount) * lvl;
+      const cone = new THREE.Mesh(cg, beamMaterial(col, beamOpacity, t));
       cone.position.copy(p);
       cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
-      cone.visible = showCones;
+      cone.userData.haze = fogAmount > 0;
+      cone.visible = showCones || cone.userData.haze;
       cones.push(cone);
       root.add(cone);
     });
@@ -1847,7 +2582,7 @@
       const tilt = (q.tiltDeg || 0) * Math.PI / 180;
       g.position.copy(V(q.at[0], q.at[1], cz));
       g.lookAt(V(q.at[0] + q.dir[0] * Math.cos(tilt), q.at[1] + q.dir[1] * Math.cos(tilt), cz + Math.sin(tilt)));
-      g.userData.id = q.id; g.userData.movable = true; g.userData.dragY = q.z0 || 0; g.userData.rotatable = true; g.userData.liftable = true; picks.push(g);
+      g.userData.id = q.id; g.userData.cam = true; g.userData.movable = true; g.userData.dragY = q.z0 || 0; g.userData.rotatable = true; g.userData.liftable = true; picks.push(g);
       L.people.add(g);
     }
     for (const p of sc.props || []) {
@@ -1993,6 +2728,12 @@
     radius = Math.max(sz.x, sz.z, sz.y * 2, 6) * 0.75;
     orthoFrustum();
     if (first) setView('iso', true);
+    // Mirando por una cámara: si la planta la ha movido, el visor la sigue
+    // (salvo mientras se la está pilotando desde aquí).
+    else if (camView && !look && !fly && !anim) {
+      if ((sc.cameras || []).some((k) => k.id === camView.id)) viewFromCamera(camView.id);
+      else leaveCamera();
+    }
     if (keep) highlight(keep);
     post({ type: 'loaded', fixtures: fixtures.length, lit });
     frames = lit > MIN_LIGHTS ? { n: 0, sum: 0, last: 0 } : null;
@@ -2033,13 +2774,40 @@
   }
 
   // ── Por la cámara ─────────────────────────────────────────────────────
+  // La relación de aspecto de lo que graba: la del sensor (y el anamórfico),
+  // o 16:9 si la cámara no dice su alto.
+  function camAspect(q) {
+    const w = q.sensorMm, h = q.sensorHeightMm;
+    if (!w || !h) return 16 / 9;
+    return clamp((w / h) * (q.squeeze || 1), 1, 3);
+  }
+
+  function aspectText(a) {
+    for (const [v, t] of [[16 / 9, '16:9'], [1.85, '1.85'], [2.39, '2.39'], [1.5, '3:2'], [4 / 3, '4:3'], [2, '2:1'], [1.9, '1.90']]) {
+      if (Math.abs(a - v) < 0.02) return t;
+    }
+    return a.toFixed(2);
+  }
+
+  // La propia cámara no se ve cuando se mira por ella.
+  function hideOwnCamera(id) {
+    for (const o of picks) if (o.userData.cam) o.visible = o.userData.id !== id;
+  }
+
   function viewFromCamera(id) {
     const q = lastScene && (lastScene.cameras || []).find((k) => k.id === id);
     if (!q) return;
     setOrtho(false);
-    const aspect = 16 / 9;
+    const aspect = camAspect(q);
     const hfov = (q.hfovDeg || 40) * Math.PI / 180;
-    camView = { aspect, label: q.name + (q.lens ? ' · ' + q.lens : '') };
+    camView = {
+      id, aspect, z0: q.z0 || 0,
+      lensMm: parseFloat(q.lens) || 0, tStop: q.tStop || 0, focusM: q.focusM || 0,
+      sensorMm: q.sensorMm || 24.89,
+      roll: (q.rollDeg || 0) * Math.PI / 180,
+      label: q.name + (q.lens ? ' · ' + q.lens : '') + ' · ' + aspectText(aspect),
+    };
+    hideOwnCamera(id);
     // El campo vertical que da ese horizontal en 16:9, ajustado a la
     // ventana para que el marco quepa entero.
     const { w, h } = size();
@@ -2061,12 +2829,18 @@
   // Lo que ve la cámara `id`, en 16:9, como PNG en base64 dentro de un JSON (ED.5): para
   // dibujar el storyboard encima. Se pinta en el lienzo y se lee en el
   // mismo instante, sin los conos, la propia cámara ni los mandos.
-  function cameraStill(id) {
+  // Con calidad (ST.5), la foto es la media de muchas pasadas: cada una con
+  // la imagen movida menos de un píxel (bordes limpios) y la fuente de cada
+  // foco que da sombra movida dentro de su tamaño (sombras con penumbra de
+  // verdad). Sin librerías nuevas; tarda un poco más.
+  const STILL_PASSES = 16;
+  function cameraStill(id, opts) {
+    const quality = !!(opts && opts.quality);
     const q = lastScene && (lastScene.cameras || []).find((k) => k.id === id);
     if (!q) return null;
     const { w, h } = size();
     const pr = renderer.getPixelRatio();
-    const aspect = 16 / 9;
+    const aspect = camAspect(q);
     let bw = w, bh = w / aspect;
     if (bh > h) { bh = h; bw = h * aspect; }
     const x0 = (w - bw) / 2, y0 = (h - bh) / 2;
@@ -2077,21 +2851,81 @@
     c.position.copy(V(q.at[0], q.at[1], z));
     const tilt = (q.tiltDeg || 0) * Math.PI / 180;
     c.lookAt(V(q.at[0] + q.dir[0] * 5 * Math.cos(tilt), q.at[1] + q.dir[1] * 5 * Math.cos(tilt), z + 5 * Math.sin(tilt)));
-    const hide = [gizmo, selectedBox, aimHandle, placeGhost, labelsGroup, measureGroup, ...cones, ...picks.filter((o) => o.userData.id === id)]
+    if (q.rollDeg) c.rotateZ(-q.rollDeg * Math.PI / 180);
+    const hide = [gizmo, selectedBox, aimHandle, vtx && vtx.group, placeGhost, labelsGroup, measureGroup, ...cones, ...picks.filter((o) => o.userData.id === id)]
       .filter((o) => o && o.visible);
     hide.forEach((o) => (o.visible = false));
-    renderer.setViewport(x0, y0, bw, bh);
-    renderer.setScissor(x0, y0, bw, bh);
-    renderer.setScissorTest(true);
-    renderer.clear();
-    renderer.render(scene, c);
-    renderer.setScissorTest(false);
-    hide.forEach((o) => (o.visible = true));
+    // Con su profundidad de campo, como se ve por el visor (ST.4).
+    const coc = cocScaleOf(parseFloat(q.lens) || 0, q.tStop || 0, q.focusM || 0, q.sensorMm, bw * pr);
+    const W = Math.round(bw * pr), H = Math.round(bh * pr);
     const out = document.createElement('canvas');
-    out.width = Math.round(bw * pr);
-    out.height = Math.round(bh * pr);
-    out.getContext('2d').drawImage(renderer.domElement, x0 * pr, y0 * pr, bw * pr, bh * pr, 0, 0, out.width, out.height);
+    out.width = W;
+    out.height = H;
+    const g = out.getContext('2d', { willReadFrequently: quality });
+    let rt = null;
+    if (coc > 0) {
+      rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
+      rt.depthTexture = new THREE.DepthTexture(rt.width, rt.height);
+    }
+    function pass() {
+      if (rt) {
+        renderer.setRenderTarget(rt);
+        renderer.clear();
+        renderer.render(scene, c);
+        renderer.setRenderTarget(null);
+      }
+      renderer.setViewport(x0, y0, bw, bh);
+      renderer.setScissor(x0, y0, bw, bh);
+      renderer.setScissorTest(true);
+      renderer.clear();
+      if (rt) fxDraw(rt, c, coc, q.focusM, false);
+      else renderer.render(scene, c);
+      renderer.setScissorTest(false);
+      g.drawImage(renderer.domElement, x0 * pr, y0 * pr, bw * pr, bh * pr, 0, 0, W, H);
+    }
+    if (!quality) {
+      pass();
+    } else {
+      // Los focos que dan sombra, para mover su fuente en cada pasada.
+      const soft = [];
+      scene.traverse((o) => {
+        if (o.isLight && o.castShadow) soft.push({ o, p: o.position.clone(), r: (o.userData.sizeM || 0.3) / 2 });
+      });
+      const sum = new Float32Array(W * H * 3);
+      for (let k = 0; k < STILL_PASSES; k++) {
+        // Una rejilla de Halton: pasadas bien repartidas, siempre iguales.
+        const hx = halton(k + 1, 2) - 0.5, hy = halton(k + 1, 3) - 0.5;
+        c.setViewOffset(W, H, hx, hy, W, H);
+        for (const l of soft) {
+          const a = 2 * Math.PI * halton(k + 1, 5), d = l.r * Math.sqrt(halton(k + 1, 7));
+          l.o.position.set(l.p.x + Math.cos(a) * d, l.p.y + (halton(k + 1, 11) - 0.5) * l.r, l.p.z + Math.sin(a) * d);
+        }
+        pass();
+        const px = g.getImageData(0, 0, W, H).data;
+        for (let i = 0, j = 0; i < px.length; i += 4, j += 3) {
+          sum[j] += px[i]; sum[j + 1] += px[i + 1]; sum[j + 2] += px[i + 2];
+        }
+      }
+      c.clearViewOffset();
+      for (const l of soft) l.o.position.copy(l.p);
+      const img = g.createImageData(W, H);
+      for (let i = 0, j = 0; i < img.data.length; i += 4, j += 3) {
+        img.data[i] = sum[j] / STILL_PASSES;
+        img.data[i + 1] = sum[j + 1] / STILL_PASSES;
+        img.data[i + 2] = sum[j + 2] / STILL_PASSES;
+        img.data[i + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+    }
+    if (rt) rt.dispose();
+    hide.forEach((o) => (o.visible = true));
     return JSON.stringify({ png: out.toDataURL('image/png').split(',')[1], w: out.width, h: out.height });
+  }
+
+  function halton(i, b) {
+    let f = 1, r = 0;
+    while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); }
+    return r;
   }
 
   function placeFrame() {
@@ -2110,6 +2944,8 @@
   function leaveCamera() {
     if (!camView) return;
     camView = null;
+    look = null;
+    hideOwnCamera(null);
     camP.fov = 45;
     camP.updateProjectionMatrix();
     placeFrame();
@@ -2335,19 +3171,173 @@
     }
   }
 
+  // ── La imagen (ST.3, ST.4): tono, falso color y profundidad de campo ────
+  // Con luz real, 1 es el blanco que satura y el gris medio queda en 0,104
+  // (1/(1,2·2^EV)). AgX y ACES lo llevan a una curva de película; el falso
+  // color lo pinta por pasos de diafragma respecto a ese gris.
+  const GRAY = 0.125 / 1.2;
+  let tone = 'linear', falseColor = false, dofOn = true;
+  const toneOf = { linear: THREE.NoToneMapping, agx: THREE.AgXToneMapping, aces: THREE.ACESFilmicToneMapping };
+  function applyTone() {
+    const t = physicalLights ? tone : 'linear';
+    renderer.toneMapping = toneOf[t] || THREE.NoToneMapping;
+    // La curva pone el gris de 0,18 en su sitio: el nuestro está en 0,104.
+    renderer.toneMappingExposure = t === 'linear' ? 1 : 0.18 / GRAY;
+  }
+
+  const legend = document.createElement('div');
+  legend.style.cssText = 'position:absolute;left:8px;bottom:8px;display:none;gap:2px;font:600 10px -apple-system,system-ui,sans-serif;color:#fff;pointer-events:none';
+  const BANDS = [
+    [-99, -5, '#7a2ea8', 'negro'], [-5, -2.5, '#2457d6', '−5'], [-2.5, -0.5, null, '−2,5'],
+    [-0.5, 0.5, '#3fae4a', 'gris 18 %'], [0.5, 1.5, '#e58fb8', '+1 piel'], [1.5, 2.3, null, '+1,5'],
+    [2.3, 2.9, '#f2d43a', '+2,3'], [2.9, 99, '#e0322b', 'quemado'],
+  ];
+  for (const [, , c, t] of BANDS) {
+    const b = document.createElement('span');
+    b.textContent = t;
+    b.style.cssText = 'padding:2px 5px;border-radius:3px;background:' + (c || '#666') + ';text-shadow:0 1px 1px #0008';
+    legend.appendChild(b);
+  }
+  document.body.appendChild(legend);
+
+  const fx = { rt: null, scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+  fx.mat = new THREE.ShaderMaterial({
+    uniforms: {
+      tColor: { value: null }, tDepth: { value: null }, texel: { value: new THREE.Vector2() },
+      near: { value: 0.05 }, far: { value: 2000 }, gray: { value: GRAY },
+      falseColor: { value: false }, dof: { value: false },
+      focus: { value: 3 }, cocScale: { value: 0 }, maxR: { value: 14 },
+    },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+      #include <packing>
+      uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 texel;
+      uniform float near, far, gray, focus, cocScale, maxR;
+      uniform bool falseColor, dof;
+      varying vec2 vUv;
+      float coc(vec2 uv) {
+        float z = -perspectiveDepthToViewZ(texture2D(tDepth, uv).x, near, far);
+        return clamp(cocScale * abs(z - focus) / max(z, 1e-3), 0.0, maxR);
+      }
+      void main() {
+        vec4 c = texture2D(tColor, vUv);
+        if (dof) {
+          float r0 = coc(vUv);
+          if (r0 > 0.6) {
+            vec3 sum = c.rgb; float ws = 1.0;
+            for (int i = 0; i < 48; i++) {
+              float fi = float(i);
+              float r = sqrt((fi + 0.5) / 48.0) * r0;
+              float a = fi * 2.39996;
+              vec2 uv = vUv + vec2(cos(a), sin(a)) * r * texel;
+              // Lo enfocado de delante no se emborrona con el fondo.
+              float w = coc(uv) >= r * 0.7 ? 1.0 : 0.1;
+              sum += texture2D(tColor, uv).rgb * w; ws += w;
+            }
+            c.rgb = sum / ws;
+          }
+        }
+        if (falseColor) {
+          float y = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+          float s = log2(max(y, 1e-6) / gray);
+          float g = clamp(pow(clamp(y / (gray * 6.0), 0.0, 1.0), 0.6), 0.0, 1.0) * 0.85;
+          vec3 f = vec3(g);
+          if (s < -5.0) f = vec3(0.48, 0.18, 0.66);
+          else if (s < -2.5) f = vec3(0.14, 0.34, 0.84);
+          else if (s >= -0.5 && s < 0.5) f = vec3(0.25, 0.68, 0.29);
+          else if (s >= 0.5 && s < 1.5) f = vec3(0.9, 0.56, 0.72);
+          else if (s >= 2.3 && s < 2.9) f = vec3(0.95, 0.83, 0.23);
+          else if (s >= 2.9) f = vec3(0.88, 0.2, 0.17);
+          gl_FragColor = vec4(f, 1.0);
+          #include <colorspace_fragment>
+          return;
+        }
+        gl_FragColor = vec4(c.rgb, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    depthTest: false,
+    depthWrite: false,
+  });
+  fx.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fx.mat));
+
+  function fxTarget(w, h) {
+    const pr = renderer.getPixelRatio();
+    const W = Math.max(1, Math.floor(w * pr)), H = Math.max(1, Math.floor(h * pr));
+    if (fx.rt && fx.rt.width === W && fx.rt.height === H) return;
+    if (fx.rt) fx.rt.dispose();
+    fx.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
+    fx.rt.depthTexture = new THREE.DepthTexture(W, H);
+  }
+
+  // La profundidad de campo de la cámara por la que se mira: el círculo de
+  // confusión en el sensor, pasado a píxeles del marco.
+  function cocScaleOf(lensMm, tStop, focusM, sensorMm, framePx) {
+    if (!dofOn || !lensMm || !tStop || !focusM) return 0;
+    const f = lensMm / 1000, s = Math.max(focusM, f * 1.5);
+    return (f * f) / (tStop * (s - f)) / ((sensorMm || 24.89) / 1000) * framePx;
+  }
+
+  function dofScale() {
+    const v = camView;
+    if (!v || cam !== camP) return 0;
+    const { w, h } = size();
+    const boxH = Math.min(h * 0.9, (w * 0.9) / v.aspect);
+    return cocScaleOf(v.lensMm, v.tStop, v.focusM, v.sensorMm, boxH * v.aspect * renderer.getPixelRatio());
+  }
+
+  // El paso de imagen: lo pintado en [rt] con [camera], a la pantalla (o al
+  // trozo de ella que marquen el viewport y el scissor).
+  function fxDraw(rt, camera, cocScale, focus, fc) {
+    const u = fx.mat.uniforms;
+    u.tColor.value = rt.texture;
+    u.tDepth.value = rt.depthTexture;
+    u.texel.value.set(1 / rt.width, 1 / rt.height);
+    u.near.value = camera.near;
+    u.far.value = camera.far;
+    u.falseColor.value = fc;
+    u.dof.value = cocScale > 0;
+    u.cocScale.value = cocScale;
+    u.focus.value = focus;
+    renderer.render(fx.scene, fx.cam);
+  }
+
+  // Pinta la escena: directo, o pasando por la imagen si hay falso color o
+  // desenfoque.
+  function renderMain(w, h) {
+    const cocScale = dofScale();
+    if (!falseColor && cocScale <= 0) {
+      renderer.render(scene, cam);
+      return;
+    }
+    fxTarget(w, h);
+    renderer.setRenderTarget(fx.rt);
+    renderer.clear();
+    renderer.render(scene, cam);
+    renderer.setRenderTarget(null);
+    fxDraw(fx.rt, camP, cocScale, camView ? camView.focusM : 3, falseColor);
+  }
+
   function loop(now) {
     requestAnimationFrame(loop);
     if (frames && now) watchFrames(now);
     if (anim) anim(now || performance.now());
-    if (fly) stepFly(now || performance.now());
+    stepRecording(now || performance.now());
+    if (play) stepPlaying(now || performance.now());
+    else if (fly) stepFly(now || performance.now());
     else controls.update();
     if (selectedBox) selectedBox.update();
     scaleLabels();
+    scaleVertices();
     const { w, h } = size();
     renderer.setViewport(0, 0, w, h);
     renderer.setScissorTest(false);
     renderer.clear();
-    renderer.render(scene, cam);
+    // El giro sobre su eje (plano holandés) de la cámara por la que se mira.
+    const roll = camView && camView.roll ? camView.roll : 0;
+    if (roll) cam.rotateZ(-roll);
+    renderMain(w, h);
+    if (roll) cam.rotateZ(roll);
     const dir = new THREE.Vector3().subVectors(cam.position, controls.target).normalize();
     cubeCam.position.copy(dir.multiplyScalar(3.4));
     cubeCam.up.copy(cam.up);
@@ -2700,6 +3690,12 @@
   }
 
   window.iris = {
+    // Una pieza soltada desde la biblioteca (UI.7): el punto del suelo bajo
+    // (x, y) del visor, como si se hubiera tocado al colocar.
+    placeAtScreen(x, y) {
+      const p = onPlane({ clientX: x, clientY: y }, 0);
+      if (p) post({ type: 'place', x: p.x, y: -p.z });
+    },
     load,
     scanToPlan,
     planToScan,
@@ -2747,7 +3743,19 @@
       }
     },
     set: (o) => {
-      if ('cones' in o) { showCones = !!o.cones; cones.forEach((c) => (c.visible = showCones)); }
+      if (o.snap) for (const k of ['move', 'rotate', 'scale']) if (typeof o.snap[k] === 'number') snap[k] = o.snap[k];
+      if ('scalable' in o) {
+        scalableIds = new Set(o.scalable || []);
+        if (selectedId) highlight(selectedId);
+      }
+      if ('gizmo' in o) setGizmoMode(o.gizmo);
+      if ('vertices' in o) setVertices(o.vertices);
+      if ('draw' in o) setDrawing(o.draw || null);
+      if ('calco' in o) setCalco(o.calco);
+      if ('record' in o) setRecording(!!o.record);
+      if ('play' in o) setPlaying(o.play);
+      if (o.finishDraw) finishDraw();
+      if ('cones' in o) { showCones = !!o.cones; cones.forEach((c) => (c.visible = showCones || !!c.userData.haze)); }
       if ('roof' in o) { showRoof = !!o.roof; roofs.forEach((r) => (r.visible = showRoof)); }
       if ('ortho' in o) setOrtho(!!o.ortho);
       if (o.nav) navMode = o.nav === 'orbit' ? 'orbit' : 'unreal';
@@ -2759,6 +3767,9 @@
       if ('names' in o) { showNames = !!o.names; updateLabels(); }
       if ('place' in o) setPlacing(!!o.place);
       if ('brush' in o) brushing = !!o.brush;
+      if ('tone' in o) { tone = o.tone in toneOf ? o.tone : 'linear'; applyTone(); }
+      if ('falseColor' in o) { falseColor = !!o.falseColor; legend.style.display = falseColor ? 'flex' : 'none'; }
+      if ('dof' in o) dofOn = !!o.dof;
       if ('measure' in o) {
         measuring = !!o.measure;
         if (!measuring) clearMeasure();
@@ -2771,7 +3782,7 @@
           }
         }
         // Sin focos no hay conos.
-        if ('fixtures' in o.show) cones.forEach((c) => (c.visible = showCones && shown.fixtures));
+        if ('fixtures' in o.show) cones.forEach((c) => (c.visible = (showCones || !!c.userData.haze) && shown.fixtures));
         updateLabels();
       }
     },

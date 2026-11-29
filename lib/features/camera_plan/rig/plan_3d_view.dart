@@ -35,7 +35,13 @@ import '../plan_cad_export.dart';
 import '../plan_piece_controls.dart';
 import 'light_floor.dart';
 import 'plan_rig.dart';
+import 'camera_calco.dart';
+import 'camera_move.dart';
+import 'plan_3d_vertices.dart';
+import 'plan_3d_gizmo_bar.dart';
+import 'plan_dimensions.dart';
 import 'plan_scene3d.dart';
+import 'stage_plan_pane.dart';
 import '../../unreal_link/unreal_library_screen.dart';
 import '../../unreal_link/unreal_link.dart';
 import '../../unreal_link/unreal_link_button.dart';
@@ -47,6 +53,7 @@ import '../../unreal_link/unreal_stage_payload.dart';
 import '../../unreal_link/unreal_thumbs.dart';
 import '../../../core/sync/plan_scan_store.dart';
 import '../../../core/utils/media_storage.dart';
+import '../light_overrides.dart';
 import '../plan_segment.dart';
 import '../plan_data.dart';
 import '../plan_target.dart';
@@ -64,6 +71,10 @@ import 'scan_review.dart';
 import 'scan_review_sheet.dart';
 import 'scan_structure.dart';
 import 'rig_report.dart';
+import 'stage_light_desk.dart';
+import '../arch/photo_texture.dart';
+import '../arch/photo_texture_sheet.dart';
+import 'stage_workspace.dart';
 
 /// Capas del 3D que se pueden ocultar, con su nombre en el visor.
 const _layers = <(String, String)>[
@@ -160,12 +171,34 @@ class Plan3dView extends StatefulWidget {
   /// Al cargar, mirar por la cámara del plano abierto.
   final bool lookThrough;
 
+  /// La tira de planos arriba del visor. En el estudio va en su panel
+  /// (UI.7).
+  final bool showShotStrip;
+
+  /// Mirar por la cámara de un plano cuando lo pide otro panel (la tira de
+  /// Planos del estudio).
+  final ValueListenable<Plan3dLook?>? lookRequests;
+
+  /// El visor principal: el que manda la escena a Unreal y recibe sus
+  /// cambios. «Por la cámara» es un segundo visor que solo mira.
+  final bool primary;
+
   /// Añadir, duplicar, borrar y deshacer desde el 3D (ED.2).
   final Plan3dEditing? editing;
 
   /// Guarda lo que ve una cámara, para dibujar el storyboard encima (ED.5).
   /// Devuelve el aviso que se enseña.
   final Future<String> Function(Uint8List png, String cameraId)? onCameraStill;
+
+  /// El entorno del estudio (ST.1): qué se ofrece para añadir, qué se ve y
+  /// el orden del lateral. Sin él, todo a la vez, como antes.
+  final StageWorkspace? workspace;
+
+  /// Si una pieza se puede coger en el visor (el modo del estudio).
+  final bool Function(PlanElement)? canPick;
+
+  /// Pide otro entorno (las teclas 1, 2 y 3 en el visor).
+  final ValueChanged<StageWorkspace>? onWorkspace;
 
   const Plan3dView({
     super.key,
@@ -195,6 +228,12 @@ class Plan3dView extends StatefulWidget {
     this.lookThrough = false,
     this.editing,
     this.onCameraStill,
+    this.workspace,
+    this.canPick,
+    this.onWorkspace,
+    this.showShotStrip = true,
+    this.lookRequests,
+    this.primary = true,
   });
 
   static const asset = 'assets/viewer3d/index.html';
@@ -227,7 +266,11 @@ class _Plan3dViewState extends State<Plan3dView> {
     final id = _view.substring(4);
     setState(() => _stillBusy = true);
     try {
-      final data = await _ask('iris.cameraStill(${jsonEncode(id)});');
+      // Con calidad (ST.5): media de pasadas, bordes limpios y sombras con
+      // penumbra. Tarda poco más de medio segundo en el Mac.
+      final data = await _ask(
+        'iris.cameraStill(${jsonEncode(id)}, {"quality": true});',
+      );
       final png = data is Map ? data['png'] : null;
       if (png is! String) throw StateError('El 3D no ha dado imagen.');
       final notice = await save(base64Decode(png), id);
@@ -239,10 +282,89 @@ class _Plan3dViewState extends State<Plan3dView> {
     }
   }
 
+  /// Lo que se está dibujando a mano en el 3D (ST.2).
+  Plan3dDrawKind? _drawing;
+
+  void _startDraw(Plan3dDrawKind kind) {
+    _stopPlacing();
+    if (_measuring) _toggle('measure');
+    setState(() => _drawing = kind);
+    _set({'draw': kind.name});
+  }
+
+  void _stopDraw() {
+    if (_drawing == null) return;
+    setState(() => _drawing = null);
+    _set({'draw': false});
+  }
+
+  /// Lo dibujado llega del visor: se crean sus piezas.
+  Future<void> _drawn(Map message) async {
+    final add = widget.onAdd;
+    final kind = Plan3dDrawKind.fromName(message['kind']);
+    if (mounted) setState(() => _drawing = null);
+    if (add == null || kind == null) return;
+    final pts = [
+      for (final p in (message['pts'] as List? ?? const []))
+        if (p is List && p.length >= 2)
+          Offset((p[0] as num).toDouble(), (p[1] as num).toDouble()),
+    ];
+    if (kind == Plan3dDrawKind.hole) {
+      final save = widget.onChanged;
+      final host = save == null
+          ? null
+          : Plan3dDraw.hole(pts, widget.elements, widget.metersPerUnit);
+      if (host != null) await save!(host);
+      if (mounted) {
+        setState(
+          () => _status = host == null
+              ? 'El hueco tiene que caer dentro de un suelo o un volumen'
+              : 'Hueco nuevo en ${host.displayLabel}',
+        );
+        _sent = null;
+        _schedule();
+      }
+      return;
+    }
+    final pieces = Plan3dDraw.build(
+      kind,
+      pts,
+      widget.elements,
+      widget.metersPerUnit,
+    );
+    if (pieces.isEmpty) {
+      if (mounted) {
+        setState(
+          () => _status = kind.closed
+              ? 'Hacen falta al menos tres esquinas'
+              : 'Hacen falta al menos dos puntos',
+        );
+      }
+      return;
+    }
+    for (final el in pieces) {
+      await add(el);
+    }
+    if (!mounted) return;
+    setState(
+      () => _status = switch (kind) {
+        Plan3dDrawKind.walls =>
+          pieces.length == 1 ? 'Una pared nueva' : '${pieces.length} paredes nuevas',
+        Plan3dDrawKind.slab => 'Suelo nuevo: ajusta su altura en la planta',
+        Plan3dDrawKind.volume => 'Volumen nuevo',
+        Plan3dDrawKind.hole => '',
+      },
+    );
+  }
+
   /// Lo que se va a soltar en el suelo con el próximo toque (ED.2).
   Plan3dAddItem? _placing;
 
+  /// El visor, para saber dónde se suelta algo encima.
+  final _viewerBox = GlobalKey();
+
   void _startPlacing(Plan3dAddItem item) {
+    _stopDraw();
     if (_measuring) _toggle('measure');
     setState(() => _placing = item);
     _set({'place': true});
@@ -268,7 +390,9 @@ class _Plan3dViewState extends State<Plan3dView> {
     final edit = widget.editing;
     switch (key) {
       case 'escape':
-        if (_placing != null) {
+        if (_drawing != null) {
+          _stopDraw();
+        } else if (_placing != null) {
           _stopPlacing();
         } else if (_selected != null) {
           widget.onSelect?.call(null);
@@ -283,14 +407,121 @@ class _Plan3dViewState extends State<Plan3dView> {
         edit?.undo?.call();
       case 'redo':
         edit?.redo?.call();
+      case 'next':
+        _stepShot(1);
+      case 'prev':
+        _stepShot(-1);
+      default:
+        if (StageWorkspace.fromKey(key) case final ws?) {
+          widget.onWorkspace?.call(ws);
+        }
     }
   }
 
+  /// La tira de planos que se ve ahora (para pasar de plano con ← y →).
+  Plan3dNav? _nav;
+
+  /// El plano por cuya cámara se mira, si trae luz propia: el 3D del set la
+  /// enseña mientras tanto (ST.3).
+  Plan3dShot? _lightOf;
+
+  /// Los focos del set con un ajuste en [_lightOf].
+  Set<String> get _shotLightUids => _lightOf?.lightJson == null
+      ? const {}
+      : LightOverrides.decode(_lightOf!.lightJson).keys.toSet();
+
+  /// Lo que se manda al visor: la planta, con la luz del plano si se mira
+  /// por uno que la tiene. Los focos que no usa quedan apagados, así cada
+  /// pieza conserva su sitio y su identificador.
+  List<PlanElement> get _shown => _lightOf?.lightJson == null
+      ? widget.elements
+      : LightOverrides.apply(
+          widget.elements,
+          _lightOf!.lightJson,
+          keepUnused: true,
+        );
+
+  /// Mirar por la cámara [cameraId] de [shot], con su luz.
+  void _lookShot(Plan3dShot shot, String cameraId) {
+    final light = shot.hasLight ? shot : null;
+    if (light?.target.id != _lightOf?.target.id) {
+      setState(() => _lightOf = light);
+      _schedule();
+    }
+    _setView('cam:$cameraId');
+  }
+
+  /// Deja la luz de un plano y vuelve a la del set.
+  void _dropShotLight() {
+    if (_lightOf == null) return;
+    setState(() => _lightOf = null);
+    _schedule();
+  }
+
+  /// El plano siguiente o el anterior (ST.4): si sus cámaras están en este
+  /// 3D, se mira por ellas al momento; si no, se abre su planta.
+  void _stepShot(int step) {
+    final shots = _nav?.shots ?? const <Plan3dShot>[];
+    if (shots.isEmpty) return;
+    final looking = _view.startsWith('cam:') ? _view.substring(4) : null;
+    var at = shots.indexWhere(
+      (s) => looking != null && s.cameraIds.contains(looking),
+    );
+    if (at < 0) at = shots.indexWhere((s) => s.open);
+    final next = shots[((at < 0 ? (step > 0 ? -1 : 0) : at) + step) %
+        shots.length];
+    if (next.cameraIds.isNotEmpty) {
+      _lookShot(next, next.cameraIds.first);
+    } else if (!next.open) {
+      widget.onNavigate?.call(next.target);
+    }
+  }
+
+  /// Lo que pide cada entorno al entrar en él: en Planos, mirar por una
+  /// cámara; en Luz, la luz de los focos; en Espacio, la maqueta.
+  void _enterWorkspace(StageWorkspace ws) {
+    setState(() => _realLight = ws.realLight);
+    _schedule();
+    if (ws == StageWorkspace.architecture && _view.startsWith('cam:')) {
+      _setView('iso');
+    }
+  }
+
+  /// La cámara pilotada desde su visor (ST.4) pasa a la planta.
+  Future<void> _applyCamPose(Map message) async {
+    final save = widget.onChanged;
+    final el = _byId(message['id']);
+    if (save == null || el == null) return;
+    double n(String k) => (message[k] as num?)?.toDouble() ?? 0;
+    final changed = PlanScene3d.applyCamPose(
+      el,
+      x: n('x'),
+      y: n('y'),
+      h: n('h'),
+      yawDeg: n('yawDeg'),
+      tiltDeg: n('tiltDeg'),
+      metersPerUnit: widget.metersPerUnit,
+    );
+    if (!changed) return;
+    await save(el);
+    if (mounted) _schedule();
+  }
+
   /// Luz real (con la exposición de la cámara) o luz de trabajo (F6.21.4).
-  bool _realLight = true;
+  late bool _realLight = widget.workspace?.realLight ?? true;
 
   /// La EV100 con la que expone el 3D, si va con luz real.
   double? _ev100;
+
+  /// Cómo se revela la imagen con luz real (ST.3): lineal, como mide el
+  /// fotómetro, o con la curva de película AgX o ACES.
+  String _tone = 'linear';
+
+  /// Falso color de exposición, por pasos respecto al gris medio.
+  bool _falseColor = false;
+
+  /// Profundidad de campo al mirar por una cámara (ST.4).
+  bool _dof = true;
   bool _roof = true;
 
   /// Etiquetas con el nombre de cada pieza (la del seleccionado, siempre).
@@ -322,7 +553,10 @@ class _Plan3dViewState extends State<Plan3dView> {
   void initState() {
     super.initState();
     _realLength.addListener(() => setState(() {}));
-    _fromUnreal = UnrealLink.instance.edits.listen(_applyFromUnreal);
+    if (widget.primary) {
+      _fromUnreal = UnrealLink.instance.edits.listen(_applyFromUnreal);
+    }
+    widget.lookRequests?.addListener(_onLookRequest);
     _scanArrivals = PlanScanStore.arrivals.listen(
       (file) => _call('iris.rescan(${jsonEncode(file)});'),
     );
@@ -389,6 +623,9 @@ class _Plan3dViewState extends State<Plan3dView> {
   @override
   void didUpdateWidget(Plan3dView old) {
     super.didUpdateWidget(old);
+    if (widget.workspace case final ws? when ws != old.workspace) {
+      _enterWorkspace(ws);
+    }
     // Otro plano con el visor ya abierto (FL.6): se mira por su cámara.
     if (widget.lookThrough && widget.navTarget != old.navTarget) {
       _lookedThrough = false;
@@ -402,8 +639,15 @@ class _Plan3dViewState extends State<Plan3dView> {
     }
   }
 
+  void _onLookRequest() {
+    final look = widget.lookRequests?.value;
+    if (look == null || !mounted) return;
+    _lookShot(look.$1, look.$2);
+  }
+
   @override
   void dispose() {
+    widget.lookRequests?.removeListener(_onLookRequest);
     _fromUnreal?.cancel();
     _scanArrivals?.cancel();
     _structureTimer?.cancel();
@@ -422,7 +666,7 @@ class _Plan3dViewState extends State<Plan3dView> {
   }
 
   Map<String, dynamic> _buildScene() => PlanScene3d.build(
-    widget.elements,
+    _shown,
     metersPerUnit: widget.metersPerUnit,
     exposure: widget.exposure,
     stop: widget.stop,
@@ -441,8 +685,10 @@ class _Plan3dViewState extends State<Plan3dView> {
     if (PlanScene3d.structureKey(scene) != _structureKey) {
       UnrealStagePayload.structure = null;
     }
-    UnrealLink.instance.offer(scene, world: widget.unrealWorld);
-    _offerStructure(scene);
+    if (widget.primary) {
+      UnrealLink.instance.offer(scene, world: widget.unrealWorld);
+      _offerStructure(scene);
+    }
     if (!_realLight) scene['lightMode'] = 'work';
     final web = _web;
     if (!_ready || web == null) return;
@@ -451,6 +697,13 @@ class _Plan3dViewState extends State<Plan3dView> {
     _sent = json;
     setState(() => _scene = scene);
     await web.evaluateJavascript(source: 'iris.load($json);');
+    // Un plano pedido desde la tira de Planos antes de que hubiera visor.
+    final pending = widget.lookRequests?.value;
+    if (!_lookedThrough && pending != null) {
+      final look = pending;
+      _lookedThrough = true;
+      _lookShot(look.$1, look.$2);
+    }
     if (widget.lookThrough && !_lookedThrough && _cameras.isNotEmpty) {
       _lookedThrough = true;
       _setView('cam:${_cameras.first.$1}');
@@ -481,7 +734,129 @@ class _Plan3dViewState extends State<Plan3dView> {
         _sentThumbs.add(key);
       } catch (_) {}
     }
+    // Las fotos de la localización puestas en paredes y suelos (ST.2).
+    for (final list in [scene['walls'], scene['solids']]) {
+      for (final w in (list as List? ?? const []).cast<Map>()) {
+        final key = w['photo'] as String?;
+        if (key == null || _sentThumbs.contains(key)) continue;
+        final file = await PhotoTexture.fileIn(projectId, key);
+        if (file == null) continue;
+        try {
+          out[key] =
+              'data:image/jpeg;base64,${base64Encode(await file.readAsBytes())}';
+          _sentThumbs.add(key);
+        } catch (_) {}
+      }
+    }
     if (out.isNotEmpty) await _call('iris.thumbs(${jsonEncode(out)});');
+  }
+
+  /// Pone en la pieza seleccionada una foto de la localización (ST.2).
+  /// El calco mandado al visor ahora («archivo·opacidad»), para no leer la
+  /// foto otra vez.
+  String? _calcoSent;
+
+  /// La cámara por la que se mira, si es de esta planta.
+  PlanElement? get _lookingCamera =>
+      _view.startsWith('cam:') ? _byId(_view.substring(4)) : null;
+
+  /// Manda al visor el calco de la cámara por la que se mira, o lo quita.
+  Future<void> _sendCalco() async {
+    final cam = _lookingCamera, projectId = widget.projectId;
+    final file = cam == null ? null : CameraCalco.fileOf(cam);
+    final key = file == null ? null : '$file·${CameraCalco.opacityOf(cam!)}';
+    if (key == _calcoSent) return;
+    _calcoSent = key;
+    if (file == null || projectId == null) {
+      await _call('iris.set(${jsonEncode({'calco': null})});');
+      return;
+    }
+    final f = await PhotoTexture.fileIn(projectId, file);
+    if (f == null || _calcoSent != key) return;
+    final src = 'data:image/jpeg;base64,${base64Encode(await f.readAsBytes())}';
+    await _call(
+      'iris.set(${jsonEncode({
+        'calco': {'src': src, 'opacity': CameraCalco.opacityOf(cam!)},
+      })});',
+    );
+  }
+
+  /// Se está grabando un movimiento de la cámara, o viendo la toma (ST.4).
+  bool _recording = false, _playing = false;
+
+  void _toggleRecording() {
+    setState(() => _recording = !_recording);
+    _set({'record': _recording});
+  }
+
+  void _playMove(PlanElement cam) {
+    final samples = CameraMove.of(cam);
+    if (samples.length < 2) return;
+    setState(() => _playing = true);
+    _call(
+      'iris.set(${jsonEncode({
+        'play': {
+          'samples': [
+            for (final s in samples) [s.t, s.x, s.y, s.h, s.yaw, s.tilt],
+          ],
+        },
+      })});',
+    );
+  }
+
+  /// La toma grabada llega del visor: queda en la cámara, con sus marcas.
+  Future<void> _applyMove(Map message) async {
+    if (mounted) setState(() => _recording = false);
+    final save = widget.onChanged;
+    final el = _byId(message['id']);
+    if (save == null || el == null) return;
+    final samples = CameraMove.parse(message['samples']);
+    final marks = CameraMove.apply(el, samples, widget.metersPerUnit);
+    if (marks == null) {
+      if (mounted) setState(() => _status = 'La toma es demasiado corta');
+      return;
+    }
+    await save(el);
+    if (!mounted) return;
+    final secs = CameraMove.durationOf(el).toStringAsFixed(1).replaceAll('.', ',');
+    setState(
+      () => _status =
+          'Toma de $secs s: ${marks == 1 ? 'una marca' : '$marks marcas'} '
+          'en el plano',
+    );
+    _schedule();
+  }
+
+  /// Pone (o cambia) la foto del calco de la cámara por la que se mira.
+  Future<void> _pickCalco() async {
+    final cam = _lookingCamera, projectId = widget.projectId;
+    final save = widget.onChanged;
+    if (cam == null || projectId == null || save == null) return;
+    final picked = await FilePicker.platform.pickFiles(
+      dialogTitle: 'Foto para calcar',
+      type: FileType.image,
+      withData: true,
+    );
+    final bytes = picked?.files.single.bytes;
+    if (bytes == null) return;
+    final file = await PhotoTexture.save(projectId, bytes);
+    if (file == null) return;
+    CameraCalco.set(cam, file);
+    await save(cam);
+    if (mounted) setState(() {});
+    await _sendCalco();
+  }
+
+  Future<void> _photoTexture() async {
+    final el = _selected, projectId = widget.projectId;
+    if (el == null || projectId == null) return;
+    final ok = await pickPhotoTexture(
+      context,
+      element: el,
+      metersPerUnit: widget.metersPerUnit,
+      projectId: projectId,
+    );
+    if (ok) await _update();
   }
 
   void _onThumbs() {
@@ -517,17 +892,103 @@ class _Plan3dViewState extends State<Plan3dView> {
         ? null
         : PlanScene3d.idOf(widget.elements[index], index);
     await web.evaluateJavascript(source: 'iris.select(${jsonEncode(id)});');
+    // Las asas de sus puntas, para modelar (ST.2): en Espacio, si se puede
+    // guardar.
+    final modelling =
+        widget.onChanged != null &&
+        (widget.workspace == null || widget.workspace == StageWorkspace.architecture);
+    final handles = id == null || !modelling
+        ? null
+        : Plan3dVertices.of(widget.elements[index], id, widget.metersPerUnit);
+    final scalable =
+        id != null &&
+        widget.onChanged != null &&
+        PlanDimensions.has(widget.elements[index], widget.metersPerUnit);
+    await web.evaluateJavascript(
+      source:
+          'iris.set(${jsonEncode({
+            'vertices': handles,
+            'scalable': [if (scalable) id],
+            'gizmo': _gizmo,
+            'snap': {'move': _snap.move, 'rotate': _snap.rotate, 'scale': _snap.scale},
+          })});',
+    );
+  }
+
+  /// El modo del gizmo (UI.4): `all` (arrastrar, aro y flecha), `select`,
+  /// `move`, `rotate` o `scale`. Lo cambian Q, W, E y R en el visor.
+  static String _gizmo = 'all';
+
+  /// El imán del visor: metros, grados y veces (0, sin imán).
+  static Plan3dSnap _snap = (
+    move: 0,
+    rotate: 0,
+    scale: 0,
+  );
+
+  void _setGizmo(String mode) {
+    setState(() => _gizmo = mode);
+    _set({'gizmo': mode});
+  }
+
+  void _setSnap({double? move, double? rotate, double? scale}) {
+    setState(
+      () => _snap = (
+        move: move ?? _snap.move,
+        rotate: rotate ?? _snap.rotate,
+        scale: scale ?? _snap.scale,
+      ),
+    );
+    _set({
+      'snap': {'move': _snap.move, 'rotate': _snap.rotate, 'scale': _snap.scale},
+    });
+  }
+
+  /// Un vértice soltado en el visor pasa a la planta, con imán.
+  Future<void> _applyVertex(Map message) async {
+    final save = widget.onChanged;
+    final el = _byId(message['id']);
+    if (save == null || el == null) return;
+    final i = (message['i'] as num?)?.toInt() ?? -1;
+    final List<PlanElement> changed;
+    if (message['type'] == 'vertexRemove') {
+      changed = Plan3dVertices.remove(el, i) ? [el] : const [];
+    } else {
+      changed = Plan3dVertices.move(
+        el,
+        i,
+        (message['x'] as num?)?.toDouble() ?? 0,
+        (message['y'] as num?)?.toDouble() ?? 0,
+        widget.elements,
+        widget.metersPerUnit,
+        insert: message['insert'] == true,
+      );
+    }
+    for (final c in changed) {
+      await save(c);
+    }
+    if (!mounted) return;
+    _sent = null;
+    _schedule();
+    // Las asas vuelven a su sitio (pegadas, o donde estaban si no cambió).
+    await _pushSelection();
   }
 
   Future<void> _call(String js) async => _web?.evaluateJavascript(source: js);
 
   void _setView(String v) {
+    if (!v.startsWith('cam:')) _dropShotLight();
     setState(() => _view = v);
     _call('iris.view(${jsonEncode(v)});');
+    unawaited(_sendCalco());
   }
 
   void _set(Map<String, Object> options) =>
       _call('iris.set(${jsonEncode(options)});');
+
+  /// Lo que mandaría el visor, para las pruebas (no hay visor web).
+  @visibleForTesting
+  dynamic debugMessage(Map<String, Object?> message) => _onMessage([message]);
 
   dynamic _onMessage(List<dynamic> args) {
     final message = args.isEmpty ? null : args.first;
@@ -536,6 +997,7 @@ class _Plan3dViewState extends State<Plan3dView> {
       case 'ready':
         _ready = true;
         _sent = null;
+        _calcoSent = null;
         final bg = context.palette.background;
         final hex = (bg.toARGB32() & 0xFFFFFF)
             .toRadixString(16)
@@ -548,6 +1010,9 @@ class _Plan3dViewState extends State<Plan3dView> {
           'names': _names,
           'show': _show,
           'brush': ArchTerrain.brush.value != null,
+          'tone': _tone,
+          'falseColor': _falseColor,
+          'dof': _dof,
           'nav':
               AppPrefs.instance.get(
                 PlanPrefs.unrealNav,
@@ -566,6 +1031,11 @@ class _Plan3dViewState extends State<Plan3dView> {
         PlanElement? hit;
         for (final (i, el) in widget.elements.indexed) {
           if (PlanScene3d.idOf(el, i) == id) hit = el;
+        }
+        // Lo que el modo no deja coger (UI.2) no se elige ni se mueve.
+        if (hit != null && !(widget.canPick?.call(hit) ?? true)) {
+          hit = null;
+          unawaited(_call('iris.select(null);'));
         }
         if (mounted) setState(() => _selected = hit);
         widget.onSelect?.call(hit);
@@ -599,14 +1069,29 @@ class _Plan3dViewState extends State<Plan3dView> {
         if (mounted) {
           setState(() => _status = 'Escaneo: ${message['message']}');
         }
-      case 'move' || 'aim' || 'rotate' || 'lift':
+      case 'move' || 'aim' || 'rotate' || 'lift' || 'scale':
         _applyFrom3d(message);
+      case 'gizmo':
+        if (mounted) setState(() => _gizmo = '${message['mode']}');
+      case 'camPose':
+        _applyCamPose(message);
+      case 'vertex' || 'vertexRemove':
+        _applyVertex(message);
+      case 'drawn':
+        _drawn(message);
+      case 'camMove':
+        _applyMove(message);
+      case 'played':
+        if (mounted) setState(() => _playing = false);
       case 'brush':
         _brushAt(message);
       case 'brushEnd':
         _brushEnd();
       case 'view':
-        if (mounted) setState(() => _view = message['view'] as String);
+        final v = message['view'] as String;
+        if (!v.startsWith('cam:')) _dropShotLight();
+        if (mounted) setState(() => _view = v);
+        unawaited(_sendCalco());
       case 'loaded':
         final lit = message['lit'], total = message['fixtures'];
         if (mounted && total is num && lit is num) {
@@ -634,6 +1119,20 @@ class _Plan3dViewState extends State<Plan3dView> {
     final save = widget.onChanged;
     final el = _byId(message['id']);
     if (save == null || el == null) return;
+    // Un foco con la luz del plano a la vista: lo que se ve no es el del
+    // set, así que no se toca desde aquí; se cambia en la planta del plano.
+    if (_shotLightUids.contains(LightOverrides.uidOf(el))) {
+      _sent = null;
+      _schedule();
+      if (mounted) {
+        setState(
+          () => _status =
+              'Este foco está ajustado en ${_lightOf!.target.label}: '
+              'cámbialo en su planta',
+        );
+      }
+      return;
+    }
     double n(String k) => (message[k] as num?)?.toDouble() ?? 0;
     final mpu = widget.metersPerUnit;
     if (message['type'] == 'move') {
@@ -645,6 +1144,14 @@ class _Plan3dViewState extends State<Plan3dView> {
       PlanTransform.setRotation(el, el.rotation + n('deg'));
     } else if (message['type'] == 'lift') {
       PlanTransform.liftBy(el, n('dz'));
+    } else if (message['type'] == 'scale') {
+      // El gizmo de escalar (UI.4): ancho, fondo y alto, a sus medidas.
+      double k(String key) => (message[key] as num?)?.toDouble() ?? 1;
+      if (!PlanDimensions.scale(el, k('sx'), k('sy'), k('sz'), mpu)) {
+        _sent = null;
+        _schedule();
+        return;
+      }
     } else if (el.type == ElementType.light) {
       PlanScene3d.aimAt(el, n('x'), n('y'), n('z'), mpu);
     } else {
@@ -1554,8 +2061,12 @@ class _Plan3dViewState extends State<Plan3dView> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final viewer = Stack(
+    final viewerStack = Stack(
       children: [
+        // Sin visor web (las pruebas), un hueco en su lugar.
+        if (InAppWebViewPlatform.instance == null)
+          const ColoredBox(color: Color(0xFF15171A), child: SizedBox.expand())
+        else
         InAppWebView(
           initialFile: Plan3dView.asset,
           initialSettings: InAppWebViewSettings(
@@ -1579,17 +2090,79 @@ class _Plan3dViewState extends State<Plan3dView> {
             left: AppSpacing.sm,
             top: AppSpacing.sm,
             child: Plan3dEditBar(
-              editing: edit,
+              // En el estudio, lo que se añade está en Herramientas y en la
+              // Biblioteca (UI.7): aquí no se repite.
+              editing: widget.workspace == null
+                  ? edit
+                  : edit.only((_) => false),
               hasSelection: _selected != null,
               placing: _placing,
               onPick: _startPlacing,
               onCancel: _stopPlacing,
-              onLibrary: edit.pickAsset == null
+              onLibrary: edit.pickAsset == null || widget.workspace != null
                   ? null
                   : () async {
                       final item = await edit.pickAsset!();
                       if (item != null && mounted) _startPlacing(item);
                     },
+            ),
+          ),
+        // La barra del visor (UI.4): gizmo e imán, para lo que se edita.
+        if (widget.onChanged != null &&
+            !_view.startsWith('cam:') &&
+            _drawing == null)
+          Positioned(
+            top: AppSpacing.sm,
+            left: 64,
+            right: 96,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Plan3dGizmoBar(
+                  mode: _gizmo,
+                  onMode: _setGizmo,
+                  snap: _snap,
+                  onSnap: _setSnap,
+                ),
+              ),
+            ),
+          ),
+        if (_drawing case final kind?)
+          Positioned(
+            left: AppSpacing.sm,
+            right: AppSpacing.sm,
+            bottom: AppSpacing.sm,
+            child: Center(
+              child: Material(
+                color: context.palette.surfaceElevated,
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.draw_outlined, size: 18, color: context.palette.accent),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          '${kind.label}: ${kind.hint}',
+                          style: AppTypography.caption(context.palette),
+                        ),
+                      ),
+                      TextButton(
+                        key: const ValueKey('draw-finish'),
+                        onPressed: () => _set({'finishDraw': true}),
+                        child: const Text('Terminar'),
+                      ),
+                      TextButton(
+                        key: const ValueKey('draw-cancel'),
+                        onPressed: _stopDraw,
+                        child: const Text('Cancelar'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         if (widget.onCameraStill != null && _view.startsWith('cam:'))
@@ -1622,8 +2195,33 @@ class _Plan3dViewState extends State<Plan3dView> {
           ),
       ],
     );
+    // Una pieza de la Biblioteca soltada en el 3D (UI.7) cae en el suelo
+    // bajo el punto donde se suelta.
+    final viewer = DragTarget<Plan3dAddItem>(
+      onWillAcceptWithDetails: (_) =>
+          widget.editing != null && widget.onChanged != null,
+      onAcceptWithDetails: (d) {
+        final box = _viewerBox.currentContext?.findRenderObject() as RenderBox?;
+        if (box == null) return;
+        // El punto de la pieza arrastrada: el centro de su ficha.
+        final local = box.globalToLocal(d.offset + const Offset(45, 40));
+        _startPlacing(d.data);
+        unawaited(_call('iris.placeAtScreen(${local.dx}, ${local.dy});'));
+      },
+      builder: (context, candidates, _) => DecoratedBox(
+        key: _viewerBox,
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: candidates.isEmpty
+              ? null
+              : Border.all(color: palette.accent, width: 2),
+        ),
+        child: viewerStack,
+      ),
+    );
     final navTarget = widget.navTarget, projectId = widget.projectId;
-    final Widget stage = navTarget == null || projectId == null
+    final Widget stage =
+        navTarget == null || projectId == null || !widget.showShotStrip
         ? viewer
         : Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1631,9 +2229,11 @@ class _Plan3dViewState extends State<Plan3dView> {
               PlanDataBuilder(
                 projectId: projectId,
                 builder: (context, data) => Plan3dShotStrip(
-                  nav: Plan3dNav.of(data, navTarget, widget.elements),
+                  nav: _nav = Plan3dNav.of(data, navTarget, widget.elements),
                   view: _view,
                   onView: _setView,
+                  onLook: _lookShot,
+                  lightOf: _lightOf?.target.id,
                   onNavigate: widget.onNavigate,
                 ),
               ),
@@ -1969,14 +2569,8 @@ class _Plan3dViewState extends State<Plan3dView> {
       ('back', 'Fondo', Icons.flip_to_back),
       ('iso', 'Iso', Icons.view_in_ar_outlined),
     ];
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        0,
-        AppSpacing.md,
-        AppSpacing.md,
-      ),
-      children: [
+    final sections = <String, List<Widget>>{
+      'view': [
         header('Vista'),
         GridView.count(
           crossAxisCount: 3,
@@ -2015,6 +2609,8 @@ class _Plan3dViewState extends State<Plan3dView> {
             palette,
           ).copyWith(color: palette.textTertiary),
         ),
+      ],
+      'cameras': [
         if (_cameras.isNotEmpty) ...[
           header('Por la cámara'),
           Wrap(
@@ -2030,13 +2626,111 @@ class _Plan3dViewState extends State<Plan3dView> {
             ],
           ),
           Text(
-            'Desde la altura del objetivo y con su focal: el marco es lo que '
-            'entra en un 16:9.',
+            'Desde la altura del objetivo, con su focal y el formato de su '
+            'sensor. Mirando por ella, la cámara va en la mano: arrastra '
+            'para mirar, W A S D Q E o la rueda para moverla (dos dedos en '
+            'el iPad), y la cámara de la planta la sigue. ← y → pasan de '
+            'plano.',
+            style: AppTypography.caption(
+              palette,
+            ).copyWith(color: palette.textTertiary),
+          ),
+          if (_lookingCamera case final cam? when widget.onChanged != null) ...[
+            Wrap(
+              spacing: 6,
+              children: [
+                FilledButton.tonalIcon(
+                  key: const ValueKey('cam-record'),
+                  icon: Icon(
+                    _recording ? Icons.stop : Icons.fiber_manual_record,
+                    size: 16,
+                    color: _recording ? null : Colors.redAccent,
+                  ),
+                  label: Text(_recording ? 'Parar' : 'Grabar movimiento'),
+                  onPressed: _playing ? null : _toggleRecording,
+                ),
+                if (CameraMove.of(cam).length > 1 && !_recording)
+                  OutlinedButton.icon(
+                    key: const ValueKey('cam-play'),
+                    icon: const Icon(Icons.play_arrow, size: 16),
+                    label: Text(
+                      'Ver la toma '
+                      '(${CameraMove.durationOf(cam).toStringAsFixed(1).replaceAll('.', ',')} s)',
+                    ),
+                    onPressed: _playing ? null : () => _playMove(cam),
+                  ),
+              ],
+            ),
+            Text(
+              'Graba lo que haces con la cámara en su visor: queda la toma '
+              'para verla otra vez y sus marcas en la planta (por dónde '
+              'pasa y hacia dónde mira).',
+              style: AppTypography.caption(
+                palette,
+              ).copyWith(color: palette.textTertiary),
+            ),
+          ],
+          if (_lookingCamera case final cam?
+              when widget.onChanged != null && widget.projectId != null) ...[
+            Wrap(
+              spacing: 6,
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('calco-pick'),
+                  icon: const Icon(Icons.layers_outlined, size: 16),
+                  label: Text(
+                    CameraCalco.fileOf(cam) == null
+                        ? 'Calco: una foto encima'
+                        : 'Cambiar el calco',
+                  ),
+                  onPressed: _pickCalco,
+                ),
+                if (CameraCalco.fileOf(cam) != null)
+                  TextButton(
+                    onPressed: () async {
+                      CameraCalco.clear(cam);
+                      await widget.onChanged!(cam);
+                      if (mounted) setState(() {});
+                      await _sendCalco();
+                    },
+                    child: const Text('Quitar'),
+                  ),
+              ],
+            ),
+            if (CameraCalco.fileOf(cam) != null)
+              Slider(
+                key: const ValueKey('calco-opacity'),
+                value: CameraCalco.opacityOf(cam),
+                min: 0.05,
+                max: 1,
+                onChanged: (v) {
+                  setState(() => CameraCalco.setOpacity(cam, v));
+                  unawaited(_sendCalco());
+                },
+                onChangeEnd: (_) => widget.onChanged!(cam),
+              ),
+            Text(
+              'Una foto de la localización en transparencia dentro del '
+              'marco: mueve la cámara hasta que encaje y modela encima.',
+              style: AppTypography.caption(
+                palette,
+              ).copyWith(color: palette.textTertiary),
+            ),
+          ],
+          toggle('Profundidad de campo', _dof, () {
+            setState(() => _dof = !_dof);
+            _set({'dof': _dof});
+          }),
+          Text(
+            'Con su focal, su T y la distancia de foco: lo que queda fuera '
+            'de foco se ve desenfocado, como en la cámara.',
             style: AppTypography.caption(
               palette,
             ).copyWith(color: palette.textTertiary),
           ),
         ],
+      ],
+      'measure': [
         header('Medir'),
         toggle('Medir con dos toques', _measuring, () => _toggle('measure')),
         if (_measuring)
@@ -2048,6 +2742,8 @@ class _Plan3dViewState extends State<Plan3dView> {
                   ).copyWith(color: palette.textTertiary)
                 : AppTypography.mono(palette),
           ),
+      ],
+      'seen': [
         header('Qué se ve'),
         // Dos maneras de ver el set (F6.22.5): con la luz de los focos, como
         // la cámara, o claro, para colocar.
@@ -2085,6 +2781,40 @@ class _Plan3dViewState extends State<Plan3dView> {
             palette,
           ).copyWith(color: palette.textTertiary),
         ),
+        if (_realLight) ...[
+          const SizedBox(height: AppSpacing.sm),
+          SegmentedButton<String>(
+            key: const ValueKey('stage-tone'),
+            showSelectedIcon: false,
+            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            segments: const [
+              ButtonSegment(value: 'linear', label: Text('Fotómetro')),
+              ButtonSegment(value: 'agx', label: Text('AgX')),
+              ButtonSegment(value: 'aces', label: Text('ACES')),
+            ],
+            selected: {_tone},
+            onSelectionChanged: (v) {
+              setState(() => _tone = v.first);
+              _set({'tone': _tone});
+            },
+          ),
+          Text(
+            switch (_tone) {
+              'agx' => 'Curva de película: las altas se doblan suaves en '
+                  'vez de quemarse.',
+              'aces' => 'Curva ACES: más contraste y color saturado.',
+              _ => 'Tal cual mide el fotómetro: lo que pasa de 3,3 pasos '
+                  'sobre el gris se quema.',
+            },
+            style: AppTypography.caption(
+              palette,
+            ).copyWith(color: palette.textTertiary),
+          ),
+        ],
+        toggle('Falso color', _falseColor, () {
+          setState(() => _falseColor = !_falseColor);
+          _set({'falseColor': _falseColor});
+        }),
         toggle('Nombres', _names, () => _toggle('names')),
         toggle('Cubierta', _roof, () => _toggle('roof')),
         toggle('Conos de luz', _cones, () => _toggle('cones')),
@@ -2095,9 +2825,45 @@ class _Plan3dViewState extends State<Plan3dView> {
         ),
         for (final (key, label) in _layers)
           toggle(label, _show[key]!, () => _toggle(key)),
+      ],
+      'scene': [
         header('En la escena'),
         ..._summary(palette),
         ..._warnings(palette),
+      ],
+      if (widget.onAdd != null)
+        'model': [
+          header('Modelar'),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final kind in Plan3dDrawKind.values)
+                ChoiceChip(
+                  key: ValueKey('draw-${kind.name}'),
+                  avatar: Icon(switch (kind) {
+                    Plan3dDrawKind.walls => Icons.polyline_outlined,
+                    Plan3dDrawKind.slab => Icons.crop_square,
+                    Plan3dDrawKind.volume => Icons.view_in_ar_outlined,
+                    Plan3dDrawKind.hole => Icons.highlight_alt,
+                  }, size: 16),
+                  label: Text(kind.label),
+                  selected: _drawing == kind,
+                  onSelected: (on) => on ? _startDraw(kind) : _stopDraw(),
+                ),
+            ],
+          ),
+          Text(
+            'Dibuja tocando las esquinas en el suelo; se pegan a las puntas '
+            'que hay y a la rejilla de 5 cm. Selecciona una pieza para '
+            'mover sus puntas. Puertas y ventanas, en «Añadir» › Huecos: '
+            'se enganchan a la pared donde las sueltes.',
+            style: AppTypography.caption(
+              palette,
+            ).copyWith(color: palette.textTertiary),
+          ),
+        ],
+      'selection': [
         header('Selección'),
         Text(
           _selected == null
@@ -2111,6 +2877,17 @@ class _Plan3dViewState extends State<Plan3dView> {
               key: ValueKey(_selected),
               element: _selected!,
               onCommit: _update,
+            ),
+          if ((widget.workspace == null ||
+                  widget.workspace == StageWorkspace.architecture) &&
+              Plan3dVertices.of(_selected!, '', 1) != null)
+            Text(
+              'Arrastra las puntas naranjas: se pegan a otras puntas y a '
+              'la rejilla de 5 cm. Las blancas del centro añaden un '
+              'vértice; Alt y toque en una punta la quita.',
+              style: AppTypography.caption(
+                palette,
+              ).copyWith(color: palette.textTertiary),
             ),
           if (_selected!.type == ElementType.light)
             Text(
@@ -2128,6 +2905,29 @@ class _Plan3dViewState extends State<Plan3dView> {
               metersPerUnit: widget.metersPerUnit,
               onUpdate: _update,
             ),
+          if (PhotoTexture.applies(_selected!) &&
+              widget.projectId != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            OutlinedButton.icon(
+              key: const ValueKey('photo-texture'),
+              icon: const Icon(Icons.add_photo_alternate_outlined, size: 16),
+              label: Text(
+                PhotoTexture.fileOf(_selected!) == null
+                    ? 'Textura desde la foto'
+                    : 'Cambiar la foto',
+              ),
+              onPressed: _photoTexture,
+            ),
+            if (PhotoTexture.fileOf(_selected!) != null)
+              TextButton(
+                onPressed: () {
+                  PhotoTexture.clear(_selected!);
+                  _update();
+                },
+                child: const Text('Quitar la foto'),
+              ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
           if (_selected!.type == ElementType.light)
             _LightControls(
               element: _selected!,
@@ -2149,8 +2949,12 @@ class _Plan3dViewState extends State<Plan3dView> {
             onChanged: _update,
           ),
         ],
+      ],
+      'scans': [
         header('Escaneos'),
         ..._scanSection(palette),
+      ],
+      'export': [
         header('Exportar'),
         OutlinedButton.icon(
           icon: const Icon(Icons.ios_share, size: 16),
@@ -2169,6 +2973,8 @@ class _Plan3dViewState extends State<Plan3dView> {
           label: const Text('Paquete para Unreal (.irisstage)'),
           onPressed: _exportStagePackage,
         ),
+      ],
+      'unreal': [
         header('Unreal en vivo'),
         ListenableBuilder(
           listenable: UnrealLink.instance,
@@ -2200,6 +3006,74 @@ class _Plan3dViewState extends State<Plan3dView> {
           ).copyWith(color: palette.textTertiary),
         ),
       ],
+      'desk': [
+        header('Mesa de luces'),
+        if (_lightOf case final shot?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              children: [
+                Icon(Icons.lightbulb_outline, size: 14, color: palette.accent),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    'Ves la luz de ${shot.target.label}. La mesa cambia la '
+                    'del set; la del plano, en su planta.',
+                    style: AppTypography.caption(
+                      palette,
+                    ).copyWith(color: palette.textTertiary),
+                  ),
+                ),
+                TextButton(
+                  key: const ValueKey('stage-set-light'),
+                  onPressed: _dropShotLight,
+                  child: const Text('Luz del set'),
+                ),
+              ],
+            ),
+          ),
+        StageLightDesk(
+          elements: widget.elements,
+          selected: _selected,
+          onSelect: (el) {
+            setState(() => _selected = el);
+            widget.onSelect?.call(el);
+            _pushSelection();
+          },
+          onPreview: _preview,
+          onSave: widget.onChanged == null
+              ? null
+              : (el) async {
+                  await widget.onChanged!(el);
+                  if (mounted) _preview();
+                },
+        ),
+      ],
+    };
+    // Cada entorno del estudio pone delante lo suyo (ST.1).
+    final keys = switch (widget.workspace) {
+      null => const [
+        'view', 'cameras', 'measure', 'seen', 'scene', 'selection', 'scans',
+        'export', 'unreal',
+      ],
+      StageWorkspace.architecture => const [
+        'model', 'selection', 'view', 'scans', 'seen', 'measure', 'scene',
+        'export',
+        'unreal',
+      ],
+      StageWorkspace.cameraLight => const [
+        'cameras', 'desk', 'selection', 'view', 'seen', 'measure', 'scene',
+        'export', 'unreal',
+      ],
+    };
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        0,
+        AppSpacing.md,
+        AppSpacing.md,
+      ),
+      children: [for (final k in keys) ...?sections[k]],
     );
   }
 
@@ -2660,12 +3534,20 @@ class Plan3dShotStrip extends StatelessWidget {
   final ValueChanged<String> onView;
   final ValueChanged<PlanTarget>? onNavigate;
 
+  /// Mirar por una cámara de un plano (con su luz). Sin él, solo la vista.
+  final void Function(Plan3dShot shot, String cameraId)? onLook;
+
+  /// El plano cuya luz se está viendo.
+  final int? lightOf;
+
   const Plan3dShotStrip({
     super.key,
     required this.nav,
     required this.view,
     required this.onView,
     required this.onNavigate,
+    this.onLook,
+    this.lightOf,
   });
 
   void _tap(Plan3dShot shot) {
@@ -2675,7 +3557,12 @@ class Plan3dShotStrip extends StatelessWidget {
       return;
     }
     final at = ids.indexOf(view.startsWith('cam:') ? view.substring(4) : '');
-    onView('cam:${ids[(at + 1) % ids.length]}');
+    final id = ids[(at + 1) % ids.length];
+    if (onLook case final look?) {
+      look(shot, id);
+    } else {
+      onView('cam:$id');
+    }
   }
 
   @override
@@ -2769,7 +3656,9 @@ class Plan3dShotStrip extends StatelessWidget {
                             shot: shot,
                             active:
                                 looking != null &&
-                                shot.cameraIds.contains(looking),
+                                (lightOf == null
+                                    ? shot.cameraIds.contains(looking)
+                                    : lightOf == shot.target.id),
                             onTap: () => _tap(shot),
                             onOpen: shot.open || onNavigate == null
                                 ? null
@@ -2816,6 +3705,7 @@ class _ShotChip3d extends StatelessWidget {
         : palette.textTertiary;
     final tip = here
         ? '${shot.target.label}: ver por su cámara'
+              '${shot.hasLight ? ', con su luz' : ''}'
               '${shot.cameraIds.length > 1 ? ' (otra vez, la siguiente)' : ''}'
         : shot.open
         ? '${shot.target.label}: aún no tiene cámara'
@@ -2858,6 +3748,10 @@ class _ShotChip3d extends StatelessWidget {
                     palette,
                   ).copyWith(color: color, fontWeight: FontWeight.w600),
                 ),
+                if (shot.hasLight) ...[
+                  const SizedBox(width: 3),
+                  Icon(Icons.lightbulb_outline, size: 12, color: color),
+                ],
               ],
             ),
           ),
@@ -2904,6 +3798,10 @@ class Plan3dScreen extends StatefulWidget {
   final Widget Function(VoidCallback changed)? outliner;
   final Future<String> Function(Uint8List png, String cameraId)? onCameraStill;
 
+  /// El entorno con el que se abre el estudio (ST.1); sin él, el 3D de
+  /// siempre, sin pestañas.
+  final StageWorkspace? workspace;
+
   const Plan3dScreen({
     super.key,
     required this.elements,
@@ -2932,7 +3830,12 @@ class Plan3dScreen extends StatefulWidget {
     this.liveSelected,
     this.outliner,
     this.onCameraStill,
+    this.workspace,
   });
+
+  /// Abre [screen] a pantalla entera.
+  static Future<void> push(BuildContext context, Plan3dScreen screen) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 
   static Future<void> show(
     BuildContext context, {
@@ -3000,20 +3903,63 @@ class Plan3dScreen extends StatefulWidget {
 }
 
 class _Plan3dScreenState extends State<Plan3dScreen> {
-  late PlanElement? _selected = widget.selected;
+  /// Lo que pinta: lo de la planta abierta. Al pasar a otra planta sin
+  /// salir del 3D, el editor que la abre manda la suya ([Plan3dStageLink]).
+  late Plan3dScreen _cfg = widget;
+  late PlanElement? _selected = _cfg.selected;
+  late StageWorkspace? _workspace = widget.workspace;
+
+  @override
+  void initState() {
+    super.initState();
+    Plan3dStageLink.instance._open = true;
+    Plan3dStageLink.instance.addListener(_onSource);
+  }
+
+  @override
+  void dispose() {
+    Plan3dStageLink.instance
+      ..removeListener(_onSource)
+      .._open = false
+      .._owner = null
+      .._source = null;
+    super.dispose();
+  }
+
+  void _onSource() {
+    final source = Plan3dStageLink.instance._source;
+    if (!mounted || source == null) return;
+    setState(() {
+      _cfg = source();
+      _selected = _cfg.liveSelected?.call() ?? _cfg.selected;
+    });
+  }
+
+  void _setWorkspace(StageWorkspace ws) {
+    if (_workspace == null || ws == _workspace) return;
+    setState(() => _workspace = ws);
+  }
 
   void _refresh() {
     if (!mounted) return;
     setState(() {
-      if (widget.liveSelected case final live?) _selected = live();
+      if (_cfg.liveSelected case final live?) _selected = live();
     });
   }
 
   /// La lista va al lado en pantallas anchas; en el iPhone, en una hoja.
   bool _showList = true;
 
+  /// La planta al lado del 3D (vista partida 2D | 3D).
+  bool _split = false;
+
+  void _select(PlanElement? el) {
+    setState(() => _selected = el);
+    _cfg.onSelect?.call(el);
+  }
+
   void _toggleList(bool wide) {
-    final outliner = widget.outliner;
+    final outliner = _cfg.outliner;
     if (outliner == null) return;
     if (wide) {
       setState(() => _showList = !_showList);
@@ -3037,16 +3983,55 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
-    final outliner = widget.outliner;
-    final projectId = widget.projectId;
+    final outliner = _cfg.outliner;
+    final projectId = _cfg.projectId;
     final palette = context.palette;
-    final view = _view();
+    final view3d = _view();
+    final view = !_split
+        ? view3d
+        : Flex(
+            direction: wide ? Axis.horizontal : Axis.vertical,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: StagePlanPane(
+                  elements: _cfg.liveElements?.call() ?? _cfg.elements,
+                  selected: _selected,
+                  metersPerUnit: _cfg.metersPerUnit,
+                  onSelect: _select,
+                ),
+              ),
+              wide
+                  ? VerticalDivider(width: 1, color: palette.divider)
+                  : Divider(height: 1, color: palette.divider),
+              Expanded(child: view3d),
+            ],
+          );
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.name == null ? 'IRIS Stage' : 'IRIS Stage · ${widget.name}',
+          _cfg.name == null ? 'IRIS Stage' : 'IRIS Stage · ${_cfg.name}',
+          overflow: TextOverflow.ellipsis,
         ),
+        bottom: _workspace == null
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(48),
+                child: StageWorkspaceTabs(
+                  value: _workspace!,
+                  onChanged: _setWorkspace,
+                ),
+              ),
         actions: [
+          IconButton(
+            key: const ValueKey('stage-split'),
+            tooltip: _split ? 'Solo el 3D' : 'Planta y 3D a la vez',
+            icon: Icon(
+              Icons.vertical_split_outlined,
+              color: _split ? palette.accent : null,
+            ),
+            onPressed: () => setState(() => _split = !_split),
+          ),
           if (outliner != null)
             IconButton(
               key: const ValueKey('stage-outliner'),
@@ -3080,43 +4065,128 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
   }
 
   Widget _view() => Plan3dView(
-      elements: widget.liveElements?.call() ?? widget.elements,
-      metersPerUnit: widget.metersPerUnit,
-      name: widget.name,
-      ambient: widget.ambient,
-      onAdd: widget.onAdd == null
+      elements: _cfg.liveElements?.call() ?? _cfg.elements,
+      metersPerUnit: _cfg.metersPerUnit,
+      name: _cfg.name,
+      ambient: _cfg.ambient,
+      onAdd: _cfg.onAdd == null
           ? null
           : (el) async {
-              await widget.onAdd!(el);
+              await _cfg.onAdd!(el);
               if (mounted) setState(() {});
             },
       selected: _selected,
-      onSelect: (el) {
-        setState(() => _selected = el);
-        widget.onSelect?.call(el);
-      },
-      onChanged: widget.onChanged == null
+      onSelect: _select,
+      onChanged: _cfg.onChanged == null
           ? null
           : (el) async {
-              await widget.onChanged!(el);
+              await _cfg.onChanged!(el);
               // La escena se rehace con lo guardado.
               if (mounted) setState(() {});
             },
       full: true,
-      unrealWorld: widget.unrealWorld,
-      onUnrealCapture: widget.onUnrealCapture,
-      onOpenUnreal: widget.onOpenUnreal,
-      projectId: widget.projectId,
-      onScanTop: widget.onScanTop,
-      onCapture: widget.onCapture,
-      exposure: widget.exposure,
-      stop: widget.stop,
-      environment: widget.environment,
-      onRoom: widget.onRoom,
-      navTarget: widget.navTarget,
-      onNavigate: widget.onNavigate,
-      lookThrough: widget.lookThrough,
-      editing: widget.editing?.call().then(_refresh),
-      onCameraStill: widget.onCameraStill,
+      unrealWorld: _cfg.unrealWorld,
+      onUnrealCapture: _cfg.onUnrealCapture,
+      onOpenUnreal: _cfg.onOpenUnreal,
+      projectId: _cfg.projectId,
+      onScanTop: _cfg.onScanTop,
+      onCapture: _cfg.onCapture,
+      exposure: _cfg.exposure,
+      stop: _cfg.stop,
+      environment: _cfg.environment,
+      onRoom: _cfg.onRoom,
+      navTarget: _cfg.navTarget,
+      onNavigate: _cfg.onNavigate,
+      lookThrough: _cfg.lookThrough,
+      editing: _cfg.editing?.call().then(_refresh),
+      onCameraStill: _cfg.onCameraStill,
+      workspace: _workspace,
+      onWorkspace: _setWorkspace,
   );
+}
+
+/// El 3D a pantalla entera y la planta que lo alimenta (ST.4). Al pasar de
+/// plano o de set desde el 3D, el editor de la nueva planta se engancha
+/// aquí: el 3D sigue abierto, sin cerrarse ni volver a cargar el visor.
+class Plan3dStageLink extends ChangeNotifier {
+  Plan3dStageLink._();
+  static final instance = Plan3dStageLink._();
+
+  bool _open = false;
+  Object? _owner;
+  Plan3dScreen Function()? _source;
+
+  /// Hay un 3D a pantalla entera abierto.
+  bool get isOpen => _open;
+
+  /// La planta de [owner] pasa a alimentar el 3D abierto.
+  void attach(Object owner, Plan3dScreen Function() source) {
+    _owner = owner;
+    _source = source;
+    notifyListeners();
+  }
+
+  /// Algo cambió en la planta de [owner]: el 3D se rehace.
+  void refresh(Object owner) {
+    if (_open && identical(owner, _owner)) notifyListeners();
+  }
+
+  /// [owner] se va: el 3D se queda con lo último hasta que llegue otra.
+  void detach(Object owner) {
+    if (identical(owner, _owner)) {
+      _owner = null;
+      _source = null;
+    }
+  }
+}
+
+/// Las pestañas de los entornos del estudio: Espacio · Luz · Planos.
+class StageWorkspaceTabs extends StatelessWidget {
+  final StageWorkspace value;
+  final ValueChanged<StageWorkspace> onChanged;
+
+  const StageWorkspaceTabs({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      height: 48,
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: palette.divider)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final (i, ws) in StageWorkspace.values.indexed)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Tooltip(
+                  message: '${ws.hint} · tecla ${i + 1}',
+                  child: ChoiceChip(
+                    key: ValueKey('stage-ws-${ws.name}'),
+                    avatar: Icon(
+                      ws.icon,
+                      size: 18,
+                      color: ws == value ? palette.accent : null,
+                    ),
+                    label: Text(ws.label),
+                    selected: ws == value,
+                    showCheckmark: false,
+                    onSelected: (_) => onChanged(ws),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

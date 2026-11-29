@@ -156,7 +156,7 @@ void main() {
   testWidgets('la guía lleva de los sets a los planos y abre su planta', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.physicalSize = const Size(2600, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -239,7 +239,7 @@ void main() {
 
   testWidgets('desde la guía se crea un set y se marca su zona en el plano '
       'maestro', (tester) async {
-    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.physicalSize = const Size(2600, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 

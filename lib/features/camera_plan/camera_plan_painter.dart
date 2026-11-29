@@ -143,6 +143,10 @@ class CameraPlanPainter extends CustomPainter {
   final double inheritedOpacity;
   final bool showGrid;
 
+  /// El asa de giro de siempre. Con el gizmo de W, E o R (UI.7) no se
+  /// pinta: lo sustituye el del centro.
+  final bool showRotationHandle;
+
   /// Zonas de los sets sobre el plano maestro.
   final List<PlanZone> zones;
 
@@ -272,6 +276,7 @@ class CameraPlanPainter extends CustomPainter {
     this.inheritedElements = const [],
     this.inheritedOpacity = 0.55,
     this.showGrid = true,
+    this.showRotationHandle = true,
     this.zones = const [],
     this.alsoSelected = const {},
     this.marquee,
@@ -2195,7 +2200,9 @@ class CameraPlanPainter extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2,
         );
-        _drawRotationHandle(canvas, camColor, rotation);
+        if (showRotationHandle) {
+          _drawRotationHandle(canvas, camColor, rotation);
+        }
         canvas.restore();
       }
       _drawPathWaypoint(
@@ -3305,7 +3312,8 @@ class CameraPlanPainter extends CustomPainter {
       // Con una de sus posiciones seleccionada, el asa es la de esa
       // posición.
       final onMark = selectedPathIndex != null && PlanMarks.canMark(el);
-      if (!onMark &&
+      if (showRotationHandle &&
+          !onMark &&
           !isAttachedOpening(el, [...inheritedElements, ...elements])) {
         _drawRotationHandle(canvas, handleColor, el.rotation);
       }

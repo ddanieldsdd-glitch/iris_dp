@@ -77,4 +77,15 @@ class Plan3dEditing {
       redo: wrap(redo),
     );
   }
+
+  /// Solo lo que se añade en un entorno del estudio (ST.1): los grupos que
+  /// pasan [keep]. Duplicar, borrar y deshacer siguen a mano.
+  Plan3dEditing only(bool Function(String group) keep) => Plan3dEditing(
+    items: [for (final i in items) if (keep(i.group)) i],
+    pickAsset: pickAsset,
+    duplicate: duplicate,
+    delete: delete,
+    undo: undo,
+    redo: redo,
+  );
 }

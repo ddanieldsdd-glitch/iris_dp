@@ -9,6 +9,7 @@ import 'light_family.dart';
 import 'light_symbols.dart';
 import 'light/street_lamp.dart';
 import 'prop_box.dart';
+import 'rig/stage_workspace.dart';
 
 /// Herramienta activa del lienzo.
 enum PlanTool {
@@ -145,6 +146,27 @@ class PlanPalette extends StatelessWidget {
   final bool? wallsToEnvironment;
   final ValueChanged<bool>? onWallsToEnvironment;
 
+  /// En el estudio (UI.7), solo lo de ese modo: en Arquitectura, dibujar y
+  /// la sala; en Cámara y luz, sujetos, luces y grip. Los objetos sueltos
+  /// (huecos, atrezzo, muebles) van a la Biblioteca. Sin modo, todo.
+  final StageWorkspace? mode;
+
+  /// Las herramientas de dibujo de Cámara y luz.
+  static const cameraLightTools = {
+    PlanTool.select,
+    PlanTool.drape,
+    PlanTool.truss,
+    PlanTool.measure,
+  };
+
+  /// Lo que la Biblioteca ya ofrece: no se repite aquí en el estudio.
+  static const libraryArchitecture = {
+    ArchitectureType.window,
+    ArchitectureType.doorClosed,
+    ArchitectureType.doubleDoor,
+    ArchitectureType.opening,
+  };
+
   const PlanPalette({
     super.key,
     required this.tool,
@@ -172,6 +194,7 @@ class PlanPalette extends StatelessWidget {
     this.onAddPlace,
     this.wallsToEnvironment,
     this.onWallsToEnvironment,
+    this.mode,
   });
 
   static const double width = 196;
@@ -179,6 +202,9 @@ class PlanPalette extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final arch = mode != StageWorkspace.cameraLight;
+    final cam = mode != StageWorkspace.architecture;
+    final studio = mode != null;
 
     Widget header(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(4, AppSpacing.md, 4, 6),
@@ -203,7 +229,7 @@ class PlanPalette extends StatelessWidget {
     );
 
     return Container(
-      width: width,
+      width: studio ? null : width,
       decoration: BoxDecoration(
         color: palette.surface,
         border: Border(right: BorderSide(color: palette.border)),
@@ -215,7 +241,8 @@ class PlanPalette extends StatelessWidget {
           grid([
             // «Relieve» ya no se ofrece: las alturas se ponen con colinas.
             for (final t in PlanTool.values)
-              if (t != PlanTool.relief)
+              if (t != PlanTool.relief &&
+                  (arch || cameraLightTools.contains(t)))
                 _PaletteButton(
                   icon: Icon(t.icon, size: 16),
                   label: t.label,
@@ -224,6 +251,7 @@ class PlanPalette extends StatelessWidget {
                   onTap: () => onTool(t),
                 ),
           ]),
+          if (cam) ...[
           header('SUJETOS'),
           grid([
             _PaletteButton(
@@ -321,6 +349,8 @@ class PlanPalette extends StatelessWidget {
                 ),
             ]),
           ],
+          ],
+          if (arch) ...[
           header('SALA'),
           if (wallsToEnvironment != null)
             Padding(
@@ -357,12 +387,14 @@ class PlanPalette extends StatelessWidget {
             // La pared se dibuja punto a punto con su herramienta: la pieza
             // suelta de tamaño fijo ya no se ofrece.
             for (final type in ArchitectureType.values)
-              if (type != ArchitectureType.wall)
+              if (type != ArchitectureType.wall &&
+                  !(studio && libraryArchitecture.contains(type)))
                 _PaletteButton(
                   icon: Icon(type.icon, size: 16),
                   label: type.label,
                   onTap: () => onAddArchitecture(type),
                 ),
+            if (!studio)
             for (final type in PropType.values)
               if (type != PropType.meter)
                 _PaletteButton(
@@ -370,7 +402,7 @@ class PlanPalette extends StatelessWidget {
                   label: type.label,
                   onTap: () => onAddProp(type),
                 ),
-            if (onAddBox != null)
+            if (onAddBox != null && !studio)
               for (final (name, shape, _, _, _, _) in PropBox.presets)
                 if (shape != PropBox.box)
                   _PaletteButton(
@@ -383,6 +415,7 @@ class PlanPalette extends StatelessWidget {
                     onTap: () => onAddBox!(shape),
                   ),
           ]),
+          ],
         ],
       ),
     );

@@ -6,7 +6,6 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../onboarding/tutorial_shell.dart';
 import 'unreal_link.dart';
-import 'unreal_stage_card.dart';
 import 'unreal_stage_launcher.dart';
 
 /// Tutorial «IRIS con Unreal». Lo que se puede hacer desde la app se hace
@@ -216,13 +215,8 @@ class _UnrealTutorialScreenState extends State<UnrealTutorialScreen> {
                 'RTX: puede tardar varios minutos. Las siguientes, poco.'
           : 'En el PC, pulsa «Abrir en Unreal» en IRIS Stage. Aquí conéctate '
                 'a él con su dirección en la red.',
-      'Este mismo botón está siempre en IRIS Stage (menú del proyecto).',
-    ],
-    children: [
-      UnrealStageCard(
-        projectId: widget.projectId,
-        projectName: widget.projectName,
-      ),
+      'El botón está en la tarjeta «Unreal Engine» de IRIS Stage, abajo '
+          'del todo.',
     ],
   );
 

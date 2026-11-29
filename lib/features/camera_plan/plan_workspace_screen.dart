@@ -8,6 +8,7 @@ import '../../core/theme/app_layout.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import 'camera_plan_editor.dart';
+import 'rig/stage_workspace.dart';
 import 'floor_plan_scope.dart';
 import 'plan_data.dart';
 import 'plan_scene_board.dart' show PlanShotCameraBadges;
@@ -45,8 +46,12 @@ class PlanWorkspaceScreen extends ConsumerStatefulWidget {
     required int projectId,
     required PlanTarget target,
     bool lookThrough = false,
+    StageWorkspace? workspace,
   }) {
-    CameraPlanEditor.openStageOnNextLoad(lookThrough: lookThrough);
+    CameraPlanEditor.openStageOnNextLoad(
+      lookThrough: lookThrough,
+      workspace: workspace,
+    );
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) =>

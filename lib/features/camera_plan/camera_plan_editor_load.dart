@@ -498,7 +498,18 @@ extension _EditorLoad on _CameraPlanEditorState {
     _lastSaved = _snapshot();
     if (!_loadedOnce) {
       _loadedOnce = true;
-      if (_CameraPlanEditorState._reopen3dScreen) {
+      // Con IRIS Stage abierto, la planta nueva lo alimenta sin cerrarlo.
+      if (Plan3dStageLink.instance.isOpen) {
+        _CameraPlanEditorState._reopen3dScreen = false;
+        Plan3dStageLink.instance.attach(this, _stageScreen);
+      } else if (_CameraPlanEditorState._reopen3dScreen && _wide) {
+        // En el estudio el 3D ya está a la vista: solo se elige el modo.
+        _CameraPlanEditorState._reopen3dScreen = false;
+        if (_CameraPlanEditorState._workspaceNext case final ws?) {
+          _CameraPlanEditorState._workspaceNext = null;
+          _setMode(ws);
+        }
+      } else if (_CameraPlanEditorState._reopen3dScreen) {
         _CameraPlanEditorState._reopen3dScreen = false;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _open3dScreen();

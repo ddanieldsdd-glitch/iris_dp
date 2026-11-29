@@ -5,7 +5,8 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:drift/drift.dart' show Value, OrderingTerm;
-import 'package:flutter/foundation.dart' show Uint8List, listEquals;
+import 'package:flutter/foundation.dart'
+    show Uint8List, defaultTargetPlatform, listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -111,8 +112,19 @@ import 'rig/hanging_positions.dart';
 import 'rig/plan_drape.dart';
 import 'rig/plan_rig.dart';
 import 'plan_outliner.dart';
+import 'rig/plan_transform_fields.dart';
+import 'rig/plan_resize.dart';
+import 'rig/plan_3d_gizmo_bar.dart';
+import '../iris_stage/studio/stage_dock.dart';
+import '../iris_stage/studio/stage_dock_view.dart';
+import '../iris_stage/studio/stage_layouts.dart';
 import 'rig/plan_3d_edit.dart';
+import 'rig/stage_light_desk.dart';
+import '../iris_stage/studio/stage_library.dart';
+import 'rig/plan_3d_shots.dart';
+import 'rig/plan_gizmo2d.dart';
 import 'rig/plan_3d_view.dart';
+import 'rig/stage_workspace.dart';
 import '../scan_jobs/capture_store.dart';
 import '../../core/utils/shot_reference_import.dart';
 import '../unreal_link/unreal_asset_tile.dart';
@@ -140,6 +152,7 @@ part 'camera_plan_editor_load.dart';
 part 'camera_plan_editor_save.dart';
 part 'camera_plan_editor_gestures.dart';
 part 'camera_plan_editor_keys.dart';
+part 'camera_plan_editor_studio.dart';
 
 class CameraPlanEditor extends ConsumerStatefulWidget {
   final int projectId;
@@ -248,9 +261,13 @@ class CameraPlanEditor extends ConsumerStatefulWidget {
 
   /// La próxima planta que se abra lo hace en IRIS Stage, el 3D a pantalla
   /// entera (ED.4).
-  static void openStageOnNextLoad({bool lookThrough = false}) {
+  static void openStageOnNextLoad({
+    bool lookThrough = false,
+    StageWorkspace? workspace,
+  }) {
     _CameraPlanEditorState._reopen3dScreen = true;
     _CameraPlanEditorState._lookThroughNext = lookThrough;
+    _CameraPlanEditorState._workspaceNext = workspace;
   }
 }
 
@@ -591,7 +608,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
   /// en vertical, en una hoja desde abajo.
   void _toggleOutliner() {
     if (_wide) {
-      setState(() => _showOutliner = !_showOutliner);
+      _toggleDockTab(StageTabs.scene);
       return;
     }
     showModalBottomSheet<void>(
@@ -868,8 +885,10 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
 
   @override
   void dispose() {
+    _shotLook.dispose();
     final strip = widget.stripLink;
     if (strip != null) Future.microtask(() => strip.detach(this));
+    Plan3dStageLink.instance.detach(this);
     AppPrefs.instance.removeListener(_onPrefsChanged);
     UnrealThumbs.instance.removeListener(_onThumbs);
     final live = _live;
@@ -3524,12 +3543,47 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
   /// en el iPad, su propia pantalla. Sigue abierto al pasar a otra planta
   /// (ED.3): se trabaja en el 3D sin volver al 2D.
   late bool _show3d = _keep3d;
+
+  /// El modo de IRIS Stage (UI.2) y el layout de su dock (UI.1), en el
+  /// estudio (Mac y iPad en horizontal).
+  late StageWorkspace _mode = StageWorkspace.forScope(
+    hasShots:
+        widget.scope == FloorPlanScope.shot ||
+        widget.scope == FloorPlanScope.lightSetup,
+  );
+  StageDockLayout? _dockLayout;
+
+  /// En Cámara y luz, la arquitectura se puede soltar para moverla.
+  bool _archUnlocked = false;
+
+  /// El modo del gizmo en la planta (UI.4): `all`, `select`, `move`,
+  /// `rotate` o `scale` (asas de medida).
+  String _gizmo2d = 'all';
+
+  /// El asa de medida que se arrastra.
+  String? _resizeHandle;
+
+  /// El gizmo de la planta que se arrastra (UI.7), lo que se enseña junto
+  /// al cursor y dónde.
+  PlanGizmoDrag? _gizmoDrag;
+  String? _gizmoReadout;
+  Offset? _gizmoCursor;
+
+  /// Mirar por la cámara de un plano en «Por la cámara» (UI.7), pedido
+  /// desde la tira de Planos.
+  final _shotLook = ValueNotifier<Plan3dLook?>(null);
+
+  /// La cámara por la que se mira en «Por la cámara» (`cam:<id>`).
+  String _cameraView = '';
   static bool _keep3d = false;
 
   /// Se llegó aquí desde la tira del 3D: el 3D mira por la cámara del plano
   /// y, si estaba a pantalla entera, se vuelve a abrir así.
   static bool _lookThroughNext = false;
   static bool _reopen3dScreen = false;
+
+  /// El entorno del estudio con el que se abre IRIS Stage (ST.1).
+  static StageWorkspace? _workspaceNext;
   // Se toma al crear el editor, para que no le quede a otra planta.
   bool _lookThrough = _takeLookThrough();
   static bool _takeLookThrough() {
@@ -3609,6 +3663,20 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
           if (shape != PropBox.box)
             item(props, name, Icons.table_bar_outlined, () => _addBox(shape)),
         item('Medición', 'Fotómetro', Icons.speed_outlined, _addMeter),
+        // Puertas y ventanas (ST.2): se enganchan a la pared más cercana a
+        // donde se tocan.
+        for (final type in const [
+          ArchitectureType.doorClosed,
+          ArchitectureType.doubleDoor,
+          ArchitectureType.window,
+          ArchitectureType.opening,
+        ])
+          item(
+            'Huecos',
+            type.label,
+            type.icon,
+            () => _addArchitecture(type),
+          ),
       ],
       duplicate: _selection.isEmpty ? null : _duplicateSelection,
       delete: _selection.isEmpty ? null : _deleteSelected,
@@ -3648,30 +3716,22 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
     return null;
   }
 
-  /// Un plano, set o escena elegido en la tira del 3D.
+  /// Un plano, set o escena elegido en la tira del 3D. A pantalla entera,
+  /// el 3D no se cierra (ST.4): la planta nueva se engancha a él al leerse.
   void _navigateFrom3d(PlanTarget target, {bool fullScreen = false}) {
     final go = widget.onNavigate;
     if (go == null) return;
     _lookThroughNext = target.scope == FloorPlanScope.shot;
-    if (fullScreen) {
-      _reopen3dScreen = true;
-      Navigator.of(context).pop();
-    } else {
-      _keep3d = true;
-    }
+    if (!fullScreen) _keep3d = true;
     go(target);
   }
-
-  /// Ancho del panel 3D en el Mac; se cambia arrastrando su borde.
-  double _view3dWidth = 640;
 
   String get _planName =>
       _linkedSet?.locationName ?? _linkedSite?.name ?? 'planta';
 
   void _toggle3d() {
     if (_wide) {
-      setState(() => _show3d = !_show3d);
-      _keep3d = _show3d;
+      _toggleDockTab(StageTabs.view3d);
       return;
     }
     _open3dScreen();
@@ -3679,8 +3739,16 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
 
   /// El 3D a pantalla entera, con todas sus opciones.
   void _open3dScreen() {
-    Plan3dScreen.show(
-      context,
+    final workspace = _workspaceNext;
+    _workspaceNext = null;
+    Plan3dStageLink.instance.attach(this, _stageScreen);
+    Plan3dScreen.push(context, _stageScreen(workspace: workspace));
+  }
+
+  /// IRIS Stage para esta planta: lo que pinta el 3D a pantalla entera.
+  Plan3dScreen _stageScreen({StageWorkspace? workspace}) {
+    return Plan3dScreen(
+      workspace: workspace,
       elements: _elements3d,
       metersPerUnit: _metersPerUnit,
       name: _planName,
@@ -4674,6 +4742,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
     return Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
+        bottom: _wide && !_loading ? _studioModeBar(palette) : null,
         backgroundColor: palette.surface,
         title: _isShotMode && _scene != null
             ? Row(
@@ -5083,746 +5152,26 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
           ? const Center(child: CircularProgressIndicator())
           : _LiveLock(
               device: blocker,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_wide)
-                    PlanPalette(
-                      tool: _tool,
-                      onTool: _setTool,
-                      onAddCamera: _addCamera,
-                      onAddActor: () => _addActor(_nextActorColor),
-                      cast: _paletteCast,
-                      onAddCast: (name, color) => _addActor(color, name: name),
-                      scriptProposals: _scriptProposals,
-                      castGroups: [
-                        for (final g in _roster.settings.groups)
-                          (
-                            g.name,
-                            [for (final m in _roster.membersOf(g)) m.color],
-                          ),
-                      ],
-                      onAddCastGroup: _addCastGroup,
-                      onManageCast: _manageCast,
-                      onAddLight: _addLight,
-                      onAddStreetLamp: _addStreetLamp,
-                      onAddPalio: _addPalio,
-                      onAddProp: _addProp,
-                      onAddBox: _addBox,
-                      onAddMeter: _addMeter,
-                      projectLights: _gear.lights,
-                      onAddCatalogLight: _addCatalogLight,
-                      onQuickAddLight: _quickAddLight,
-                      catalogLights: _gear.catalogLights,
-                      onAddArchitecture: _addArchitecture,
-                      onAddHall: _openHallBuilder,
-                      onAddPlace: _addPlace,
-                      wallsToEnvironment:
-                          _linkedSet != null && _linkedSite != null
-                          ? _wallsToEnvironment
-                          : null,
-                      onWallsToEnvironment: (v) =>
-                          setState(() => _wallsToEnvironment = v),
-                    ),
-                  Expanded(
-                    child: Column(
+              child: _wide
+                  ? _buildStudio(palette)
+                  : Column(
                       children: [
-                        if (_guideStep != null) _buildGuideBar(),
-                        _buildLayerBar(palette),
-                        if (_calibrating != null)
-                          _Notice(
-                            palette: palette,
-                            icon: Icons.straighten,
-                            text: _calibrationPoints.isEmpty
-                                ? 'Terreno a escala: toca un extremo de algo '
-                                      'cuya medida conozcas (una calle, una '
-                                      'fachada).'
-                                : 'Ahora el otro extremo.',
-                            actionLabel: 'Cancelar',
-                            onAction: () => setState(() {
-                              _calibrating = null;
-                              _calibrationPoints.clear();
-                            }),
-                          )
-                        else if (_zoneEditRect != null)
-                          _Notice(
-                            palette: palette,
-                            icon: Icons.crop_free,
-                            text:
-                                'Arrastra las esquinas para cambiar el tamaño '
-                                'de la zona, o el interior para moverla.',
-                            actionLabel: 'Listo',
-                            onAction: _finishZoneEdit,
-                          )
-                        else if (_tool.drawsSegment)
-                          _Notice(
-                            palette: palette,
-                            icon: _tool.icon,
-                            text:
-                                '${_tool.label}: toca punto a punto para '
-                                'encadenar tramos, o arrastra para uno solo. '
-                                'Doble toque o Esc para terminar.',
-                            actionLabel: 'Terminar',
-                            onAction: () => _setTool(PlanTool.select),
-                          )
-                        else if (_tool == PlanTool.measure)
-                          _Notice(
-                            palette: palette,
-                            icon: Icons.straighten,
-                            text: 'Medir: arrastra entre dos puntos.',
-                            actionLabel: 'Terminar',
-                            onAction: () => _setTool(PlanTool.select),
-                          )
-                        else if (_zoneMode)
-                          _Notice(
-                            palette: palette,
-                            icon: Icons.crop_free,
-                            text:
-                                'Arrastra sobre el plano para marcar la zona de '
-                                '«${(_zoneTarget ?? _linkedSet)?.locationName ?? ''}».',
-                            actionLabel: 'Cancelar',
-                            onAction: () => setState(() {
-                              _zoneMode = false;
-                              _zoneDraft = null;
-                              _zoneTarget = null;
-                            }),
-                          )
-                        else if (_misplaced.isNotEmpty)
-                          _Notice(
-                            palette: palette,
-                            icon: Icons.layers_outlined,
-                            text:
-                                'Hay cámaras o actores guardados en el entorno. '
-                                'Pásalos a su capa para vincularlos a planos.',
-                            actionLabel: 'Ordenar capas',
-                            onAction: _tidyLayers,
-                          )
-                        else if (!_annotationController.document.isEmpty)
-                          _Notice(
-                            palette: palette,
-                            icon: Icons.draw_outlined,
-                            text:
-                                'Esta planta tiene un dibujo a mano encima. Los '
-                                'bocetos a mano van ahora en su propio lienzo.',
-                            actionLabel: 'Pasar a boceto…',
-                            onAction: _resolveOldDrawing,
-                          )
-                        else if (_linkedSet != null &&
-                            _linkedSite != null &&
-                            _setZone == null)
-                          _Notice(
-                            palette: palette,
-                            icon: Icons.crop_free,
-                            text:
-                                'Este set aún no tiene zona en el plano de '
-                                '«${_linkedSite!.name}».',
-                            actionLabel: 'Marcar zona',
-                            onAction: () => setState(() {
-                              _zoneMode = true;
-                              _selected = null;
-                            }),
-                          )
-                        else if (_lightSetup case final sketch?
-                            when LightSetupKind.isSketch(sketch))
-                          _Notice(
-                            palette: palette,
-                            icon: Icons.verified_outlined,
-                            text: 'Esto es un boceto: no lleva planos.',
-                            actionLabel: 'Hacer planta oficial…',
-                            onAction: _promoteSketch,
-                          ),
+                        ..._planBars(palette),
                         Expanded(
                           child: Row(
                             children: [
-                              Expanded(
-                                child: _stripDropTarget(
-                                  LayoutBuilder(
-                                    builder: (context, constraints) {
-                                      _canvasSize = constraints.biggest;
-                                      final fit = _pendingFit;
-                                      if (fit != null) {
-                                        _pendingFit = null;
-                                        WidgetsBinding.instance
-                                            .addPostFrameCallback((_) {
-                                              if (mounted) _fitTo(fit);
-                                            });
-                                      }
-                                      return ClipRect(
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            IgnorePointer(
-                                              ignoring: false,
-                                              child: CallbackShortcuts(
-                                                bindings: _shortcuts,
-                                                child: Focus(
-                                                  focusNode: _canvasFocus,
-                                                  autofocus: true,
-                                                  child: MouseRegion(
-                                                    // Al entrar con el ratón, el
-                                                    // lienzo coge el foco (salvo
-                                                    // que se esté escribiendo):
-                                                    // así los atajos responden.
-                                                    onEnter: (_) {
-                                                      final focused =
-                                                          FocusManager
-                                                              .instance
-                                                              .primaryFocus
-                                                              ?.context
-                                                              ?.widget;
-                                                      if (focused
-                                                          is! EditableText) {
-                                                        _canvasFocus
-                                                            .requestFocus();
-                                                      }
-                                                    },
-                                                    cursor:
-                                                        _tool == PlanTool.select
-                                                        ? MouseCursor.defer
-                                                        : SystemMouseCursors
-                                                              .precise,
-                                                    onHover: (e) {
-                                                      if (_tool.drawsSegment &&
-                                                          _segmentStart !=
-                                                              null) {
-                                                        setState(
-                                                          () => _segmentHover =
-                                                              _snapSegmentPoint(
-                                                                _toCanvasCoords(
-                                                                  e.localPosition,
-                                                                ),
-                                                              ),
-                                                        );
-                                                      }
-                                                    },
-                                                    child: Listener(
-                                                      onPointerHover: (e) =>
-                                                          _cursor =
-                                                              _toCanvasCoords(
-                                                                e.localPosition,
-                                                              ),
-                                                      onPointerDown: (e) {
-                                                        _cursor =
-                                                            _toCanvasCoords(
-                                                              e.localPosition,
-                                                            );
-                                                        if (e.buttons ==
-                                                            kMiddleMouseButton) {
-                                                          _middlePan = true;
-                                                        } else if (e.buttons ==
-                                                            kSecondaryMouseButton) {
-                                                          _canvasFocus
-                                                              .requestFocus();
-                                                          _rightDown =
-                                                              e.position;
-                                                          _rightDownCanvas =
-                                                              _cursor;
-                                                          _rightPanned = false;
-                                                        }
-                                                      },
-                                                      onPointerMove: (e) {
-                                                        if (_middlePan) {
-                                                          _canvasOffset +=
-                                                              e.delta;
-                                                        } else if (_rightDown !=
-                                                                null &&
-                                                            e.buttons ==
-                                                                kSecondaryMouseButton) {
-                                                          // Más de 4 px: es un
-                                                          // arrastre, no un clic.
-                                                          if (!_rightPanned &&
-                                                              (e.position -
-                                                                          _rightDown!)
-                                                                      .distance >
-                                                                  4) {
-                                                            _rightPanned = true;
-                                                          }
-                                                          if (_rightPanned) {
-                                                            _canvasOffset +=
-                                                                e.delta;
-                                                          }
-                                                        }
-                                                      },
-                                                      onPointerUp: (e) {
-                                                        _middlePan = false;
-                                                        final down = _rightDown;
-                                                        final at =
-                                                            _rightDownCanvas;
-                                                        _rightDown = null;
-                                                        if (down != null &&
-                                                            at != null &&
-                                                            !_rightPanned) {
-                                                          _showContextMenu(
-                                                            down,
-                                                            at,
-                                                          );
-                                                        }
-                                                        _rightPanned = false;
-                                                      },
-                                                      onPointerCancel: (_) {
-                                                        _middlePan = false;
-                                                        _rightDown = null;
-                                                        _rightPanned = false;
-                                                      },
-                                                      // La rueda del ratón: zoom
-                                                      // hacia el cursor.
-                                                      onPointerSignal: (e) {
-                                                        if (e
-                                                            is PointerScrollEvent) {
-                                                          GestureBinding
-                                                              .instance
-                                                              .pointerSignalResolver
-                                                              .register(
-                                                                e,
-                                                                (_) => _zoomAt(
-                                                                  e.localPosition,
-                                                                  math.exp(
-                                                                    -e.scrollDelta.dy /
-                                                                        400,
-                                                                  ),
-                                                                ),
-                                                              );
-                                                        }
-                                                      },
-                                                      // El trackpad: dos dedos
-                                                      // mueven la vista y el
-                                                      // pellizco hace zoom.
-                                                      onPointerPanZoomStart:
-                                                          (_) =>
-                                                              _pinchScale = 1,
-                                                      onPointerPanZoomUpdate: (e) {
-                                                        if (HardwareKeyboard
-                                                                .instance
-                                                                .isMetaPressed ||
-                                                            HardwareKeyboard
-                                                                .instance
-                                                                .isControlPressed) {
-                                                          _zoomAt(
-                                                            e.localPosition,
-                                                            math.exp(
-                                                              -e.localPanDelta.dy /
-                                                                  300,
-                                                            ),
-                                                          );
-                                                          return;
-                                                        }
-                                                        if (e.scale !=
-                                                            _pinchScale) {
-                                                          _zoomAt(
-                                                            e.localPosition,
-                                                            e.scale /
-                                                                _pinchScale,
-                                                          );
-                                                          _pinchScale = e.scale;
-                                                        }
-                                                        _canvasOffset +=
-                                                            e.localPanDelta;
-                                                      },
-                                                      child: GestureDetector(
-                                                        // El trackpad no arrastra
-                                                        // elementos con dos dedos:
-                                                        // eso mueve la vista.
-                                                        supportedDevices: const {
-                                                          ui
-                                                              .PointerDeviceKind
-                                                              .touch,
-                                                          ui
-                                                              .PointerDeviceKind
-                                                              .mouse,
-                                                          ui
-                                                              .PointerDeviceKind
-                                                              .stylus,
-                                                          ui
-                                                              .PointerDeviceKind
-                                                              .invertedStylus,
-                                                        },
-                                                        // El arrastre empieza donde se tocó, no donde se
-                                                        // reconoció: si no, las asas pequeñas se escapan
-                                                        // en pantalla táctil.
-                                                        dragStartBehavior:
-                                                            DragStartBehavior
-                                                                .down,
-                                                        onPanStart: _onPanStart,
-                                                        onPanUpdate:
-                                                            _onPanUpdate,
-                                                        onPanEnd: _onPanEnd,
-                                                        onTapDown: _onTapCanvas,
-                                                        onDoubleTapDown:
-                                                            _onDoubleTapCanvas,
-                                                        // Un solo sitio repinta en
-                                                        // cada fotograma: el lienzo.
-                                                        child: RepaintBoundary(
-                                                          child: ListenableBuilder(
-                                                            listenable:
-                                                                _canvasTick,
-                                                            builder: (context, _) => CustomPaint(
-                                                              size: Size(
-                                                                constraints
-                                                                    .maxWidth,
-                                                                constraints
-                                                                    .maxHeight,
-                                                              ),
-                                                              painter: CameraPlanPainter(
-                                                                activeLevelM:
-                                                                    _activeLevelM,
-                                                                viewPosition:
-                                                                    _shownPosition,
-                                                                images:
-                                                                    _imageDraws,
-                                                                elements:
-                                                                    _visibleElements,
-                                                                inheritedElements:
-                                                                    _showOtherCameras
-                                                                    ? _otherCameras
-                                                                    : const [],
-                                                                ambient:
-                                                                    _lightSetup ==
-                                                                        null
-                                                                    ? null
-                                                                    : _effectiveAmbient,
-                                                                zones:
-                                                                    _zoneDraws,
-                                                                alsoSelected:
-                                                                    _multi,
-                                                                rotating:
-                                                                    _isRotating,
-                                                                marquee:
-                                                                    _marquee,
-                                                                lightMap:
-                                                                    _lightMap,
-                                                                interacting:
-                                                                    _dragDirty,
-                                                                selectedRoom:
-                                                                    _selectedRoom,
-                                                                segmentPreview:
-                                                                    _segmentStart !=
-                                                                            null &&
-                                                                        _segmentHover !=
-                                                                            null
-                                                                    ? (
-                                                                        from:
-                                                                            _segmentStart!,
-                                                                        to: _segmentHover!,
-                                                                        kind:
-                                                                            _segmentKind,
-                                                                      )
-                                                                    : null,
-                                                                measure:
-                                                                    _measure,
-                                                                zoneHandles:
-                                                                    _zoneEditRect,
-                                                                metersPerUnit:
-                                                                    _metersPerUnit,
-                                                                exposure:
-                                                                    _exposure,
-                                                                targetStop:
-                                                                    _targetStop,
-                                                                showReadings:
-                                                                    _showReadings,
-                                                                exposureMap:
-                                                                    _exposureMap,
-                                                                lightView:
-                                                                    _lightView,
-                                                                gearLabels:
-                                                                    _gearLabels,
-                                                                colorByType:
-                                                                    _colorByType,
-                                                                showNames:
-                                                                    _showNames,
-                                                                assetView:
-                                                                    _assetView,
-                                                                showBeams:
-                                                                    _showBeams,
-                                                                hiddenClasses:
-                                                                    _hiddenClasses,
-                                                                thumbOf:
-                                                                    _thumbOf,
-                                                                selectedElement:
-                                                                    _selected,
-                                                                selectedPathIndex:
-                                                                    _selectedPathIndex,
-                                                                view:
-                                                                    _canvasView,
-                                                                palette:
-                                                                    palette,
-                                                                backgroundImage:
-                                                                    _backgroundImage,
-                                                                backgroundRect:
-                                                                    _backgroundRect,
-                                                                backgroundOpacity:
-                                                                    _backgroundOpacity,
-                                                              ),
-                                                              child: Container(
-                                                                color: Colors
-                                                                    .transparent,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            // Un dibujo a mano de antes se ve,
-                                            // pero ya no se dibuja encima de la
-                                            // planta: va a un boceto aparte.
-                                            IgnorePointer(
-                                              child: ListenableBuilder(
-                                                listenable: _canvasView,
-                                                builder: (context, _) =>
-                                                    AnnotationCanvas(
-                                                      controller:
-                                                          _annotationController,
-                                                      enabled: false,
-                                                      tool: AnnotationToolType
-                                                          .pen,
-                                                      color: const Color(
-                                                        0xFF007AFF,
-                                                      ),
-                                                      width: 6,
-                                                      viewport: AnnotationViewport(
-                                                        documentSize:
-                                                            _annotationDocumentSize,
-                                                        offset: _canvasOffset,
-                                                        scale: _scale,
-                                                      ),
-                                                      onChanged:
-                                                          _saveAnnotations,
-                                                    ),
-                                              ),
-                                            ),
-                                            if (_selectedImage
-                                                case final image?)
-                                              Positioned(
-                                                top: 8,
-                                                left: 8,
-                                                right: 8,
-                                                child: Center(
-                                                  child: _imageToolbar(image),
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ),
-                              if (_wide && _showOutliner) ...[
-                                Container(width: 1, color: palette.border),
-                                SizedBox(
-                                  width: 300,
-                                  child: _outliner(
-                                    onClose: () =>
-                                        setState(() => _showOutliner = false),
-                                  ),
-                                ),
-                              ],
-                              if (_wide && _show3d) ...[
-                                // El borde se arrastra para ensanchar el 3D.
-                                MouseRegion(
-                                  cursor: SystemMouseCursors.resizeColumn,
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onHorizontalDragUpdate: (d) => setState(
-                                      () => _view3dWidth =
-                                          (_view3dWidth - d.delta.dx).clamp(
-                                            360.0,
-                                            math.max(
-                                              360.0,
-                                              MediaQuery.sizeOf(context).width *
-                                                  0.7,
-                                            ),
-                                          ),
-                                    ),
-                                    child: Container(
-                                      width: 6,
-                                      color: palette.border,
-                                    ),
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: _view3dWidth,
-                                  child: Plan3dView(
-                                    elements: _elements3d,
-                                    metersPerUnit: _metersPerUnit,
-                                    name: _planName,
-                                    selected: _selected,
-                                    onSelect: _selectFrom3d,
-                                    ambient: _lightSetup == null
-                                        ? null
-                                        : _effectiveAmbient,
-                                    environment: _environment,
-                                    onChanged: _changedFrom3d,
-                                    onExpand: _open3dScreen,
-                                    onClose: _toggle3d,
-                                    unrealWorld: _unrealWorld,
-                                    onUnrealCapture: widget.shotId == null
-                                        ? null
-                                        : _saveUnrealCapture,
-                                    onOpenUnreal: _openInUnreal,
-                                    projectId: widget.projectId,
-                                    onScanTop: _addScanTop,
-                                    onCapture: _saveCapture,
-                                    onRoom: _saveRoom,
-                                    exposure: _exposure,
-                                    stop: _targetStop,
-                                    navTarget: _navTarget,
-                                    onNavigate: _navigateFrom3d,
-                                    lookThrough: _lookThrough,
-                                    editing: _editing3d,
-                                    onCameraStill: widget.shotId == null
-                                        ? null
-                                        : _saveCameraStill,
-                                  ),
-                                ),
-                              ],
-                              if (_selected != null)
-                                _ElementPanel(
-                                  palette: palette,
-                                  element: _selected!,
-                                  projectId: widget.projectId,
-                                  scopeNotice: _scopeNotice(_selected!.layer),
-                                  moveTargets: [
-                                    for (final layer in PlanLayer.values)
-                                      if (layer != _selected!.layer &&
-                                          _hasLayer(layer))
-                                        layer,
-                                  ],
-                                  onMove: (layer) =>
-                                      _moveToLayer(_selected!, layer),
-                                  selectedPathIndex: _selectedPathIndex,
-                                  onManageGear: _manageGear,
-                                  cast: _knownCast,
-                                  onRecolourCast: (color) =>
-                                      _recolourCast(_selected!, color),
-                                  onAddPathPoint: _addPathPointAhead,
-                                  onDeletePathPoint: _deleteSelectedPathPoint,
-                                  onClearPath: _clearCameraPath,
-                                  onPreview: () => setState(() {}),
-                                  onUpdate: () async {
-                                    final el = _selected!;
-                                    // Un lugar tipo (AM.8) se rehace.
-                                    if (ArchRecipe.isRecipe(el)) {
-                                      await _regenerateRecipe(el);
-                                      return;
-                                    }
-                                    ArchRecipe.markTouched(el);
-                                    await _syncCameraSensor(el);
-                                    // Una luz de pared se pega a la pared.
-                                    if (LightWallMount.isOn(el)) {
-                                      LightWallMount.snap(
-                                        el,
-                                        _visibleElements,
-                                        _metersPerUnit,
-                                      );
-                                    }
-                                    final hung = _settleRig([el]);
-                                    if (mounted) setState(() {});
-                                    await _persistElement(el);
-                                    if (hung.isNotEmpty)
-                                      await _persistMany(hung);
-                                  },
-                                  onAddElements: (els) async {
-                                    for (final e in els) {
-                                      await _addElement(
-                                        e,
-                                        keepPosition: true,
-                                        select: false,
-                                      );
-                                    }
-                                  },
-                                  onDelete: _deleteSelected,
-                                  onDuplicate: _duplicateSelection,
-                                  selectionCount: _selection.length,
-                                  metersPerUnit: _metersPerUnit,
-                                  exposure: _exposure,
-                                  targetStop: _targetStop,
-                                  gear: _gear,
-                                  canOverride:
-                                      _shot != null &&
-                                      _canShotOverride(_selected!),
-                                  onOverride: (own) =>
-                                      _setShotOverride(_selected!, own),
-                                  canUse: _canToggleUse(_selected!),
-                                  onApplyToScene: _shot == null
-                                      ? null
-                                      : () => _applyLightToScene(_selected!),
-                                  onUse: (used) =>
-                                      _setLightUsed(_selected!, used),
-                                  onLinkShots: _canLinkShots(_selected!)
-                                      ? () => _linkCameraToShots(_selected!)
-                                      : null,
-                                  linkedShots:
-                                      _cameraLinks[LightOverrides.uidOf(
-                                        _selected!,
-                                      )] ??
-                                      0,
-                                  followLabels: _followLabels,
-                                  mountLabel: _mountLabel(_selected!),
-                                  elements: _elements,
-                                  reading:
-                                      _selected!.type == ElementType.actor ||
-                                          _selected!.propType == PropType.meter
-                                      ? _readingFor(_selected!)
-                                      : null,
-                                  lengthLabel: PlanSegment.isSegment(_selected!)
-                                      ? formatMeters(
-                                          PlanSegment.length(_selected!),
-                                          _metersPerUnit,
-                                        )
-                                      : null,
-                                )
-                              else if (_selectedRoom != null &&
-                                  _lightScene.roomAt(_selectedRoom!) != null)
-                                Container(
-                                  width: 280,
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                      left: BorderSide(color: palette.border),
-                                    ),
-                                  ),
-                                  child: PlanRoomPanel(
-                                    room: _lightScene.roomAt(_selectedRoom!)!,
-                                    metersPerUnit: _metersPerUnit,
-                                    anchor: _selectedRoom!,
-                                    onChanged: _saveRoom,
-                                    onClose: () =>
-                                        setState(() => _selectedRoom = null),
-                                  ),
-                                )
-                              else if (_wide)
-                                Container(
-                                  width: 240,
-                                  decoration: BoxDecoration(
-                                    color: palette.surface,
-                                    border: Border(
-                                      left: BorderSide(color: palette.border),
-                                    ),
-                                  ),
-                                  child: PlanGearListPanel(
-                                    gear: _gearList,
-                                    title: _gearTitle,
-                                    onPick: _pickGearLine,
-                                    onPower: _openPower,
-                                  ),
-                                ),
+                              Expanded(child: _planCanvas(palette)),
+                              ..._detailsPanel(palette),
                             ],
                           ),
                         ),
-                        if (!_wide)
-                          _BottomToolbar(
-                            palette: palette,
-                            onAdd: _showAddMenu,
-                            onSave: _saveCurrentPlan,
-                          ),
+                        _BottomToolbar(
+                          palette: palette,
+                          onAdd: _showAddMenu,
+                          onSave: _saveCurrentPlan,
+                        ),
                       ],
                     ),
-                  ),
-                ],
-              ),
             ),
     );
   }

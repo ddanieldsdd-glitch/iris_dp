@@ -21,6 +21,7 @@ import '../light/plan_light.dart';
 import '../light/surfaces.dart';
 import '../light/wall_mount.dart';
 import '../arch/arch_material.dart';
+import '../arch/photo_texture.dart';
 import '../arch/arch_solid.dart';
 import '../arch/arch_stair.dart';
 import '../arch/arch_sweep.dart';
@@ -301,6 +302,7 @@ class PlanScene3d {
             'z0': _r(level + ArchSolid.bottomM(el)),
             'z1': _r(level + ArchSolid.topM(el)),
             'mat': ArchSolid.material(el).id,
+            if (PhotoTexture.fileOf(el) case final photo?) 'photo': photo,
             ...?_solidRoof(el, mpu, level, xy),
             ...?_linked(el),
           });
@@ -843,6 +845,41 @@ class PlanScene3d {
   static Offset canvasDelta(double dx, double dy, double metersPerUnit) =>
       Offset(dx / metersPerUnit, -dy / metersPerUnit);
 
+  /// La cámara pilotada desde su visor en el 3D (ST.4): [x] e [y] en metros
+  /// del 3D, [h] la altura del objetivo sobre su suelo, el rumbo como el
+  /// giro de la planta (0 al norte) y la inclinación. Su recorrido, si
+  /// tiene, la acompaña. Devuelve si ha cambiado algo.
+  static bool applyCamPose(
+    PlanElement el, {
+    required double x,
+    required double y,
+    required double h,
+    required double yawDeg,
+    required double tiltDeg,
+    required double metersPerUnit,
+  }) {
+    if (el.type != ElementType.camera) return false;
+    double r(double v, int digits) => double.parse(v.toStringAsFixed(digits));
+    final to = Offset(x / metersPerUnit, -y / metersPerUnit);
+    final delta = to - el.position;
+    final yaw = r((yawDeg % 360 + 360) % 360, 2);
+    final height = r(h.clamp(0.05, 60.0), 3);
+    final tilt = r(tiltDeg.clamp(-90.0, 90.0), 2);
+    final same =
+        delta.distance * metersPerUnit < 0.005 &&
+        (yaw - el.rotation).abs() < 0.05 &&
+        (height - CameraAim.heightM(el)).abs() < 0.005 &&
+        (tilt - CameraAim.tiltDeg(el)).abs() < 0.05;
+    if (same) return false;
+    el
+      ..position = to
+      ..rotation = yaw
+      ..pathPoints = [for (final p in el.pathPoints) p + delta];
+    el.props[PlanLight.heightKey] = height;
+    el.props[CameraAim.tiltKey] = tilt;
+    return true;
+  }
+
   /// Mueve un elemento lo que se ha arrastrado en el 3D. Un motor o una
   /// torre se quedan en su truss: se deslizan a lo largo de él. Devuelve si
   /// se ha movido algo.
@@ -1134,6 +1171,8 @@ class PlanScene3d {
       if (joint != null && joint.extendM.any((v) => v.abs() > 1e-4))
         'ext': [for (final v in joint.extendM) _r(v)],
       'openings': holes,
+      // La foto de la localización enderezada sobre su cara (ST.2).
+      if (PhotoTexture.fileOf(el) case final photo?) 'photo': photo,
       // Solo si se le ha elegido material: sin él, el color neutro de siempre.
       if (el.props[LightScene.materialKey] case final String material)
         'rgb': SurfaceMaterial.byId(material, kWallMaterials).albedoRgb,
@@ -1273,6 +1312,7 @@ class PlanScene3d {
       'pos': [p[0], p[1], _r(z)],
       'aim': [_r(p[0] + dx * t), _r(p[1] + dy * t), _r(z + dz * t)],
       'beamDeg': beam?.spread ?? 360,
+      'ies': ?PlanLight.iesCurveOf(el),
       'cct': beam?.cct ?? 3200,
       'rgb': ?beam?.rgb,
       'watts': ?light?.watts,

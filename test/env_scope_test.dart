@@ -37,7 +37,7 @@ void main() {
   tearDown(() => db.close());
 
   Future<void> seed(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.physicalSize = const Size(2600, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.runAsync(() async {
@@ -89,6 +89,9 @@ void main() {
         ),
       ),
     );
+    await settle(tester);
+    // Estas pruebas mueven paredes: en Cámara y luz hay que abrir el candado.
+    await tester.tap(find.byKey(const ValueKey('stage-arch-lock')));
     await settle(tester);
   }
 

@@ -3,6 +3,12 @@ part of 'camera_plan_editor.dart';
 
 class _ElementPanel extends StatefulWidget {
   final AppPalette palette;
+
+  /// Ancho fijo junto a la planta; nulo, lo que le dé el dock.
+  final double? width;
+
+  /// Lo que va bajo el nombre (en el estudio, «Transformar»).
+  final Widget? header;
   final PlanElement element;
 
   /// Proyecto de la planta: dónde se guardan las miniaturas de Unreal.
@@ -81,6 +87,8 @@ class _ElementPanel extends StatefulWidget {
 
   const _ElementPanel({
     required this.palette,
+    this.width = 240,
+    this.header,
     required this.element,
     required this.projectId,
     required this.scopeNotice,
@@ -423,7 +431,7 @@ class _ElementPanelState extends State<_ElementPanel> {
     return Material(
       color: palette.surface,
       child: Container(
-        width: 240,
+        width: widget.width,
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -440,6 +448,8 @@ class _ElementPanelState extends State<_ElementPanel> {
                       style: AppTypography.titleMedium(palette),
                     ),
                     const SizedBox(height: AppSpacing.sm),
+                    // En el estudio, «Transformar» y las medidas (UI.3).
+                    if (widget.header case final header?) header,
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(AppSpacing.sm),

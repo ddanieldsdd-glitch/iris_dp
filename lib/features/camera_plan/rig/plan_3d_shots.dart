@@ -9,6 +9,9 @@ import '../plan_target.dart';
 import 'plan_scene3d.dart';
 
 /// Un plano en la tira del 3D (ED.3).
+/// Mirar por la cámara [String] de un plano.
+typedef Plan3dLook = (Plan3dShot, String);
+
 class Plan3dShot {
   final PlanTarget target;
 
@@ -25,13 +28,22 @@ class Plan3dShot {
   /// Es el plano abierto.
   final bool open;
 
+  /// Su luz propia (los ajustes de focos del plano), cuando el 3D es el del
+  /// set: al mirar por él, el visor la enseña (ST.3). Nula si no tiene o si
+  /// es el plano abierto, que ya se ve con la suya.
+  final String? lightJson;
+
   const Plan3dShot({
     required this.target,
     required this.tag,
     required this.letters,
     required this.cameraIds,
     required this.open,
+    this.lightJson,
   });
+
+  /// Tiene luz propia que enseñar.
+  bool get hasLight => lightJson != null;
 }
 
 /// Otro sitio al que saltar sin salir del 3D: un set de la localización o
@@ -124,6 +136,12 @@ class Plan3dNav {
           letters: data.camerasOfShot(shot),
           cameraIds: ids.toSet().toList(),
           open: open,
+          lightJson:
+              open ||
+                  target.scope != FloorPlanScope.lightSetup ||
+                  LightOverrides.decode(shot.lightOverridesJson).isEmpty
+              ? null
+              : shot.lightOverridesJson,
         ),
       );
     }

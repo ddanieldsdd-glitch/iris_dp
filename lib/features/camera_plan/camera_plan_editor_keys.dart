@@ -60,7 +60,8 @@ extension _EditorKeys on _CameraPlanEditorState {
   }
 
   void _selectAll() {
-    final all = _visibleElements.toList();
+    // Lo que el modo deja coger (UI.2).
+    final all = _visibleElements.where(_picks).toList();
     if (all.isEmpty) return;
     _update(() {
       _selectedPathIndex = null;
@@ -250,8 +251,14 @@ extension _EditorKeys on _CameraPlanEditorState {
     const SingleActivator(LogicalKeyboardKey.escape): _cancel,
     const SingleActivator(LogicalKeyboardKey.keyV): () =>
         _setTool(PlanTool.select),
-    const SingleActivator(LogicalKeyboardKey.keyW): () =>
+    // Como Unreal (UI.4): Q elegir, W mover, E girar, R medidas. La pared
+    // pasa a Mayús+W y girar de 15 en 15, a [ y ].
+    const SingleActivator(LogicalKeyboardKey.keyW, shift: true): () =>
         _setTool(PlanTool.wall),
+    const SingleActivator(LogicalKeyboardKey.keyQ): () => _setGizmo2d('select'),
+    const SingleActivator(LogicalKeyboardKey.keyW): () => _setGizmo2d('move'),
+    const SingleActivator(LogicalKeyboardKey.keyE): () => _setGizmo2d('rotate'),
+    const SingleActivator(LogicalKeyboardKey.keyR): () => _setGizmo2d('scale'),
     const SingleActivator(LogicalKeyboardKey.keyM): () =>
         _setTool(PlanTool.measure),
     // Usar o dejar de usar en este plano los focos elegidos (PL.1).
@@ -316,8 +323,9 @@ extension _EditorKeys on _CameraPlanEditorState {
       SingleActivator(LogicalKeyboardKey.arrowDown, shift: big): () =>
           _nudge(const Offset(0, 1), big: big),
     },
-    const SingleActivator(LogicalKeyboardKey.keyR): () => _rotateSelection(15),
-    const SingleActivator(LogicalKeyboardKey.keyR, shift: true): () =>
+    const SingleActivator(LogicalKeyboardKey.bracketRight): () =>
+        _rotateSelection(15),
+    const SingleActivator(LogicalKeyboardKey.bracketLeft): () =>
         _rotateSelection(-15),
   };
 
