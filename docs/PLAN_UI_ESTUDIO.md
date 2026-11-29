@@ -1,0 +1,225 @@
+# Plan UI · El estudio de IRIS Stage como Unreal y Blender (2026-11-26)
+
+## Contexto
+
+Daniel quiere rediseñar las pantallas de trabajo 2D y 3D para que las funciones nuevas (modelado, calco, grabar movimiento, luz por plano, IES…) se usen mejor. El modelo son Unreal Engine, Blender y KaveLight:
+- paneles que se cambian de tamaño;
+- un panel de Detalles con posición, giro, escala y medidas numéricas;
+- un gizmo para mover, girar y escalar, en 2D y en 3D.
+
+**Respuestas de Daniel (2026-11-26):**
+- **IRIS Stage es la base:** del 3D y del 2D (planta de luz y cámara).
+- **Dos modos en IRIS Stage:** Arquitectura, y Cámara y luz.
+- **Vistas en pestañas y pantalla partida:** el layout del 3D y el del 2D se eligen y conviven en pantalla partida, con varias pestañas que muestran apartados distintos, como en Unreal.
+- **Planos:** cada plano conserva su nombre con número y escena, y su imagen.
+- **Prioridad:** primero los paneles y Detalles; después el gizmo, la barra del visor y la biblioteca.
+- **iPad:** en horizontal, los mismos paneles plegables a una barra de iconos; en vertical, hojas.
+
+**Lo que hay hoy** (mapa del código):
+- `CameraPlanEditor` (`camera_plan_editor.dart`, build en :4677) es quien tiene los elementos, el deshacer (`_commitHistory` :2821) y el guardado. Se monta como un `Row` de piezas de ancho fijo:
+  - la paleta, de 196 de ancho;
+  - el lienzo;
+  - el outliner, de 300;
+  - el 3D lateral, de 640, con el único divisor que se arrastra (:5650);
+  - los Detalles (`_ElementPanel`), de 240.
+- **El 3D a pantalla completa** (`Plan3dScreen`, `rig/plan_3d_view.dart:3624`):
+  - recibe los elementos y los callbacks del editor;
+  - tiene la barra lateral fija de 300 y el outliner de 280;
+  - la vista partida es fija.
+- **Transformar:** `PlanTransform` y `PlanTransformFields` (`rig/plan_transform*.dart`) dan X, Y, giro, altura y cota, sin medidas. Las medidas están repartidas en deslizadores de `plan_piece_controls.dart`:
+  - `ArchSolid.resize`;
+  - el grosor y el alto de `PlanSegment`;
+  - `LightScene.widthKey` y `depthKey`;
+  - `PropBox`, tarimas, pilares…
+- **Gizmo:**
+  - 2D: solo el asa de giro (`_drawRotationHandle`, painter :3489).
+  - 3D (`viewer.js` `addGizmo` :918): mover, girar, subir y apuntar. No escala ni tiene imán.
+- **Atajos que chocan:** en 2D, W es la herramienta muro y R gira; en el visor, WASD/QE mueven la cámara.
+
+## Propuesta
+
+**IRIS Stage se convierte en la entrada única a la planta.** Abrir un set desde IRIS Stage, o desde la planta de luz y cámara, abre el mismo estudio, que es `CameraPlanEditor` reorganizado, sin rehacerlo. El editor ya es dueño de los elementos, de la selección, del deshacer y del guardado, y ya monta el 3D dentro (`Plan3dView`). Lo que cambia es cómo se colocan las piezas.
+
+```
+┌ Arquitectura | Cámara y luz ─────────── barra: herramientas · deshacer · guardar ┐
+│ Herramientas │ [Planta 2D][3D][Por la cámara A] ┃ [3D] │ En la escena          │
+│  (Place)     │  barra del visor: Persp · Luz real · Mostrar · imán 5cm 15° ×0.1 │
+│              │                                  ┃      │──────────────────────│
+│              │          visor 2D                ┃  3D  │ Detalles              │
+│              │                                  ┃      │ Posición  X Y Cota    │
+│              │                                  ┃      │ Giro      °           │
+│              │                                  ┃      │ Medidas   An Fo Al    │
+├──────────────┴──────────────────────────────────┸──────┴──────────────────────┤
+│ Abajo: Biblioteca (Arquitectura) · Planos 12A Esc.3 [imagen] (Cámara y luz)    │
+└────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### UI.1 · El dock: paneles que se ajustan y vistas en pestañas
+- Un `StageDock` propio, sin librerías nuevas: un árbol de divisiones horizontales y verticales, con grupos de pestañas en las hojas.
+  - Los divisores se arrastran con el cursor de redimensionar, igual que el divisor actual del 3D.
+  - Las pestañas se arrastran a otro grupo o al borde para partir la pantalla; menú «Partir a la derecha / abajo».
+- **Pestañas de visor:**
+  - Planta 2D (el lienzo actual);
+  - 3D (`Plan3dView` embebido);
+  - Por la cámara (un 3D bloqueado en un plano);
+  - en el futuro, Alzado.
+- **Paneles laterales y de abajo** (plegables y redimensionables):
+  - **Herramientas** (`PlanPalette`), a la izquierda;
+  - **En la escena** (`PlanOutliner`) y **Detalles**, a la derecha;
+  - **Biblioteca** y **Planos**, abajo.
+- **El layout se guarda por modo**, en prefs locales, y no viaja a la nube. Lleva «Restablecer layout». Hay layouts de partida:
+  - Arquitectura: 2D | 3D;
+  - Cámara y luz: 3D | Por la cámara.
+- **Archivos:** nuevo `lib/features/iris_stage/studio/` con:
+  - `stage_dock.dart` (el modelo del árbol, JSON) y `stage_dock_view.dart`;
+  - `stage_panels.dart`;
+  - `stage_layouts.dart`.
+- **Cambio en el editor:** el `Row` de :5113 pasa a `StageDock`. Los ±600 líneas de paneles salen a archivos `part` o a widgets aparte, para no engordar el editor.
+
+### UI.2 · Dos modos: Arquitectura, y Cámara y luz
+- `StageWorkspace` pasa de tres entornos a dos: `architecture` y `cameraLight`. Lo que era «Planos» entra en Cámara y luz, con la tira abajo. Atajos 1 y 2.
+- Cada modo elige:
+  - las herramientas de la izquierda (las secciones `offers(group)` que ya hay);
+  - las secciones de Detalles;
+  - el panel de abajo;
+  - el layout guardado.
+- **Lo que se ve en cada modo:**
+  - Arquitectura muestra paredes, suelos, volúmenes y muebles. Las luces y las cámaras salen atenuadas y no se seleccionan.
+  - Cámara y luz deja la arquitectura fija para no moverla sin querer. Se puede soltar con un candado.
+- **Entrada única:**
+  - Desde IRIS Stage, cada set tiene «Arquitectura» y «Cámara y luz».
+  - La planta de luz y cámara (`PlanWorkspaceScreen`) abre este mismo estudio en Cámara y luz.
+  - `Plan3dScreen` a pantalla completa queda como el estudio con una sola pestaña 3D, para quien venga de un enlace viejo.
+
+### UI.3 · Detalles como Unreal: posición, giro, escala y medidas
+- **Un nuevo `PlanDimensions`** (`rig/plan_dimensions.dart`): por tipo de pieza, sus medidas en metros y cómo se aplican. Reúne las que hoy están sueltas:
+  - volumen y forjado: `ArchSolid.sizeM`/`resize`, `heightM`, `thickM`;
+  - pared: largo (mueve el final), grosor y alto;
+  - mueble y caja: `LightScene` ancho, fondo y alto;
+  - árbol y roca: `sizeKey`;
+  - huecos, escalera, barrido, truss, pilar y tela;
+  - foco: el tamaño del panel o la fuente.
+- **Escala uniforme** (×) junto a las medidas, con candado de proporción, como el de Unreal.
+- **Panel `StageDetails`**, en secciones plegables como en Unreal:
+  - **Transformar:** X, Y, Cota (Z), Giro, Escala y Medidas. Campos numéricos con arrastre horizontal sobre la etiqueta para cambiar el valor (scrub) y escritura directa, con unidades m/cm.
+  - **Material, Luz, Cámara y Plano:** los controles que ya existen (`plan_piece_controls`, `PlanLightControls`, la lente y el calco) se reutilizan dentro de cada sección.
+  - Varias piezas seleccionadas: los campos comunes, con «—» si difieren.
+- **Deshacer:** todo pasa por `PlanTransform` y `PlanDimensions` con un solo `_commitHistory` al soltar.
+
+### UI.4 · Gizmo mover, girar y escalar, en 2D y en 3D
+- **Modos de gizmo** con Q (seleccionar), W (mover), E (girar) y R (escalar), como en Unreal. Para no romper lo que hay:
+  - el muro pasa a Mayús+W;
+  - girar 15° pasa a `[` y `]`;
+  - en el visor, WASD/QE solo mueven la cámara con el botón derecho pulsado, como ya hace Unreal.
+- **3D** (`viewer.js`): `addGizmo` según el modo:
+  - mover: flechas X, Y y Z, más el plano;
+  - girar: el anillo que ya hay;
+  - escalar: cubos en los ejes y asas en las esquinas de la caja.
+- **Mensaje nuevo:** `scale {id, sx, sy, sz}`, que se aplica con `PlanDimensions`.
+- **2D** (painter y gestures): asas en las esquinas y los lados de la caja de la pieza para cambiar las medidas, más el asa de giro de siempre. Mayús mantiene la proporción.
+- **Imán** con valores elegibles en la barra del visor, como en Unreal: posición 1, 5, 10 o 50 cm; giro 5°, 15° o 45°; escala 0,1. Vale para el 2D y el 3D. El imán a puntas (`Plan3dVertices.snapTo`) sigue igual.
+
+### UI.5 · La barra del visor y la biblioteca de abajo
+- **Barra del visor** en cada pestaña:
+  - vista: Perspectiva, Planta, Alzados, Por la cámara;
+  - iluminación: Luz real, Claro o Falso color;
+  - Mostrar: capas, conos, rejilla y etiquetas;
+  - imán;
+  - velocidad de cámara.
+- **Biblioteca de abajo** (Content Browser), con pestañas y búsqueda, y miniaturas:
+  - Lugares tipo (`ArchRecipe`);
+  - Piezas (`Plan3dEditing.items`, `PropBox.presets`);
+  - Materiales (`ArchMaterial.all`);
+  - Focos (`PlanLightBrowser`, catálogo);
+  - Unreal (`UnrealLibraryScreen`).
+  - Se arrastra al visor 2D o al 3D para colocar.
+
+### UI.6 · Cámara y luz al estilo KaveLight
+- **Abajo, la tira de planos.** Cada plano lleva:
+  - número y escena (por ejemplo «12A · Esc. 3»);
+  - su imagen (still o storyboard, como ahora);
+  - su bombilla si tiene luz propia.
+
+  Tocar un plano lo pone en la pestaña «Por la cámara».
+- **Mesa de luces** como panel acoplable: una fila por foco con encendido, fader, CCT/color y grupo. Al tocar una fila se selecciona el foco en los visores.
+- Sigue todo lo hecho en ST:
+  - grabar y reproducir;
+  - el calco;
+  - el still de calidad;
+  - la luz por plano.
+
+## Orden (tandas probadas, sin publicar hasta su visto bueno)
+1. **UI.1 + UI.2:** el dock con divisores y pestañas, layouts por modo, los dos modos y la entrada única desde IRIS Stage y desde la planta.
+2. **UI.3:** `PlanDimensions` y Detalles numérico (posición, giro, escala y medidas).
+3. **UI.4:** el gizmo W/E/R en el 3D y las asas en el 2D, con el imán.
+4. **UI.5:** la barra del visor y la biblioteca de abajo.
+5. **UI.6:** la tira de planos y la mesa de luces. Después, limpieza de lo que deje de usarse (la barra fija del 3D y el outliner de 280).
+
+## Archivos principales
+- Nuevos:
+  - `lib/features/iris_stage/studio/` (dock, layouts, paneles, Detalles, biblioteca, barra del visor);
+  - `lib/features/camera_plan/rig/plan_dimensions.dart`.
+- Cambian:
+  - `camera_plan_editor.dart` (el body pasa a `StageDock`) y `camera_plan_editor_keys.dart` (Q/W/E/R);
+  - `camera_plan_editor_gestures.dart` y `camera_plan_painter.dart` (asas de medida);
+  - `rig/plan_3d_view.dart` (embebido sin barra propia, `Plan3dScreen` como envoltorio) y `rig/stage_workspace.dart` (dos modos);
+  - `rig/plan_transform_fields.dart` (a campos con scrub);
+  - `assets/viewer3d/viewer.js` (gizmo por modo, escala, imán, teclas con el botón derecho);
+  - `lib/features/iris_stage/iris_stage_sets.dart` y `plan_workspace_screen.dart` (entrada única).
+- Se reutilizan:
+  - `PlanPalette`, `PlanOutliner`, `PlanLightBrowser`;
+  - `plan_piece_controls.dart`, `PlanLightControls`;
+  - `Plan3dShotStrip`, `PlanThumbnail`, `ArchMaterial` y `ArchRecipe`.
+
+## Comprobación
+- **Pruebas de modelo:**
+  - `StageDock`: partir, mover pestaña, cerrar, JSON de ida y vuelta, mínimo de tamaño;
+  - `PlanDimensions` por tipo de pieza, con deshacer;
+  - la escala con proporción;
+  - el imán.
+- **Pruebas de widget:**
+  - los divisores se arrastran;
+  - el cambio de modo;
+  - los campos de Detalles con scrub y escritos;
+  - Q, W, E y R.
+- **Visor en el navegador** (la copia en el scratchpad, `window.iris`): el gizmo por modo, el mensaje `scale` y el imán.
+- `flutter test` completo, `flutter analyze` (sin pasar de 154) y `check_architecture`.
+- **App en el Mac:** con bundle `.prueba`, la nube apagada y una copia de la base. Capturas del estudio en los dos modos y con la pantalla partida, enviadas a Daniel.
+- **Sin commit ni publicación** hasta que Daniel lo pida, por paquetes. Rama `plan/stage-estudio`, en el worktree `iris_dp_autoria`.
+
+## Estado (2026-11-26, rama `plan/stage-estudio`, sin commit)
+
+Hecho:
+- **UI.1, el dock:** está en `lib/features/iris_stage/studio/` (`stage_dock.dart`, `stage_dock_view.dart`, `stage_layouts.dart`).
+  - Pestañas y divisores que se arrastran; partir a un borde; cerrar y abrir pestañas.
+  - Un layout por modo, guardado en este aparato, con «Restablecer».
+  - El editor (`camera_plan_editor_studio.dart`) lo usa con ancho ≥ 1100. Con menos ancho, todo sigue como antes.
+- **UI.2, los dos modos:** `StageWorkspace.architecture` y `cameraLight`, con el candado de la arquitectura en Cámara y luz.
+  - En los visores se coge lo que el modo deja.
+  - IRIS Stage abre el estudio en el modo pedido, sin el 3D a pantalla entera.
+- **UI.3:** `rig/plan_dimensions.dart` reúne las medidas de cada pieza. Detalles enseña posición, giro, escala y medidas.
+  - Se arrastra el nombre de un campo para cambiar su valor.
+  - Lleva el candado de proporción.
+- **UI.4, el gizmo:**
+  - Q, W, E y R en el visor 3D: flechas por ejes, aro y cubos de escalar, con el mensaje `scale`.
+  - Imán elegible en la barra del visor (`rig/plan_3d_gizmo_bar.dart`).
+  - En la planta: asas de medida con R (`rig/plan_resize.dart`). La pared pasa a Mayús+W y girar de 15 en 15, a `[` y `]`.
+- **UI.5 y UI.6, en parte:**
+  - La biblioteca abajo (`stage_library.dart`): tocar o arrastrar una pieza a la planta.
+  - La mesa de luces como pestaña en Cámara y luz.
+  - La tira de planos (número, escena e imagen) sigue arriba del 3D.
+
+Pendiente:
+- En el iPad, los paneles plegados a una barra de iconos.
+- La barra del visor con vista y Mostrar.
+- Arrastrar de la biblioteca al 3D.
+- La pestaña «Por la cámara».
+- La tira de planos como panel aparte.
+- Probarlo a mano en el Mac.
+
+## UI.7 · Arreglos tras la primera prueba (2026-11-27)
+- Menú Archivo · Editar · Ventana · Ayuda; Ventana abre y cierra cada panel y lo devuelve a su sitio.
+- Cada cosa en un sitio: Herramientas según el modo (Arquitectura sin luces ni reparto; Cámara y luz sin sala), la Biblioteca solo con huecos y atrezzo, y el 3D del estudio sin su «Añadir». Se puede soltar de la Biblioteca en el 3D.
+- Cámara y luz abre con Planta | 3D encima de «Por la cámara», y Planos abajo; la Biblioteca, solo si se abre desde Ventana. Layouts guardados v2.
+- Gizmo como Unreal en el centro de la pieza, en 2D (`PlanGizmo2d`) y 3D: W flechas X/Y/Z y plano, E aro, R ejes con cubos; lo que cambia junto al cursor.
+- Pendiente: aros de inclinación de focos y cámaras en el 3D, barra de iconos del iPad.
