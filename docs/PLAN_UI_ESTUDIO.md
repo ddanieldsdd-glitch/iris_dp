@@ -284,3 +284,13 @@ Daniel comparó las capturas de Arquitectura y de Cámara y luz. Cambios:
   - En Arquitectura no se rotulan las luces.
   - En el 3D en Maqueta, focos, personas y alturas solo del seleccionado, salvo con «Nombres».
 - **En la escena:** lo del modo, delante; lo del otro modo, plegado. La línea de assets solo sale cuando hay alguno.
+
+## UI.10 · Trackpad y pantallas más claras (2026-11-30)
+- **El 3D con el trackpad del Mac:** dos dedos giran la vista, Mayúsculas con dos dedos la desplazan y el pellizco acerca o aleja. La rueda del ratón sigue como antes.
+- **El cubo de vistas** se oculta en «Por la cámara».
+- **Las vistas del 3D** (Iso, Arriba, Frente, Lado…) van en un solo menú, en vez de la fila de botones.
+- **Rótulos en el 3D:** solo sale el de lo elegido, salvo que «Nombres» esté activo.
+- **La Mesa de luces:**
+  - con ancho, cada foco ocupa una sola fila: color, nombre, nivel, % y encendido;
+  - dos focos que se llaman igual llevan su número («· 1», «· 2»).
+- **Detalles en Arquitectura, sin nada elegido:** explica qué se puede tocar, en vez de enseñar la lista de material de luz.

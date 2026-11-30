@@ -359,7 +359,9 @@ class _Plan3dViewState extends State<Plan3dView> {
     setState(
       () => _status = switch (kind) {
         Plan3dDrawKind.walls =>
-          pieces.length == 1 ? 'Una pared nueva' : '${pieces.length} paredes nuevas',
+          pieces.length == 1
+              ? 'Una pared nueva'
+              : '${pieces.length} paredes nuevas',
         Plan3dDrawKind.slab => 'Suelo nuevo: ajusta su altura en la planta',
         Plan3dDrawKind.volume => 'Volumen nuevo',
         Plan3dDrawKind.hole => '',
@@ -478,8 +480,8 @@ class _Plan3dViewState extends State<Plan3dView> {
       (s) => looking != null && s.cameraIds.contains(looking),
     );
     if (at < 0) at = shots.indexWhere((s) => s.open);
-    final next = shots[((at < 0 ? (step > 0 ? -1 : 0) : at) + step) %
-        shots.length];
+    final next =
+        shots[((at < 0 ? (step > 0 ? -1 : 0) : at) + step) % shots.length];
     if (next.cameraIds.isNotEmpty) {
       _lookShot(next, next.cameraIds.first);
     } else if (!next.open) {
@@ -844,7 +846,9 @@ class _Plan3dViewState extends State<Plan3dView> {
     }
     await save(el);
     if (!mounted) return;
-    final secs = CameraMove.durationOf(el).toStringAsFixed(1).replaceAll('.', ',');
+    final secs = CameraMove.durationOf(
+      el,
+    ).toStringAsFixed(1).replaceAll('.', ',');
     setState(
       () => _status =
           'Toma de $secs s: ${marks == 1 ? 'una marca' : '$marks marcas'} '
@@ -910,7 +914,8 @@ class _Plan3dViewState extends State<Plan3dView> {
     // guardar.
     final modelling =
         widget.onChanged != null &&
-        (widget.workspace == null || widget.workspace == StageWorkspace.architecture);
+        (widget.workspace == null ||
+            widget.workspace == StageWorkspace.architecture);
     final handles = id == null || !modelling
         ? null
         : Plan3dVertices.of(widget.elements[index], id, widget.metersPerUnit);
@@ -934,11 +939,7 @@ class _Plan3dViewState extends State<Plan3dView> {
   static String _gizmo = 'all';
 
   /// El imán del visor: metros, grados y veces (0, sin imán).
-  static Plan3dSnap _snap = (
-    move: 0,
-    rotate: 0,
-    scale: 0,
-  );
+  static Plan3dSnap _snap = (move: 0, rotate: 0, scale: 0);
 
   void _setGizmo(String mode) {
     setState(() => _gizmo = mode);
@@ -954,7 +955,11 @@ class _Plan3dViewState extends State<Plan3dView> {
       ),
     );
     _set({
-      'snap': {'move': _snap.move, 'rotate': _snap.rotate, 'scale': _snap.scale},
+      'snap': {
+        'move': _snap.move,
+        'rotate': _snap.rotate,
+        'scale': _snap.scale,
+      },
     });
   }
 
@@ -1109,8 +1114,10 @@ class _Plan3dViewState extends State<Plan3dView> {
       case 'loaded':
         final lit = message['lit'], total = message['fixtures'];
         if (mounted && total is num && lit is num) {
+          // Solo en el visor principal y con la luz de los focos: en la
+          // maqueta o por la cámara no dice nada útil (UI.10).
           setState(
-            () => _status = total > lit
+            () => _status = total > lit && widget.primary && _realLight
                 ? '$lit de $total focos con luz real'
                 : null,
           );
@@ -1325,7 +1332,8 @@ class _Plan3dViewState extends State<Plan3dView> {
       try {
         status = await save(path);
       } catch (e) {
-        status = 'No se pudo guardar la captura ($e). Las fotos siguen en '
+        status =
+            'No se pudo guardar la captura ($e). Las fotos siguen en '
             'el iPhone: recupéralas desde el panel de escaneo del set.';
       }
       if (mounted) setState(() => _status = status);
@@ -1576,7 +1584,11 @@ class _Plan3dViewState extends State<Plan3dView> {
 
   /// Lleva puntos (x, y, z seguidos) por `iris.scanToPlan` o
   /// `iris.planToScan` del escaneo [id].
-  Future<List<double>?> _mapPoints(String fn, String id, List<double> pts) async {
+  Future<List<double>?> _mapPoints(
+    String fn,
+    String id,
+    List<double> pts,
+  ) async {
     final data = await _ask('iris.$fn(${jsonEncode(id)}, ${jsonEncode(pts)});');
     return data is List ? [for (final v in data) (v as num).toDouble()] : null;
   }
@@ -1609,11 +1621,7 @@ class _Plan3dViewState extends State<Plan3dView> {
     if (capture != null) {
       hints = CaptureHints(exterior: capture.exterior);
       if (capture.hasStructure) {
-        final mapped = await _mapPoints(
-          'scanToPlan',
-          id,
-          capture.hintPoints(),
-        );
+        final mapped = await _mapPoints('scanToPlan', id, capture.hintPoints());
         if (mapped != null) hints = capture.hintsFrom(mapped);
       }
     }
@@ -1715,19 +1723,19 @@ class _Plan3dViewState extends State<Plan3dView> {
     setState(() => _status = null);
     final ReviewPhotoFinder? findPhoto =
         capture == null || capture.frames.isEmpty
-          ? null
-          : (item) async {
-              final world = await _mapPoints('planToScan', id, [
-                for (final p in reviewPoints(structure, item)) ...p,
-              ]);
-              if (world == null) return null;
-              final view = bestPhoto(capture.frames, [
-                for (var i = 0; i + 2 < world.length; i += 3)
-                  world.sublist(i, i + 3),
-              ]);
-              if (view == null) return null;
-              return (path: '${capture.dir}/${view.frame.file}', view: view);
-            };
+        ? null
+        : (item) async {
+            final world = await _mapPoints('planToScan', id, [
+              for (final p in reviewPoints(structure, item)) ...p,
+            ]);
+            if (world == null) return null;
+            final view = bestPhoto(capture.frames, [
+              for (var i = 0; i + 2 < world.length; i += 3)
+                world.sublist(i, i + 3),
+            ]);
+            if (view == null) return null;
+            return (path: '${capture.dir}/${view.frame.file}', view: view);
+          };
     final result = await ScanReviewSheet.show(
       context,
       structure: structure,
@@ -1800,20 +1808,20 @@ class _Plan3dViewState extends State<Plan3dView> {
       return;
     }
     final ReviewPhotoFinder? findPhoto = capture.frames.isEmpty
-          ? null
-          : (item) async {
-              final view = bestPhoto(
-                capture.frames,
-                reviewPoints(plan.structure, item),
-              );
-              if (view == null) return null;
-              final path = await CaptureStore.extractPhoto(
-                uid,
-                view.frame.file,
-                capture.dir,
-              );
-              return path == null ? null : (path: path, view: view);
-            };
+        ? null
+        : (item) async {
+            final view = bestPhoto(
+              capture.frames,
+              reviewPoints(plan.structure, item),
+            );
+            if (view == null) return null;
+            final path = await CaptureStore.extractPhoto(
+              uid,
+              view.frame.file,
+              capture.dir,
+            );
+            return path == null ? null : (path: path, view: view);
+          };
     final result = await ScanReviewSheet.show(
       context,
       structure: plan.structure,
@@ -2081,24 +2089,24 @@ class _Plan3dViewState extends State<Plan3dView> {
         if (InAppWebViewPlatform.instance == null)
           const ColoredBox(color: Color(0xFF15171A), child: SizedBox.expand())
         else
-        InAppWebView(
-          initialFile: Plan3dView.asset,
-          initialSettings: InAppWebViewSettings(
-            isInspectable: kDebugMode,
-            transparentBackground: false,
-            disableContextMenu: true,
-            supportZoom: false,
-            allowFileAccessFromFileURLs: true,
-            allowUniversalAccessFromFileURLs: true,
+          InAppWebView(
+            initialFile: Plan3dView.asset,
+            initialSettings: InAppWebViewSettings(
+              isInspectable: kDebugMode,
+              transparentBackground: false,
+              disableContextMenu: true,
+              supportZoom: false,
+              allowFileAccessFromFileURLs: true,
+              allowUniversalAccessFromFileURLs: true,
+            ),
+            onWebViewCreated: (controller) {
+              _web = controller;
+              controller.addJavaScriptHandler(
+                handlerName: 'iris',
+                callback: _onMessage,
+              );
+            },
           ),
-          onWebViewCreated: (controller) {
-            _web = controller;
-            controller.addJavaScriptHandler(
-              handlerName: 'iris',
-              callback: _onMessage,
-            );
-          },
-        ),
         if (widget.editing case final edit?)
           Positioned(
             left: AppSpacing.sm,
@@ -2156,7 +2164,11 @@ class _Plan3dViewState extends State<Plan3dView> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.draw_outlined, size: 18, color: context.palette.accent),
+                      Icon(
+                        Icons.draw_outlined,
+                        size: 18,
+                        color: context.palette.accent,
+                      ),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
@@ -2365,137 +2377,155 @@ class _Plan3dViewState extends State<Plan3dView> {
     ),
     child: Row(
       children: [
+        // La vista, en un solo botón: los cuatro segmentos no cabían en un
+        // panel estrecho. Por la cámara no se cambia de vista (UI.10).
+        if (!widget.lookThrough) _viewMenu(palette),
+        // Los botones van a la derecha; si el panel es estrecho se
+        // desplazan en vez de desbordar.
         Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: _viewButtons(compact: true),
-          ),
-        ),
-        UnrealLinkButton(
-          link: UnrealLink.instance,
-          onOpenUnreal: widget.onOpenUnreal,
-        ),
-        ListenableBuilder(
-          listenable: UnrealLink.instance,
-          builder: (context, _) => UnrealLink.instance.isOn
-              ? IconButton(
-                  tooltip: 'Render RTX: ver Unreal aquí',
-                  icon: Icon(
-                    Icons.live_tv_outlined,
-                    size: 18,
-                    color: palette.textSecondary,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              reverse: true,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  UnrealLinkButton(
+                    link: UnrealLink.instance,
+                    onOpenUnreal: widget.onOpenUnreal,
                   ),
-                  onPressed: _openRender,
-                )
-              : const SizedBox.shrink(),
-        ),
-        // Luz o maqueta, a mano (CA.1): antes solo estaba en el panel.
-        IconButton(
-          tooltip: _realLight
-              ? 'Ver como maqueta, para colocar'
-              : 'Ver con la luz de los focos',
-          icon: Icon(
-            _realLight ? Icons.view_in_ar_outlined : Icons.lightbulb_outline,
-            size: 18,
-            color: palette.textSecondary,
-          ),
-          onPressed: () => setState(() {
-            _realLight = !_realLight;
-            _schedule();
-          }),
-        ),
-        PopupMenuButton<String>(
-          tooltip: 'Qué se ve',
-          icon: Icon(
-            Icons.layers_outlined,
-            size: 18,
-            color: palette.textSecondary,
-          ),
-          itemBuilder: (_) => [
-            CheckedPopupMenuItem(
-              value: 'names',
-              checked: _names,
-              child: const Text('Nombres'),
-            ),
-            CheckedPopupMenuItem(
-              value: 'cones',
-              checked: _cones,
-              child: const Text('Conos de luz'),
-            ),
-            CheckedPopupMenuItem(
-              value: 'roof',
-              checked: _roof,
-              child: const Text('Cubierta'),
-            ),
-            CheckedPopupMenuItem(
-              value: 'ortho',
-              checked: _ortho,
-              child: const Text('Ortográfica'),
-            ),
-            CheckedPopupMenuItem(
-              value: 'floor',
-              checked: _floor,
-              child: const Text('Luz calculada en el suelo'),
-            ),
-            CheckedPopupMenuItem(
-              value: 'measure',
-              checked: _measuring,
-              child: const Text('Medir (dos toques)'),
-            ),
-            for (final c in _cameras)
-              PopupMenuItem(
-                value: 'cam:${c.$1}',
-                child: Text('Ver por la cámara ${c.$2}'),
+                  ListenableBuilder(
+                    listenable: UnrealLink.instance,
+                    builder: (context, _) => UnrealLink.instance.isOn
+                        ? IconButton(
+                            tooltip: 'Render RTX: ver Unreal aquí',
+                            icon: Icon(
+                              Icons.live_tv_outlined,
+                              size: 18,
+                              color: palette.textSecondary,
+                            ),
+                            onPressed: _openRender,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  // Luz o maqueta, a mano (CA.1): antes solo estaba en el panel.
+                  IconButton(
+                    tooltip: _realLight
+                        ? 'Ver como maqueta, para colocar'
+                        : 'Ver con la luz de los focos',
+                    icon: Icon(
+                      _realLight
+                          ? Icons.view_in_ar_outlined
+                          : Icons.lightbulb_outline,
+                      size: 18,
+                      color: palette.textSecondary,
+                    ),
+                    onPressed: () => setState(() {
+                      _realLight = !_realLight;
+                      _schedule();
+                    }),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Qué se ve',
+                    icon: Icon(
+                      Icons.layers_outlined,
+                      size: 18,
+                      color: palette.textSecondary,
+                    ),
+                    itemBuilder: (_) => [
+                      CheckedPopupMenuItem(
+                        value: 'names',
+                        checked: _names,
+                        child: const Text('Nombres'),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: 'cones',
+                        checked: _cones,
+                        child: const Text('Conos de luz'),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: 'roof',
+                        checked: _roof,
+                        child: const Text('Cubierta'),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: 'ortho',
+                        checked: _ortho,
+                        child: const Text('Ortográfica'),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: 'floor',
+                        checked: _floor,
+                        child: const Text('Luz calculada en el suelo'),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: 'measure',
+                        checked: _measuring,
+                        child: const Text('Medir (dos toques)'),
+                      ),
+                      for (final c in _cameras)
+                        PopupMenuItem(
+                          value: 'cam:${c.$1}',
+                          child: Text('Ver por la cámara ${c.$2}'),
+                        ),
+                      const PopupMenuDivider(),
+                      for (final (key, label) in _layers)
+                        CheckedPopupMenuItem(
+                          value: key,
+                          checked: _show[key]!,
+                          child: Text(label),
+                        ),
+                    ],
+                    onSelected: (v) =>
+                        v.startsWith('cam:') ? _setView(v) : _toggle(v),
+                  ),
+                  if (RigReport.warnings(widget.elements, widget.metersPerUnit)
+                      case final list when list.isNotEmpty)
+                    IconButton(
+                      tooltip: [for (final w in list) w.text].join('\n'),
+                      icon: Icon(
+                        Icons.warning_amber,
+                        size: 18,
+                        color: list.any((w) => w.serious)
+                            ? palette.error
+                            : palette.warning,
+                      ),
+                      onPressed: widget.onExpand,
+                    ),
+                  if (onSettings != null)
+                    IconButton(
+                      tooltip: 'Ajustes del 3D',
+                      icon: Icon(
+                        _panelOpen ? Icons.tune : Icons.tune_outlined,
+                        size: 20,
+                        color: _panelOpen
+                            ? palette.accent
+                            : palette.textSecondary,
+                      ),
+                      onPressed: onSettings,
+                    ),
+                  if (widget.onExpand != null)
+                    IconButton(
+                      tooltip: 'Abrir en IRIS Stage, a pantalla entera',
+                      icon: Icon(
+                        Icons.open_in_full,
+                        size: 18,
+                        color: palette.textSecondary,
+                      ),
+                      onPressed: widget.onExpand,
+                    ),
+                  if (widget.onClose != null)
+                    IconButton(
+                      tooltip: 'Cerrar el 3D',
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: widget.onClose,
+                    ),
+                ],
               ),
-            const PopupMenuDivider(),
-            for (final (key, label) in _layers)
-              CheckedPopupMenuItem(
-                value: key,
-                checked: _show[key]!,
-                child: Text(label),
-              ),
-          ],
-          onSelected: (v) => v.startsWith('cam:') ? _setView(v) : _toggle(v),
+            ),
+          ),
         ),
-        if (RigReport.warnings(widget.elements, widget.metersPerUnit)
-            case final list when list.isNotEmpty)
-          IconButton(
-            tooltip: [for (final w in list) w.text].join('\n'),
-            icon: Icon(
-              Icons.warning_amber,
-              size: 18,
-              color: list.any((w) => w.serious)
-                  ? palette.error
-                  : palette.warning,
-            ),
-            onPressed: widget.onExpand,
-          ),
-        if (onSettings != null)
-          IconButton(
-            tooltip: 'Ajustes del 3D',
-            icon: Icon(
-              _panelOpen ? Icons.tune : Icons.tune_outlined,
-              size: 20,
-              color: _panelOpen ? palette.accent : palette.textSecondary,
-            ),
-            onPressed: onSettings,
-          ),
-        if (widget.onExpand != null)
-          IconButton(
-            tooltip: 'Abrir en IRIS Stage, a pantalla entera',
-            icon: Icon(
-              Icons.open_in_full,
-              size: 18,
-              color: palette.textSecondary,
-            ),
-            onPressed: widget.onExpand,
-          ),
-        if (widget.onClose != null)
-          IconButton(
-            tooltip: 'Cerrar el 3D',
-            icon: const Icon(Icons.close, size: 18),
-            onPressed: widget.onClose,
-          ),
       ],
     ),
   );
@@ -2537,28 +2567,58 @@ class _Plan3dViewState extends State<Plan3dView> {
     });
   }
 
-  Widget _viewButtons({required bool compact, bool all = false}) {
-    final views = [
-      ('top', 'Arriba'),
-      ('front', 'Frente'),
-      ('right', 'Lado'),
-      if (all) ('back', 'Fondo'),
-      if (all) ('left', 'Otro lado'),
-      ('iso', 'Iso'),
+  /// La vista (Arriba, Frente, Lado, Fondo, Otro lado, Iso) en un menú.
+  Widget _viewMenu(AppPalette palette) {
+    const views = [
+      ('iso', 'Iso', Icons.view_in_ar_outlined),
+      ('top', 'Arriba', Icons.vertical_align_bottom),
+      ('front', 'Frente', Icons.crop_portrait),
+      ('right', 'Lado', Icons.arrow_back),
+      ('left', 'Otro lado', Icons.arrow_forward),
+      ('back', 'Fondo', Icons.flip_to_back),
     ];
-    return SegmentedButton<String>(
-      showSelectedIcon: false,
-      style: ButtonStyle(
-        visualDensity: compact
-            ? const VisualDensity(horizontal: -3, vertical: -3)
-            : VisualDensity.compact,
-      ),
-      segments: [
-        for (final (v, label) in views)
-          ButtonSegment(value: v, label: Text(label)),
+    final current = views.where((v) => v.$1 == _view).firstOrNull;
+    final label =
+        current?.$2 ?? (_view.startsWith('cam:') ? 'Cámara' : 'Libre');
+    return PopupMenuButton<String>(
+      key: const ValueKey('stage-3d-view'),
+      tooltip: 'Vista',
+      onSelected: _setView,
+      itemBuilder: (_) => [
+        for (final (v, l, icon) in views)
+          CheckedPopupMenuItem(
+            value: v,
+            checked: v == _view,
+            child: Row(
+              children: [
+                Icon(icon, size: 18),
+                const SizedBox(width: AppSpacing.sm),
+                Text(l),
+              ],
+            ),
+          ),
       ],
-      selected: {views.any((e) => e.$1 == _view) ? _view : 'iso'},
-      onSelectionChanged: (v) => _setView(v.first),
+      child: Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        decoration: BoxDecoration(
+          border: Border.all(color: palette.border),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              current?.$3 ?? Icons.threed_rotation,
+              size: 16,
+              color: palette.accent,
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Text(label, style: AppTypography.bodyMedium(palette)),
+            Icon(Icons.arrow_drop_down, size: 18, color: palette.textSecondary),
+          ],
+        ),
+      ),
     );
   }
 
@@ -2815,11 +2875,13 @@ class _Plan3dViewState extends State<Plan3dView> {
           ),
           Text(
             switch (_tone) {
-              'agx' => 'Curva de película: las altas se doblan suaves en '
-                  'vez de quemarse.',
+              'agx' =>
+                'Curva de película: las altas se doblan suaves en '
+                    'vez de quemarse.',
               'aces' => 'Curva ACES: más contraste y color saturado.',
-              _ => 'Tal cual mide el fotómetro: lo que pasa de 3,3 pasos '
-                  'sobre el gris se quema.',
+              _ =>
+                'Tal cual mide el fotómetro: lo que pasa de 3,3 pasos '
+                    'sobre el gris se quema.',
             },
             style: AppTypography.caption(
               palette,
@@ -2920,8 +2982,7 @@ class _Plan3dViewState extends State<Plan3dView> {
               metersPerUnit: widget.metersPerUnit,
               onUpdate: _update,
             ),
-          if (PhotoTexture.applies(_selected!) &&
-              widget.projectId != null) ...[
+          if (PhotoTexture.applies(_selected!) && widget.projectId != null) ...[
             const SizedBox(height: AppSpacing.xs),
             PhotoTextureButtons(
               element: _selected!,
@@ -2953,10 +3014,7 @@ class _Plan3dViewState extends State<Plan3dView> {
           ),
         ],
       ],
-      'scans': [
-        header('Escaneos'),
-        ..._scanSection(palette),
-      ],
+      'scans': [header('Escaneos'), ..._scanSection(palette)],
       'export': [
         header('Exportar'),
         OutlinedButton.icon(
@@ -3056,17 +3114,37 @@ class _Plan3dViewState extends State<Plan3dView> {
     // Cada entorno del estudio pone delante lo suyo (ST.1).
     final keys = switch (widget.workspace) {
       null => const [
-        'view', 'cameras', 'measure', 'seen', 'scene', 'selection', 'scans',
-        'export', 'unreal',
+        'view',
+        'cameras',
+        'measure',
+        'seen',
+        'scene',
+        'selection',
+        'scans',
+        'export',
+        'unreal',
       ],
       StageWorkspace.architecture => const [
-        'model', 'selection', 'view', 'scans', 'seen', 'measure', 'scene',
+        'model',
+        'selection',
+        'view',
+        'scans',
+        'seen',
+        'measure',
+        'scene',
         'export',
         'unreal',
       ],
       StageWorkspace.cameraLight => const [
-        'cameras', 'desk', 'selection', 'view', 'seen', 'measure', 'scene',
-        'export', 'unreal',
+        'cameras',
+        'desk',
+        'selection',
+        'view',
+        'seen',
+        'measure',
+        'scene',
+        'export',
+        'unreal',
       ],
     };
     return ListView(
@@ -3416,7 +3494,9 @@ class Plan3dEditBar extends StatelessWidget {
       if (item.group != group) {
         if (group != null) entries.add(const PopupMenuDivider());
         group = item.group;
-        entries.add(PopupMenuItem(enabled: false, height: 28, child: Text(group)));
+        entries.add(
+          PopupMenuItem(enabled: false, height: 28, child: Text(group)),
+        );
       }
       entries.add(
         PopupMenuItem(
@@ -3426,7 +3506,9 @@ class Plan3dEditBar extends StatelessWidget {
             children: [
               Icon(item.icon, size: 16, color: palette.textSecondary),
               const SizedBox(width: 8),
-              Flexible(child: Text(item.label, overflow: TextOverflow.ellipsis)),
+              Flexible(
+                child: Text(item.label, overflow: TextOverflow.ellipsis),
+              ),
             ],
           ),
         ),
@@ -3453,7 +3535,9 @@ class Plan3dEditBar extends StatelessWidget {
                   icon: Icon(
                     Icons.add_circle_outline,
                     size: 20,
-                    color: placing != null ? palette.accent : palette.textSecondary,
+                    color: placing != null
+                        ? palette.accent
+                        : palette.textSecondary,
                   ),
                   itemBuilder: (_) => entries,
                   onSelected: onPick,
@@ -3845,7 +3929,9 @@ class Plan3dScreen extends StatefulWidget {
 
   /// Abre [screen] a pantalla entera.
   static Future<void> push(BuildContext context, Plan3dScreen screen) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+      Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => screen));
 
   static Future<void> show(
     BuildContext context, {
@@ -4075,43 +4161,43 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
   }
 
   Widget _view() => Plan3dView(
-      elements: _cfg.liveElements?.call() ?? _cfg.elements,
-      metersPerUnit: _cfg.metersPerUnit,
-      name: _cfg.name,
-      ambient: _cfg.ambient,
-      onAdd: _cfg.onAdd == null
-          ? null
-          : (el) async {
-              await _cfg.onAdd!(el);
-              if (mounted) setState(() {});
-            },
-      selected: _selected,
-      onSelect: _select,
-      onChanged: _cfg.onChanged == null
-          ? null
-          : (el) async {
-              await _cfg.onChanged!(el);
-              // La escena se rehace con lo guardado.
-              if (mounted) setState(() {});
-            },
-      full: true,
-      unrealWorld: _cfg.unrealWorld,
-      onUnrealCapture: _cfg.onUnrealCapture,
-      onOpenUnreal: _cfg.onOpenUnreal,
-      projectId: _cfg.projectId,
-      onScanTop: _cfg.onScanTop,
-      onCapture: _cfg.onCapture,
-      exposure: _cfg.exposure,
-      stop: _cfg.stop,
-      environment: _cfg.environment,
-      onRoom: _cfg.onRoom,
-      navTarget: _cfg.navTarget,
-      onNavigate: _cfg.onNavigate,
-      lookThrough: _cfg.lookThrough,
-      editing: _cfg.editing?.call().then(_refresh),
-      onCameraStill: _cfg.onCameraStill,
-      workspace: _workspace,
-      onWorkspace: _setWorkspace,
+    elements: _cfg.liveElements?.call() ?? _cfg.elements,
+    metersPerUnit: _cfg.metersPerUnit,
+    name: _cfg.name,
+    ambient: _cfg.ambient,
+    onAdd: _cfg.onAdd == null
+        ? null
+        : (el) async {
+            await _cfg.onAdd!(el);
+            if (mounted) setState(() {});
+          },
+    selected: _selected,
+    onSelect: _select,
+    onChanged: _cfg.onChanged == null
+        ? null
+        : (el) async {
+            await _cfg.onChanged!(el);
+            // La escena se rehace con lo guardado.
+            if (mounted) setState(() {});
+          },
+    full: true,
+    unrealWorld: _cfg.unrealWorld,
+    onUnrealCapture: _cfg.onUnrealCapture,
+    onOpenUnreal: _cfg.onOpenUnreal,
+    projectId: _cfg.projectId,
+    onScanTop: _cfg.onScanTop,
+    onCapture: _cfg.onCapture,
+    exposure: _cfg.exposure,
+    stop: _cfg.stop,
+    environment: _cfg.environment,
+    onRoom: _cfg.onRoom,
+    navTarget: _cfg.navTarget,
+    onNavigate: _cfg.onNavigate,
+    lookThrough: _cfg.lookThrough,
+    editing: _cfg.editing?.call().then(_refresh),
+    onCameraStill: _cfg.onCameraStill,
+    workspace: _workspace,
+    onWorkspace: _setWorkspace,
   );
 }
 

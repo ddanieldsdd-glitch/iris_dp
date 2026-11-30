@@ -672,6 +672,10 @@ extension _EditorStudio on _CameraPlanEditorState {
           onClose: () => _update(() => _selectedRoom = null),
         ),
       )
+    // En Arquitectura la lista de material de luz no pinta nada (UI.10):
+    // sin nada elegido, Detalles explica qué se puede tocar.
+    else if (_mode == StageWorkspace.architecture)
+      _archDetailsHint(palette, fill: fill)
     else
       Container(
         width: fill ? null : 240,
@@ -687,6 +691,50 @@ extension _EditorStudio on _CameraPlanEditorState {
         ),
       ),
   ];
+
+  /// Detalles de Arquitectura sin nada elegido: qué se toca y para qué.
+  Widget _archDetailsHint(AppPalette palette, {required bool fill}) {
+    Widget tip(IconData icon, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: palette.textTertiary),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: Text(text, style: AppTypography.caption(palette))),
+        ],
+      ),
+    );
+    return Container(
+      key: const ValueKey('arch-details-hint'),
+      width: fill ? null : 240,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      color: palette.surface,
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Nada elegido', style: AppTypography.label(palette)),
+            const SizedBox(height: AppSpacing.sm),
+            tip(
+              Icons.touch_app_outlined,
+              'Toca una pared, un hueco o una pieza para ver sus medidas, '
+              'su material y su altura.',
+            ),
+            tip(
+              Icons.meeting_room_outlined,
+              'Toca dentro de una sala para cambiar su suelo, su techo y '
+              'su altura.',
+            ),
+            tip(
+              Icons.widgets_outlined,
+              'Puertas, ventanas, muebles y escaneos están en la Biblioteca.',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   /// Si [el] se coge tocándolo en los visores, según el modo (UI.2).
   bool _picks(PlanElement el) => _mode.picks(el, unlocked: _archUnlocked);

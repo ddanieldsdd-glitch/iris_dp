@@ -459,7 +459,7 @@
       return;
     }
     const cx = w - M - CUBE, cy = M;
-    if (x >= cx && x <= cx + CUBE && y >= cy && y <= cy + CUBE) {
+    if (!camView && x >= cx && x <= cx + CUBE && y >= cy && y <= cy + CUBE) {
       e.stopImmediatePropagation();
       const r = new THREE.Raycaster();
       r.setFromCamera(new THREE.Vector2(((x - cx) / CUBE) * 2 - 1, -((y - cy) / CUBE) * 2 + 1), cubeCam);
@@ -911,6 +911,62 @@
     const f = new THREE.Vector3();
     cam.getWorldDirection(f);
     pilotMove(f.multiplyScalar(-e.deltaY * 0.004));
+  }, { capture: true, passive: false });
+
+  // El trackpad del Mac (UI.10): dos dedos giran alrededor del punto que se
+  // mira, con Mayús desplazan, y el pellizco acerca. La rueda del ratón
+  // sigue acercando como siempre (la lleva OrbitControls).
+  function isTrackpad(e) {
+    if (e.ctrlKey) return true; // el pellizco llega como rueda con Ctrl
+    if (e.deltaMode !== 0) return false;
+    if (e.deltaX !== 0) return true;
+    const w = e.wheelDeltaY;
+    if (typeof w === 'number' && w !== 0) return Math.abs(w) % 120 !== 0;
+    return !Number.isInteger(e.deltaY);
+  }
+  const orbitSpin = new THREE.Spherical();
+  renderer.domElement.addEventListener('wheel', (e) => {
+    if (camView || fly || !controls.enabled || !isTrackpad(e)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const target = controls.target;
+    const offset = cam.position.clone().sub(target);
+    if (e.ctrlKey) {
+      // Pellizco: hacia fuera acerca.
+      const k = Math.exp(e.deltaY * 0.01);
+      if (cam.isOrthographicCamera) {
+        cam.zoom = Math.min(Math.max(cam.zoom / k, 0.05), 200);
+        cam.updateProjectionMatrix();
+      } else {
+        const d = Math.min(Math.max(offset.length() * k, 0.3), 1500);
+        cam.position.copy(target).add(offset.setLength(d));
+      }
+    } else if (e.shiftKey) {
+      // Mayús + dos dedos: desplazar la vista.
+      const h = renderer.domElement.clientHeight || 1;
+      const span = cam.isOrthographicCamera
+        ? (cam.top - cam.bottom) / cam.zoom
+        : 2 * offset.length() * Math.tan((cam.fov * Math.PI / 180) / 2);
+      const perPx = span / h;
+      const right = new THREE.Vector3().setFromMatrixColumn(cam.matrix, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(cam.matrix, 1);
+      const move = right.multiplyScalar(e.deltaX * perPx)
+        .add(up.multiplyScalar(-e.deltaY * perPx));
+      cam.position.add(move);
+      target.add(move);
+    } else {
+      // Dos dedos: girar alrededor de lo que se mira.
+      orbitSpin.setFromVector3(offset);
+      orbitSpin.theta += e.deltaX * 0.006;
+      orbitSpin.phi = Math.min(
+        Math.max(orbitSpin.phi + e.deltaY * 0.006, 0.05),
+        controls.maxPolarAngle,
+      );
+      orbitSpin.makeSafe();
+      cam.position.copy(target).add(new THREE.Vector3().setFromSpherical(orbitSpin));
+      cam.lookAt(target);
+    }
+    controls.update();
   }, { capture: true, passive: false });
 
   const PILOT_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'];
@@ -2244,16 +2300,11 @@
   function updateLabels() {
     for (const l of labels) {
       const layerShown = l.userData.layer ? shown[l.userData.layer] !== false : true;
-      // En «Maqueta» se ven los nombres de las piezas que se colocan. Los de
-      // paredes, focos, personas y cámaras (y la altura de cada foco) solo
-      // del seleccionado: todos a la vez tapaban el modelo (UI.9). Con
-      // «Nombres», todos.
-      const quiet = l.userData.layer === 'walls' || l.userData.layer === 'fixtures' ||
-        l.userData.layer === 'people';
-      const inMaqueta = clearView && !quiet;
+      // Solo el cartel (y la altura) de lo seleccionado; con «Nombres»,
+      // todos. En la maqueta salían todos y se amontonaban (UI.10).
       const picked = selectedId != null &&
         (l.userData.id === selectedId || l.userData.id === 'h:' + selectedId);
-      l.visible = layerShown && (showNames || inMaqueta || picked);
+      l.visible = layerShown && (showNames || picked);
     }
   }
 
@@ -3344,15 +3395,18 @@
     if (roll) cam.rotateZ(-roll);
     renderMain(w, h);
     if (roll) cam.rotateZ(roll);
-    const dir = new THREE.Vector3().subVectors(cam.position, controls.target).normalize();
-    cubeCam.position.copy(dir.multiplyScalar(3.4));
-    cubeCam.up.copy(cam.up);
-    cubeCam.lookAt(0, 0, 0);
-    renderer.setScissorTest(true);
-    renderer.setScissor(w - M - CUBE, h - M - CUBE, CUBE, CUBE);
-    renderer.setViewport(w - M - CUBE, h - M - CUBE, CUBE, CUBE);
-    renderer.clearDepth();
-    renderer.render(cubeScene, cubeCam);
+    // Por la cámara no hay cubo: no se cambia de vista desde ahí (UI.10).
+    if (!camView) {
+      const dir = new THREE.Vector3().subVectors(cam.position, controls.target).normalize();
+      cubeCam.position.copy(dir.multiplyScalar(3.4));
+      cubeCam.up.copy(cam.up);
+      cubeCam.lookAt(0, 0, 0);
+      renderer.setScissorTest(true);
+      renderer.setScissor(w - M - CUBE, h - M - CUBE, CUBE, CUBE);
+      renderer.setViewport(w - M - CUBE, h - M - CUBE, CUBE, CUBE);
+      renderer.clearDepth();
+      renderer.render(cubeScene, cubeCam);
+    }
     renderer.setScissorTest(false);
   }
 

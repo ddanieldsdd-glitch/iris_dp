@@ -48,6 +48,12 @@ class StageLightDesk extends StatelessWidget {
       );
     }
     final save = onSave;
+    // Dos focos con el mismo nombre se distinguen por su número.
+    final counts = <String, int>{};
+    for (final el in lights) {
+      counts.update(el.displayLabel, (n) => n + 1, ifAbsent: () => 1);
+    }
+    final seen = <String, int>{};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -55,6 +61,7 @@ class StageLightDesk extends StatelessWidget {
           _Channel(
             key: ValueKey('desk-${identityHashCode(el)}'),
             element: el,
+            label: labelFor(el, counts, seen),
             selected: identical(el, selected),
             onSelect: () => onSelect(el),
             onPreview: onPreview,
@@ -63,10 +70,23 @@ class StageLightDesk extends StatelessWidget {
       ],
     );
   }
+
+  /// El nombre en la mesa: «Practical · 2» si hay más de uno igual.
+  static String labelFor(
+    PlanElement el,
+    Map<String, int> counts,
+    Map<String, int> seen,
+  ) {
+    final name = el.displayLabel;
+    if ((counts[name] ?? 0) < 2) return name;
+    final n = seen.update(name, (v) => v + 1, ifAbsent: () => 1);
+    return '$name · $n';
+  }
 }
 
 class _Channel extends StatelessWidget {
   final PlanElement element;
+  final String label;
   final bool selected;
   final VoidCallback onSelect;
   final VoidCallback onPreview;
@@ -75,6 +95,7 @@ class _Channel extends StatelessWidget {
   const _Channel({
     super.key,
     required this.element,
+    required this.label,
     required this.selected,
     required this.onSelect,
     required this.onPreview,
@@ -87,73 +108,101 @@ class _Channel extends StatelessWidget {
     final beam = LightBeam.of(element)!;
     final on = !beam.off;
     final save = onSave;
+    final dot = Container(
+      width: 12,
+      height: 12,
+      decoration: BoxDecoration(
+        color: on ? beam.color : palette.divider,
+        shape: BoxShape.circle,
+      ),
+    );
+    final name = InkWell(
+      onTap: onSelect,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTypography.bodyMedium(palette),
+        ),
+      ),
+    );
+    final level = SizedBox(
+      width: 44,
+      child: Text(
+        on ? '${beam.intensity.round()} %' : 'off',
+        textAlign: TextAlign.end,
+        style: AppTypography.caption(palette),
+      ),
+    );
+    final slider = SizedBox(
+      height: 44,
+      child: Slider(
+        value: beam.intensity,
+        max: 100,
+        onChanged: save == null || !on
+            ? null
+            : (v) {
+                element.props[LightBeam.intensityKey] = v.roundToDouble();
+                onPreview();
+              },
+        onChangeEnd: save == null || !on ? null : (_) => save(),
+      ),
+    );
+    final toggle = Switch(
+      value: on,
+      onChanged: save == null
+          ? null
+          : (v) {
+              if (v) {
+                element.props.remove(LightBeam.offKey);
+              } else {
+                element.props[LightBeam.offKey] = true;
+              }
+              save();
+            },
+    );
     return Container(
-      margin: const EdgeInsets.only(bottom: 4),
-      padding: const EdgeInsets.fromLTRB(8, 4, 0, 0),
+      margin: const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.only(left: 8),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(8),
         color: selected
             ? palette.accent.withValues(alpha: 0.12)
             : palette.surfaceElevated.withValues(alpha: 0.5),
       ),
-      child: Column(
-        children: [
-          Row(
+      // Un canal por fila, como en una mesa: con ancho, nombre y nivel van
+      // en la misma línea; en un panel estrecho, el nivel baja debajo.
+      child: LayoutBuilder(
+        builder: (context, c) {
+          if (c.maxWidth >= 420) {
+            return Row(
+              children: [
+                dot,
+                const SizedBox(width: 8),
+                SizedBox(width: c.maxWidth * 0.32, child: name),
+                Expanded(child: slider),
+                level,
+                toggle,
+              ],
+            );
+          }
+          return Column(
             children: [
-              Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(
-                  color: on ? beam.color : palette.divider,
-                  shape: BoxShape.circle,
-                ),
+              Row(
+                children: [
+                  dot,
+                  const SizedBox(width: 8),
+                  Expanded(child: name),
+                  level,
+                  toggle,
+                ],
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: InkWell(
-                  onTap: onSelect,
-                  child: Text(
-                    element.displayLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.bodyMedium(palette),
-                  ),
-                ),
-              ),
-              Text(
-                on ? '${beam.intensity.round()} %' : 'apagado',
-                style: AppTypography.caption(palette),
-              ),
-              Switch(
-                value: on,
-                onChanged: save == null
-                    ? null
-                    : (v) {
-                        if (v) {
-                          element.props.remove(LightBeam.offKey);
-                        } else {
-                          element.props[LightBeam.offKey] = true;
-                        }
-                        save();
-                      },
-              ),
+              slider,
             ],
-          ),
-          SizedBox(
-            height: 44,
-            child: Slider(
-              value: beam.intensity,
-              max: 100,
-              onChanged: save == null || !on
-                  ? null
-                  : (v) {
-                      element.props[LightBeam.intensityKey] = v.roundToDouble();
-                      onPreview();
-                    },
-              onChangeEnd: save == null || !on ? null : (_) => save(),
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
