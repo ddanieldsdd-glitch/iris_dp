@@ -2897,14 +2897,10 @@
       roll: (q.rollDeg || 0) * Math.PI / 180,
       label: q.name + (q.lens ? ' · ' + q.lens : '') + ' · ' + aspectText(aspect),
     };
+    // El campo vertical que da ese horizontal en su formato: dentro del
+    // marco se ve siempre lo mismo, sea cual sea el tamaño del panel.
+    camView.vfovFrame = 2 * Math.atan(Math.tan(hfov / 2) / aspect);
     hideOwnCamera(id);
-    // El campo vertical que da ese horizontal en 16:9, ajustado a la
-    // ventana para que el marco quepa entero.
-    const { w, h } = size();
-    const vfovFrame = 2 * Math.atan(Math.tan(hfov / 2) / aspect);
-    const boxH = Math.min(h * 0.9, (w * 0.9) / aspect);
-    camP.fov = 2 * Math.atan(Math.tan(vfovFrame / 2) * h / boxH) * 180 / Math.PI;
-    camP.updateProjectionMatrix();
     const z = (q.z0 || 0) + (q.z || 1.5);
     const pos = V(q.at[0], q.at[1], z);
     cam.position.copy(pos);
@@ -3022,6 +3018,11 @@
     if (!camView) { frame.style.display = 'none'; return; }
     const { w, h } = size();
     const boxH = Math.min(h * 0.9, (w * 0.9) / camView.aspect);
+    // El objetivo manda (UI.10): el campo de la ventana se rehace para que
+    // la altura del marco sea exactamente la del fotograma. Antes solo se
+    // calculaba al entrar y, al cambiar el panel, el marco mentía.
+    camP.fov = 2 * Math.atan(Math.tan(camView.vfovFrame / 2) * h / Math.max(boxH, 1)) * 180 / Math.PI;
+    camP.updateProjectionMatrix();
     const boxW = boxH * camView.aspect;
     frame.style.display = 'block';
     frame.style.left = (w - boxW) / 2 + 'px';
