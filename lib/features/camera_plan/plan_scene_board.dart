@@ -11,14 +11,14 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/scene_format.dart';
 import '../../core/utils/shot_reference_import.dart';
-import '../../core/widgets/scene_meta_display.dart';
-import 'camera_plan_scene_badge.dart';
+import 'camera_plan_constants.dart';
 import 'floor_plan_repository.dart';
 import 'light_setup_actions.dart';
 import 'plan_data.dart';
 import 'plan_guide.dart';
 import 'plan_site_sets.dart' show groupLightCount;
 import 'plan_item_actions.dart';
+import 'plan_scene_titles.dart';
 import 'plan_sketch.dart';
 import 'plan_view_picker.dart';
 import 'plan_target.dart';
@@ -171,81 +171,28 @@ class _PlanSceneBoardState extends ConsumerState<PlanSceneBoard> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final color = _data.colors.sceneColor(_scene);
-    final location = locationFromCanonical(_scene.locationCanonical);
     final site = _data.site(_data.siteIdOfScene(_scene));
     final parts = _data.boardGroupsOf(_scene, extra: _extraSetups);
     final addable = _data.lightSetsToAdd(_scene, [
       for (final part in parts) ...part.sets.map((s) => s.id),
     ]);
     final shots = _data.shotsOfScene(_scene.id);
+    final unlit = _data.boardShotsOfSet(_scene, null);
+    final setCount = parts.fold<int>(0, (n, p) => n + p.sets.length);
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.lg),
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: SceneHeaderRow(
-                sceneNumber: _scene.label,
-                sceneColor: color,
-                title: _scene.name.isNotEmpty
-                    ? _scene.name
-                    : formatSceneTitle(
-                        number: _scene.label,
-                        intExt: _scene.intExt,
-                        dayNight: _scene.dayNight,
-                        location: location,
-                      ),
-                subtitleWidget: SceneMetaDisplay(
-                  intExt: _scene.intExt,
-                  dayNight: _scene.dayNight,
-                  location: location,
-                  style: AppTypography.caption(palette),
-                ),
-                palette: palette,
-              ),
-            ),
-            if (site != null)
-              _MasterPlanChip(
-                site: site,
-                data: _data,
-                onTap: () => widget.onOpen(PlanTarget.site(site.id, site.name)),
-              ),
-            IconButton(
-              tooltip: site == null
-                  ? 'Elegir la localización de la escena'
-                  : 'Cambiar la localización de la escena',
-              icon: Icon(
-                site == null
-                    ? Icons.add_location_alt_outlined
-                    : Icons.edit_location_alt_outlined,
-                color: palette.textSecondary,
-              ),
-              onPressed: () => site == null
-                  ? pickSiteForScene(context, _db, _scene)
-                  : changeSceneSite(context, _db, _scene),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          site == null
-              ? 'Esta escena aún no tiene localización. Elígela con el botón '
-                    'de arriba para repartir sus planos por sets.'
-              : 'Arrastra cada plano al set con el que se rueda. '
-                    'Con Mayús o Cmd se marcan varios para moverlos juntos.',
-          style: AppTypography.caption(
-            palette,
-          ).copyWith(color: palette.textTertiary),
-        ),
-        if (shots.isEmpty)
+        _header(palette, site, shots.length, setCount),
+        if (site == null)
           Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.lg),
+            padding: const EdgeInsets.only(top: AppSpacing.md),
             child: Text(
-              'Sin planos en esta escena.',
-              style: AppTypography.bodyMedium(palette),
+              'Esta escena aún no tiene localización. Elígela con el botón '
+              'de la cabecera para repartir sus planos por sets.',
+              style: AppTypography.caption(
+                palette,
+              ).copyWith(color: palette.textTertiary),
             ),
           ),
         for (final shot in _data.sequencesOf(_scene))
@@ -257,6 +204,51 @@ class _PlanSceneBoardState extends ConsumerState<PlanSceneBoard> {
             onSave: (legs) => _saveRoute(shot, legs),
             onNewSetup: (set) => _newSetup(set),
           ),
+        const SizedBox(height: AppSpacing.lg),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text('Sets', style: AppTypography.titleMedium(palette)),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                shots.isEmpty
+                    ? 'Sin planos en esta escena.'
+                    : 'Arrastra un plano para cambiarlo de set · '
+                          'Mayús o Cmd marca varios',
+                style: AppTypography.caption(
+                  palette,
+                ).copyWith(color: palette.textTertiary),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        // Planos sin luz: piden atención, van delante.
+        if (unlit.isNotEmpty) ...[
+          _unlit(palette, unlit),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (parts.isEmpty)
+          _grid([_addSetCard(palette, site, addable)])
+        else
+          for (final (i, part) in parts.indexed)
+            _groupSection(
+              palette,
+              part.group,
+              part.sets,
+              trailing: i == parts.length - 1
+                  ? _addSetCard(palette, site, addable)
+                  : null,
+            ),
+        if (unlit.isEmpty && shots.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.md),
+          _unlit(palette, unlit),
+        ],
+        const SizedBox(height: AppSpacing.xl),
         PlanSketchStrip(
           title: 'BOCETOS DE ESTA ESCENA',
           sketches: _data.sketchesOfScene(_scene.id),
@@ -265,269 +257,457 @@ class _PlanSceneBoardState extends ConsumerState<PlanSceneBoard> {
           onNewElements: () => _newSketch(kind: LightSetupKind.sketchElements),
           onNewFreehand: () => _newSketch(kind: LightSetupKind.sketchFreehand),
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.lg),
-          child: Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.md,
-            crossAxisAlignment: WrapCrossAlignment.start,
-            children: [
-              _column(palette, setup: null),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PlanNewSetColumn(
-                    onTap: () => _newSetup(_data.set(_scene.locationId)),
-                    onDrop: (shots) async {
-                      final created = await _newSetup(
-                        _data.set(_scene.locationId),
-                      );
-                      if (created != null) await _move(shots, created);
-                    },
-                  ),
-                  PlanPasteButton(
-                    target: PlanPasteTarget(
-                      siteId: _data.siteIdOfScene(_scene),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        for (final part in parts) _groupSection(palette, part.group, part.sets),
-        if (addable.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: PopupMenuButton<int>(
-              tooltip: 'Otro set de ${site?.name ?? 'la localización'}',
-              onSelected: (id) => setState(() => _extraSetups.add(id)),
-              itemBuilder: (_) => [
-                for (final s in addable)
-                  PopupMenuItem(
-                    value: s.id,
-                    child: Text(
-                      [
-                        s.name,
-                        if (_data.group(s.groupId) case final g?) g.name,
-                      ].join(' · '),
-                    ),
-                  ),
-              ],
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.add, size: 16, color: palette.accent),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Otro set de ${site?.name ?? 'la localización'}',
-                      style: AppTypography.bodyMedium(
-                        palette,
-                      ).copyWith(color: palette.accent),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
       ],
     );
   }
 
-  /// Una fila del tablero: los sets de un grupo (que comparten la luz), o
-  /// los sueltos.
-  Widget _groupSection(
+  /// La cabecera: número, de qué va, cuándo y dónde, y el plano maestro.
+  Widget _header(
     AppPalette palette,
-    SetGroup? group,
-    List<LightSetup> sets,
+    LocationSite? site,
+    int shotCount,
+    int setCount,
   ) {
-    final lights = group == null ? 0 : groupLightCount(group);
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final color = _data.colors.sceneColor(_scene);
+    final location = locationFromCanonical(_scene.locationCanonical);
+    final night = _scene.dayNight.toUpperCase().contains('NOCHE');
+    Widget chip(IconData? icon, String text) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: palette.surfaceElevated,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Icon(
-                group == null ? Icons.layers_outlined : Icons.folder_outlined,
-                size: 16,
-                color: group == null ? palette.textTertiary : palette.accent,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                group == null ? 'SETS' : group.name.toUpperCase(),
-                style: AppTypography.label(palette),
-              ),
-              if (group != null) ...[
-                const SizedBox(width: 8),
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: palette.textSecondary),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            text,
+            style: AppTypography.caption(
+              palette,
+            ).copyWith(color: palette.textSecondary),
+          ),
+        ],
+      ),
+    );
+    String sentence(String s) => s.trim().isEmpty
+        ? ''
+        : s.trim()[0].toUpperCase() + s.trim().substring(1).toLowerCase();
+    final title = PlanSceneTitles.gistOf(_scene);
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: color, width: 1.5),
+            ),
+            child: Text(
+              _scene.label,
+              style: AppTypography.titleMedium(
+                palette,
+              ).copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  lights == 0
-                      ? 'luz compartida, aún vacía'
-                      : 'comparten $lights luces',
-                  style: AppTypography.caption(
-                    palette,
-                  ).copyWith(color: palette.textTertiary),
+                  site?.name ?? (location.isNotEmpty ? location : _scene.name),
+                  style: AppTypography.titleMedium(palette),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (title.isNotEmpty)
+                  Text(
+                    title,
+                    style: AppTypography.bodyMedium(
+                      palette,
+                    ).copyWith(color: palette.textSecondary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (_scene.intExt.trim().isNotEmpty)
+                      chip(null, sentence(_scene.intExt)),
+                    if (_scene.dayNight.trim().isNotEmpty)
+                      chip(
+                        night
+                            ? Icons.nightlight_outlined
+                            : Icons.wb_sunny_outlined,
+                        sentence(_scene.dayNight),
+                      ),
+                    chip(Icons.movie_outlined, '$shotCount'),
+                    chip(Icons.layers_outlined, '$setCount'),
+                  ],
                 ),
               ],
-            ],
+            ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.md,
-            crossAxisAlignment: WrapCrossAlignment.start,
-            children: [
-              for (final setup in sets) _column(palette, setup: setup),
-            ],
+          if (site != null) ...[
+            const SizedBox(width: AppSpacing.md),
+            _MasterPlanTile(
+              site: site,
+              data: _data,
+              onTap: () => widget.onOpen(PlanTarget.site(site.id, site.name)),
+            ),
+          ],
+          IconButton(
+            tooltip: site == null
+                ? 'Elegir la localización de la escena'
+                : 'Cambiar la localización de la escena',
+            icon: Icon(
+              site == null
+                  ? Icons.add_location_alt_outlined
+                  : Icons.edit_location_alt_outlined,
+              color: palette.textSecondary,
+            ),
+            onPressed: () => site == null
+                ? pickSiteForScene(context, _db, _scene)
+                : changeSceneSite(context, _db, _scene),
           ),
         ],
       ),
     );
   }
 
-  Widget _column(AppPalette palette, {required LightSetup? setup}) {
-    final shots = _data.boardShotsOfSet(_scene, setup?.id);
-    final color = setup == null
-        ? palette.textTertiary
-        : _data.setupColor(setup);
-    final target = DragTarget<List<Shot>>(
+  /// Tarjetas a lo ancho: tantas columnas como quepan, de 300 px o más.
+  Widget _grid(List<Widget> cards) => LayoutBuilder(
+    builder: (context, c) {
+      const gap = AppSpacing.md;
+      final cols = ((c.maxWidth + gap) / (300 + gap)).floor().clamp(1, 6);
+      final w = (c.maxWidth - gap * (cols - 1)) / cols;
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        crossAxisAlignment: WrapCrossAlignment.start,
+        children: [for (final card in cards) SizedBox(width: w, child: card)],
+      );
+    },
+  );
+
+  /// Una fila del tablero: los sets de un grupo (que comparten la luz), o
+  /// los sueltos.
+  Widget _groupSection(
+    AppPalette palette,
+    SetGroup? group,
+    List<LightSetup> sets, {
+    Widget? trailing,
+  }) {
+    final lights = group == null ? 0 : groupLightCount(group);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (group != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Row(
+                children: [
+                  Icon(Icons.folder_outlined, size: 16, color: palette.accent),
+                  const SizedBox(width: 8),
+                  Text(group.name, style: AppTypography.label(palette)),
+                  const SizedBox(width: 8),
+                  Text(
+                    lights == 0
+                        ? 'luz compartida, aún vacía'
+                        : 'comparten $lights luces',
+                    style: AppTypography.caption(
+                      palette,
+                    ).copyWith(color: palette.textTertiary),
+                  ),
+                ],
+              ),
+            ),
+          _grid([
+            for (final setup in sets) _setCard(palette, setup),
+            ?trailing,
+          ]),
+        ],
+      ),
+    );
+  }
+
+  Widget _shotCard(Shot shot) => PlanBoardShotCard(
+    shot: shot,
+    data: _data,
+    picked: _picked.contains(shot.id),
+    dragged: () => _dragged(shot),
+    onOpen: () =>
+        widget.onOpen(PlanTarget.shot(shot.id, _data.shotLabel(shot))),
+    onPick: () => setState(() {
+      if (!_picked.remove(shot.id)) _picked.add(shot.id);
+    }),
+    onSequence: () => _makeSequence(shot),
+    onSketch: () => _newSketch(shot: shot),
+    onSection: () => showPlanViewPicker(context, data: _data, shot: shot),
+  );
+
+  /// Los planos sin set: una franja fina si no hay ninguno (para soltar
+  /// ahí y quitarle la luz a un plano) y una bandeja si los hay.
+  Widget _unlit(AppPalette palette, List<Shot> shots) {
+    return DragTarget<List<Shot>>(
       onWillAcceptWithDetails: (d) => d.data.any((s) => !shots.contains(s)),
-      onAcceptWithDetails: (d) => _move(d.data, setup),
-      builder: (context, candidate, _) => Container(
-        key: ValueKey('col_${setup?.id}'),
-        width: PlanBoardShotCard.width + 20,
-        constraints: const BoxConstraints(minHeight: 150),
-        decoration: BoxDecoration(
-          color: candidate.isNotEmpty
-              ? palette.accent.withValues(alpha: 0.14)
-              : color.withValues(alpha: 0.07),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: candidate.isNotEmpty
-                ? palette.accent
-                : color.withValues(alpha: 0.35),
-            width: candidate.isNotEmpty ? 2 : 1,
+      onAcceptWithDetails: (d) => _move(d.data, null),
+      builder: (context, candidate, _) {
+        final over = candidate.isNotEmpty;
+        return Container(
+          key: const ValueKey('col_null'),
+          width: double.infinity,
+          padding: EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: shots.isEmpty && !over ? 8 : 12,
           ),
-        ),
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (setup == null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  'Sin luz',
-                  style: AppTypography.label(
-                    palette,
-                  ).copyWith(color: palette.textSecondary),
-                ),
-              )
-            else ...[
+          decoration: BoxDecoration(
+            color: over
+                ? palette.accent.withValues(alpha: 0.14)
+                : shots.isEmpty
+                ? null
+                : palette.warning.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: over
+                  ? palette.accent
+                  : shots.isEmpty
+                  ? palette.border
+                  : palette.warning.withValues(alpha: 0.5),
+              width: over ? 2 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Row(
                 children: [
-                  Container(
-                    width: 12,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: BorderRadius.circular(3),
+                  Icon(
+                    Icons.lightbulb_outline,
+                    size: 16,
+                    color: shots.isEmpty
+                        ? palette.textTertiary
+                        : palette.warning,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Sin luz',
+                    style: AppTypography.label(palette).copyWith(
+                      color: shots.isEmpty
+                          ? palette.textTertiary
+                          : palette.textPrimary,
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      setup.name,
-                      style: AppTypography.label(palette),
+                      shots.isEmpty
+                          ? 'Suelta aquí un plano para quitarle el set'
+                          : 'Lleva estos planos a un set',
+                      style: AppTypography.caption(
+                        palette,
+                      ).copyWith(color: palette.textTertiary),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: LightSetupMenuButton(
+                ],
+              ),
+              if (shots.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [for (final shot in shots) _shotCard(shot)],
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// Un set: su planta grande, sus planos y el botón para abrirlo.
+  Widget _setCard(AppPalette palette, LightSetup setup) {
+    final shots = _data.boardShotsOfSet(_scene, setup.id);
+    final color = _data.setupColor(setup);
+    final own = [..._data.groupLightOf(setup), ..._data.ownOfSetup(setup)];
+    final lights = own.where((e) => e.type == ElementType.light).length;
+    void open() => widget.onOpen(PlanTarget.lightSetup(setup.id, setup.name));
+    Widget badge(String text, {IconData? icon}) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: palette.background.withValues(alpha: 0.8),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: palette.textSecondary),
+            const SizedBox(width: 3),
+          ],
+          Text(
+            text,
+            style: AppTypography.caption(
+              palette,
+            ).copyWith(color: palette.textSecondary, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+    final target = DragTarget<List<Shot>>(
+      onWillAcceptWithDetails: (d) => d.data.any((s) => !shots.contains(s)),
+      onAcceptWithDetails: (d) => _move(d.data, setup),
+      builder: (context, candidate, _) {
+        final over = candidate.isNotEmpty;
+        return Container(
+          key: ValueKey('col_${setup.id}'),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: over
+                ? palette.accent.withValues(alpha: 0.14)
+                : palette.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: over ? palette.accent : color.withValues(alpha: 0.55),
+              width: over ? 2 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // La planta del esquema: se toca y se abre.
+              Material(
+                color: palette.background,
+                child: InkWell(
+                  onTap: open,
+                  child: SizedBox(
+                    height: 150,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        PlanThumbnail(
+                          elements: [
+                            ...own,
+                            for (final shot in shots)
+                              ..._data.ownOfShot(shot, tagged: true),
+                          ],
+                          inherited: _data.inheritedOfSetup(setup),
+                          drawings: _data.drawingsOfSetup(setup),
+                          focus: _data.zoneOf(
+                            _data.set(setup.locationBasePlanId),
+                          ),
+                          emptyIcon: Icons.wb_incandescent_outlined,
+                        ),
+                        Positioned(
+                          left: 8,
+                          top: 8,
+                          child: badge(lightSetupStatusLabel(setup.status)),
+                        ),
+                        Positioned(
+                          right: 8,
+                          top: 8,
+                          child: badge(
+                            '$lights',
+                            icon: Icons.lightbulb_outline,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 4, 0),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        setup.name,
+                        style: AppTypography.label(
+                          palette,
+                        ).copyWith(fontSize: 14),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    LightSetupMenuButton(
                       setup: setup,
                       shotCount: _data.shotsOfSetup(setup.id).length,
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              Text(
-                lightSetupStatusLabel(setup.status),
-                style: AppTypography.caption(
-                  palette,
-                ).copyWith(color: palette.textTertiary, fontSize: 10),
-              ),
-              const SizedBox(height: 6),
-              // La planta del esquema: se toca y se abre.
-              Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => widget.onOpen(
-                    PlanTarget.lightSetup(setup.id, setup.name),
-                  ),
-                  child: SizedBox(
-                    height: 84,
-                    width: double.infinity,
-                    child: PlanThumbnail(
-                      elements: [
-                        ..._data.groupLightOf(setup),
-                        ..._data.ownOfSetup(setup),
-                        for (final shot in shots)
-                          ..._data.ownOfShot(shot, tagged: true),
-                      ],
-                      inherited: _data.inheritedOfSetup(setup),
-                      drawings: _data.drawingsOfSetup(setup),
-                      focus: _data.zoneOf(_data.set(setup.locationBasePlanId)),
-                      emptyIcon: Icons.wb_incandescent_outlined,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (shots.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Text(
+                          'Suelta planos aquí',
+                          style: AppTypography.caption(
+                            palette,
+                          ).copyWith(color: palette.textTertiary),
+                        ),
+                      )
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [for (final shot in shots) _shotCard(shot)],
+                      ),
+                    const SizedBox(height: 10),
+                    FilledButton.tonalIcon(
+                      key: ValueKey('open-set-${setup.id}'),
+                      onPressed: open,
+                      icon: const Icon(Icons.view_in_ar_outlined, size: 18),
+                      label: const Text('Abrir en IRIS Stage'),
                     ),
-                  ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
             ],
-            for (final shot in shots)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: PlanBoardShotCard(
-                  shot: shot,
-                  data: _data,
-                  picked: _picked.contains(shot.id),
-                  dragged: () => _dragged(shot),
-                  onOpen: () => widget.onOpen(
-                    PlanTarget.shot(shot.id, _data.shotLabel(shot)),
-                  ),
-                  onPick: () => setState(() {
-                    if (!_picked.remove(shot.id)) _picked.add(shot.id);
-                  }),
-                  onSequence: () => _makeSequence(shot),
-                  onSketch: () => _newSketch(shot: shot),
-                  onSection: () =>
-                      showPlanViewPicker(context, data: _data, shot: shot),
-                ),
-              ),
-            if (shots.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(
-                  'Suelta planos aquí',
-                  style: AppTypography.caption(
-                    palette,
-                  ).copyWith(color: palette.textTertiary),
-                ),
-              ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
-    if (setup == null) return target;
     final actions = LightSetupActions(
       context,
       _db,
@@ -542,15 +722,120 @@ class _PlanSceneBoardState extends ConsumerState<PlanSceneBoard> {
       child: target,
     );
   }
+
+  /// «Añadir set»: uno nuevo, otro de la localización o lo copiado. Soltar
+  /// planos encima crea uno nuevo con ellos dentro.
+  Widget _addSetCard(
+    AppPalette palette,
+    LocationSite? site,
+    List<LightSetup> addable,
+  ) {
+    final pasteTarget = PlanPasteTarget(siteId: _data.siteIdOfScene(_scene));
+    final where = site?.name ?? 'la localización';
+    Future<void> choose(String v) async {
+      if (v == 'new') {
+        await _newSetup(_data.set(_scene.locationId));
+      } else if (v == 'paste') {
+        await pastePlanClip(context, _db, pasteTarget);
+      } else if (v.startsWith('set:')) {
+        setState(() => _extraSetups.add(int.parse(v.substring(4))));
+      }
+    }
+
+    return ValueListenableBuilder<PlanClip?>(
+      valueListenable: PlanBoardClipboard.current,
+      builder: (context, clip, _) {
+        final canPaste = pasteTarget.accepts(clip);
+        final hasMenu = addable.isNotEmpty || canPaste;
+        Widget body(bool over) => Container(
+          constraints: const BoxConstraints(minHeight: 200),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: over ? palette.accent.withValues(alpha: 0.14) : null,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: over ? palette.accent : palette.border,
+              width: over ? 2 : 1,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.add, size: 28, color: palette.textSecondary),
+              const SizedBox(height: 6),
+              Text('Añadir set', style: AppTypography.bodyMedium(palette)),
+              const SizedBox(height: 2),
+              Text(
+                [
+                  'nuevo',
+                  if (addable.isNotEmpty) 'de $where',
+                  if (canPaste) 'pegar',
+                ].join(' · '),
+                textAlign: TextAlign.center,
+                style: AppTypography.caption(
+                  palette,
+                ).copyWith(color: palette.textTertiary),
+              ),
+            ],
+          ),
+        );
+        final drop = DragTarget<List<Shot>>(
+          onAcceptWithDetails: (d) async {
+            final created = await _newSetup(_data.set(_scene.locationId));
+            if (created != null) await _move(d.data, created);
+          },
+          builder: (context, candidate, _) => body(candidate.isNotEmpty),
+        );
+        if (!hasMenu) {
+          return Material(
+            key: const ValueKey('plan-add-set'),
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => choose('new'),
+              child: drop,
+            ),
+          );
+        }
+        return PopupMenuButton<String>(
+          key: const ValueKey('plan-add-set'),
+          tooltip: 'Añadir set',
+          onSelected: choose,
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'new', child: Text('Set nuevo')),
+            if (canPaste)
+              PopupMenuItem(
+                value: 'paste',
+                child: Text('Pegar «${clip!.name}»'),
+              ),
+            if (addable.isNotEmpty) ...[
+              const PopupMenuDivider(),
+              for (final s in addable)
+                PopupMenuItem(
+                  value: 'set:${s.id}',
+                  child: Text(
+                    [
+                      s.name,
+                      if (_data.group(s.groupId) case final g?) g.name,
+                    ].join(' · '),
+                  ),
+                ),
+            ],
+          ],
+          child: drop,
+        );
+      },
+    );
+  }
 }
 
-/// La miniatura del plano maestro de la localización, en la cabecera.
-class _MasterPlanChip extends StatelessWidget {
+/// El plano maestro de la localización, dentro de la cabecera.
+class _MasterPlanTile extends StatelessWidget {
   final LocationSite site;
   final PlanProjectData data;
   final VoidCallback onTap;
 
-  const _MasterPlanChip({
+  const _MasterPlanTile({
     required this.site,
     required this.data,
     required this.onTap,
@@ -559,45 +844,37 @@ class _MasterPlanChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final color = data.colors.siteColor(site.id);
-    return Material(
-      color: palette.surfaceElevated,
-      borderRadius: BorderRadius.circular(10),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(width: 4, height: 44, color: color),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    site.name.toUpperCase(),
-                    style: AppTypography.label(palette),
-                  ),
-                  Text('Plano maestro', style: AppTypography.caption(palette)),
-                ],
-              ),
-              const SizedBox(width: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: SizedBox(
-                  width: 96,
-                  height: 56,
-                  child: PlanThumbnail(
-                    elements: data.environmentOf(site.id),
-                    zones: data.zonesOfSite(site.id),
-                    emptyIcon: Icons.map_outlined,
+    return Tooltip(
+      message: 'Abrir el plano maestro de ${site.name}',
+      child: Material(
+        color: palette.background,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: 128,
+            height: 72,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                PlanThumbnail(
+                  elements: data.environmentOf(site.id),
+                  zones: data.zonesOfSite(site.id),
+                  emptyIcon: Icons.map_outlined,
+                ),
+                Positioned(
+                  left: 6,
+                  bottom: 4,
+                  child: Text(
+                    'Plano maestro',
+                    style: AppTypography.caption(
+                      palette,
+                    ).copyWith(color: palette.textSecondary, fontSize: 10),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

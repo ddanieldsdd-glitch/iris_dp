@@ -294,3 +294,16 @@ Daniel comparó las capturas de Arquitectura y de Cámara y luz. Cambios:
   - con ancho, cada foco ocupa una sola fila: color, nombre, nivel, % y encendido;
   - dos focos que se llaman igual llevan su número («· 1», «· 2»).
 - **Detalles en Arquitectura, sin nada elegido:** explica qué se puede tocar, en vez de enseñar la lista de material de luz.
+
+## UI.11 · Plantas de luz y cámara rediseñada (2026-11-30)
+- **Índice:**
+  - el selector pasa a «Lugares / Guion»;
+  - buscador de escenas;
+  - cada escena se nombra por lo que la distingue, con el momento y el arranque de la descripción o de la acción (`PlanSceneTitles`), en vez del encabezado entero.
+- **Cabecera de la escena:** una tarjeta con el número, el lugar, de qué va, etiquetas (exterior, noche, planos, sets) y el plano maestro dentro.
+- **Sets:**
+  - van delante, en tarjetas grandes que llenan el ancho;
+  - cada tarjeta lleva la planta, el estado, el número de luces, sus planos y «Abrir en IRIS Stage».
+- **«Añadir set»:** una sola tarjeta que reúne nuevo, otro de la localización y pegar. Soltar planos encima crea uno nuevo con ellos.
+- **«Sin luz»:** una franja fina para soltar planos; si tiene planos, pasa delante como bandeja.
+- **Bocetos:** van al final.

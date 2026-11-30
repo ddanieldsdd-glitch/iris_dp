@@ -710,7 +710,7 @@ void main() {
       expect(find.text('Luz claro'), findsNothing);
 
       // Soltar el plano en «Set nuevo» lo crea con el plano dentro.
-      await dragTo(tester, find.text('P1'), find.text('Set nuevo'));
+      await dragTo(tester, find.text('P1'), find.byKey(const ValueKey('plan-add-set')));
       var shot = await theShot(tester);
       expect(shot.lightSetupId, isNotNull);
       expect(shot.locationBasePlanId, isNull);
@@ -773,10 +773,12 @@ void main() {
       expect(all.last.planJson, all.first.planJson);
       expect(all.last.locationBasePlanId, setId);
 
-      // ⌘C lo copia; bajo «Set nuevo» aparece «Pegar «Setup A»», que lo
-      // pega en la localización.
+      // ⌘C lo copia; el menú de «Añadir set» ofrece «Pegar «Setup A»», que
+      // lo pega en la localización.
       await keys(find.text('Setup A'), LogicalKeyboardKey.keyC);
       expect(PlanBoardClipboard.current.value?.name, 'Setup A');
+      await tester.tap(find.byKey(const ValueKey('plan-add-set')));
+      await settle(tester);
       await tester.tap(find.text('Pegar «Setup A»').last);
       await settle(tester);
       all = await setups();

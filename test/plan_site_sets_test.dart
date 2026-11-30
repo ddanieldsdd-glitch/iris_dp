@@ -225,7 +225,13 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Siguiente'));
     await settle();
-    await tester.enterText(find.byType(TextField), 'Fondo fachada');
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      ),
+      'Fondo fachada',
+    );
     expect(find.text('La de «Setup A» (1 luces)'), findsOneWidget);
     await tester.tap(find.text('Crear grupo'));
     await settle();

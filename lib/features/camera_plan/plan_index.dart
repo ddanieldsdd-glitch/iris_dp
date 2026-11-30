@@ -7,6 +7,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/utils/scene_format.dart';
 import 'camera_plan_grouping.dart';
 import 'plan_data.dart';
+import 'plan_scene_titles.dart';
 
 /// Qué se está viendo en la pantalla de plantas.
 enum PlanPickKind { overview, site, scene }
@@ -29,7 +30,7 @@ class PlanPick {
 
 /// Índice de las plantas: localizaciones, sets y escenas, o las escenas en
 /// orden de guion. Siempre a la vista; tocar algo lo enseña a la derecha.
-class PlanIndex extends StatelessWidget {
+class PlanIndex extends StatefulWidget {
   final PlanProjectData data;
   final bool byScript;
   final ValueChanged<bool> onByScript;
@@ -46,6 +47,32 @@ class PlanIndex extends StatelessWidget {
   });
 
   static const double width = 280;
+
+  @override
+  State<PlanIndex> createState() => _PlanIndexState();
+}
+
+class _PlanIndexState extends State<PlanIndex> {
+  String _query = '';
+
+  PlanProjectData get data => widget.data;
+  bool get byScript => widget.byScript;
+  ValueChanged<bool> get onByScript => widget.onByScript;
+  PlanPick get pick => widget.pick;
+  ValueChanged<PlanPick> get onPick => widget.onPick;
+
+  /// Si la escena entra en la búsqueda: número, nombre, de qué va o lugar.
+  bool _matches(Scene scene) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    final where = data.site(data.siteIdOfScene(scene))?.name ?? '';
+    return [
+      scene.label,
+      scene.name,
+      PlanSceneTitles.short(scene),
+      where,
+    ].any((t) => t.toLowerCase().contains(q));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +120,7 @@ class PlanIndex extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      scene.name.isNotEmpty ? scene.name : location,
+                      PlanSceneTitles.short(scene).ifEmptyThen(location),
                       style: AppTypography.bodyMedium(palette),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -201,6 +228,7 @@ class PlanIndex extends StatelessWidget {
     final rows = <Widget>[];
     if (byScript) {
       for (final scene in scenesInScriptOrder(data.scenes)) {
+        if (!_matches(scene)) continue;
         rows.add(sceneRow(scene, showWhere: true));
       }
     } else {
@@ -210,6 +238,8 @@ class PlanIndex extends StatelessWidget {
           for (final sc in data.scenes)
             if (data.siteIdOfScene(sc) == site.id) sc,
         ]);
+        final shown = scenes.where(_matches).toList();
+        if (_query.trim().isNotEmpty && shown.isEmpty) continue;
         rows.add(
           heading(
             site.name,
@@ -237,7 +267,7 @@ class PlanIndex extends StatelessWidget {
             ),
           );
         }
-        for (final scene in scenes) {
+        for (final scene in shown) {
           rows.add(sceneRow(scene, indent: 20));
         }
       }
@@ -246,21 +276,21 @@ class PlanIndex extends StatelessWidget {
         final ofSet = data.scenesOfSet(set.id);
         if (ofSet.isEmpty) continue;
         rows.add(heading(set.locationName, count: ofSet.length));
-        for (final scene in ofSet) {
+        for (final scene in ofSet.where(_matches)) {
           rows.add(sceneRow(scene, indent: 20));
         }
       }
       final nowhere = data.scenesWithoutLocation;
       if (nowhere.isNotEmpty) {
         rows.add(heading('Sin localización', count: nowhere.length));
-        for (final scene in nowhere) {
+        for (final scene in nowhere.where(_matches)) {
           rows.add(sceneRow(scene));
         }
       }
     }
 
     return Container(
-      width: width,
+      width: PlanIndex.width,
       decoration: BoxDecoration(
         color: palette.surface,
         border: Border(right: BorderSide(color: palette.border)),
@@ -279,11 +309,24 @@ class PlanIndex extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                   ),
                   segments: const [
-                    ButtonSegment(value: false, label: Text('Localizaciones')),
+                    ButtonSegment(value: false, label: Text('Lugares')),
                     ButtonSegment(value: true, label: Text('Guion')),
                   ],
                   selected: {byScript},
                   onSelectionChanged: (v) => onByScript(v.first),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const ValueKey('plan-index-search'),
+                  onChanged: (v) => setState(() => _query = v),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Buscar escena',
+                    prefixIcon: const Icon(Icons.search, size: 18),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -325,4 +368,8 @@ class PlanIndex extends StatelessWidget {
       ),
     );
   }
+}
+
+extension on String {
+  String ifEmptyThen(String other) => trim().isEmpty ? other : this;
 }
