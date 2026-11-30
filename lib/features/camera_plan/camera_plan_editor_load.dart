@@ -510,6 +510,7 @@ extension _EditorLoad on _CameraPlanEditorState {
         if (_CameraPlanEditorState._workspaceNext case final ws?) {
           _CameraPlanEditorState._workspaceNext = null;
           _setMode(ws);
+          StageLayouts.saveLastMode(ws);
         }
       }
     }

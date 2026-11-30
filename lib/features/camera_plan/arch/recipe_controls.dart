@@ -1,35 +1,146 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../camera_plan_element_model.dart';
+import '../plan_segment.dart' show defaultMetersPerUnit;
+import '../plan_thumbnail.dart';
 import 'arch_recipe.dart';
 
-/// Elegir un lugar tipo (AM.8), por grupos.
+/// Elegir un lugar tipo (AM.8): una hoja con la miniatura de cada lugar,
+/// por grupos (UI.8). Un toque lo pone en la planta.
 Future<RecipeKind?> showRecipePicker(BuildContext context) {
   final palette = context.palette;
-  return showDialog<RecipeKind>(
+  return showModalBottomSheet<RecipeKind>(
     context: context,
-    builder: (ctx) => SimpleDialog(
-      backgroundColor: palette.surfaceElevated,
-      title: Text('Lugar tipo', style: AppTypography.titleMedium(palette)),
-      children: [
-        for (final group in RecipeGroup.values) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
-            child: Text(group.label, style: AppTypography.caption(palette)),
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    backgroundColor: palette.surfaceElevated,
+    builder: (ctx) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.7,
+      minChildSize: 0.4,
+      maxChildSize: 0.95,
+      builder: (ctx, scroll) => CustomScrollView(
+        controller: scroll,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.sm,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: Text(
+                'Lugar tipo',
+                style: AppTypography.titleMedium(palette),
+              ),
+            ),
           ),
-          for (final k in RecipeKind.values.where((k) => k.group == group))
-            SimpleDialogOption(
-              key: ValueKey('recipe-pick-${k.name}'),
-              onPressed: () => Navigator.pop(ctx, k),
+          for (final group in RecipeGroup.values) ...[
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                AppSpacing.sm,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: Text(group.label, style: AppTypography.caption(palette)),
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 220,
+                  mainAxisExtent: 190,
+                  crossAxisSpacing: AppSpacing.md,
+                  mainAxisSpacing: AppSpacing.md,
+                ),
+                delegate: SliverChildListDelegate([
+                  for (final k in RecipeKind.values.where(
+                    (k) => k.group == group,
+                  ))
+                    _RecipeCard(kind: k, onTap: () => Navigator.pop(ctx, k)),
+                ]),
+              ),
+            ),
+          ],
+          const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.lg)),
+        ],
+      ),
+    ),
+  );
+}
+
+/// La tarjeta de un lugar tipo: su planta de muestra, el nombre y qué trae.
+class _RecipeCard extends StatelessWidget {
+  final RecipeKind kind;
+  final VoidCallback onTap;
+
+  const _RecipeCard({required this.kind, required this.onTap});
+
+  /// Las piezas de muestra de cada lugar, hechas una vez.
+  static final _samples = <RecipeKind, List<PlanElement>>{};
+
+  static List<PlanElement> _sample(RecipeKind k) => _samples.putIfAbsent(k, () {
+    try {
+      final recipe = ArchRecipe.create(k, Offset.zero);
+      final els = [recipe];
+      ArchRecipe.regenerate(els, recipe, defaultMetersPerUnit);
+      return els;
+    } catch (_) {
+      return const [];
+    }
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Material(
+      key: ValueKey('recipe-pick-${kind.name}'),
+      color: palette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.medium,
+        side: BorderSide(color: palette.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: PlanThumbnail(
+                elements: _sample(kind),
+                emptyIcon: Icons.location_city_outlined,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.sm,
+                AppSpacing.sm,
+                AppSpacing.sm,
+                AppSpacing.sm,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(k.label, style: AppTypography.bodyLarge(palette)),
                   Text(
-                    k.hint,
+                    kind.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.bodyLarge(palette),
+                  ),
+                  Text(
+                    kind.hint,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: AppTypography.caption(
                       palette,
                     ).copyWith(color: palette.textTertiary),
@@ -37,10 +148,11 @@ Future<RecipeKind?> showRecipePicker(BuildContext context) {
                 ],
               ),
             ),
-        ],
-      ],
-    ),
-  );
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// El panel de una receta de lugar (AM.8): sus medidas y opciones. Al

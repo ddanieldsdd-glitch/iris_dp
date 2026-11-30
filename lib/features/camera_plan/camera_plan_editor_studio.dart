@@ -481,6 +481,7 @@ extension _EditorStudio on _CameraPlanEditorState {
       onOpenUnreal: _openInUnreal,
       projectId: widget.projectId,
       onScanTop: _addScanTop,
+      scanRequests: _scanRequest,
       onCapture: _saveCapture,
       onRoom: _saveRoom,
       exposure: _exposure,
@@ -601,13 +602,33 @@ extension _EditorStudio on _CameraPlanEditorState {
         onPreview: () => _update(() {}),
         onUpdate: _updateSelected,
         header: fill
-            ? PlanTransformFields(
-                key: ValueKey('tf-${_selected.hashCode}'),
-                element: _selected!,
-                elements: _elements,
-                metersPerUnit: _metersPerUnit,
-                onUpdate: _updateSelected,
-                hint3d: false,
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PlanTransformFields(
+                    key: ValueKey('tf-${_selected.hashCode}'),
+                    element: _selected!,
+                    elements: _elements,
+                    metersPerUnit: _metersPerUnit,
+                    onUpdate: _updateSelected,
+                    hint3d: false,
+                  ),
+                  // La foto de la localización como textura (UI.8): antes
+                  // solo estaba en el 3D a pantalla completa.
+                  if (PhotoTexture.applies(_selected!)) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Material · foto',
+                      style: AppTypography.caption(palette),
+                    ),
+                    PhotoTextureButtons(
+                      element: _selected!,
+                      metersPerUnit: _metersPerUnit,
+                      projectId: widget.projectId,
+                      onUpdate: _updateSelected,
+                    ),
+                  ],
+                ],
               )
             : null,
         onAddElements: (els) async {
@@ -690,6 +711,7 @@ extension _EditorStudio on _CameraPlanEditorState {
       _mode = mode;
       _dockLayout = StageLayouts.load(mode);
       _archUnlocked = false;
+      StageLayouts.saveLastMode(mode);
       if (_selected case final sel? when !_mode.picks(sel)) {
         _selected = null;
         _multi.clear();
@@ -714,6 +736,57 @@ extension _EditorStudio on _CameraPlanEditorState {
 
   /// Abre o cierra una pestaña del estudio (el 3D, la lista…). Al
   /// abrirla vuelve a su sitio de siempre.
+  /// Pide un escaneo al 3D desde la Biblioteca (UI.8): si el 3D no está a
+  /// la vista, se abre antes.
+  void _requestScan(Plan3dScanAction action) {
+    final open = _wide
+        ? _dock.contains(StageTabs.view3d)
+        : (_touchSingleView
+              ? _narrowView == StageTabs.view3d
+              : _touchSecond == StageTabs.view3d);
+    if (!open) _toggleDockTab(StageTabs.view3d);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final serial = ++_scanSerial;
+      // Se sirve al momento; luego se borra para que un 3D que se abra más
+      // tarde no lo repita.
+      _scanRequest.value = (action: action, serial: serial);
+      _scanRequest.value = null;
+    });
+  }
+
+  List<StageLibraryAction> _scanActions() => [
+    if (_mode == StageWorkspace.architecture) ...[
+      StageLibraryAction(
+        id: 'import',
+        icon: Icons.file_open_outlined,
+        label: 'Importar escaneo',
+        hint: 'GLB, OBJ o PLY de RealityScan, Polycam o Luma AI',
+        onTap: () => _requestScan(Plan3dScanAction.importFile),
+      ),
+      if (ScanBuilderSheet.supported)
+        StageLibraryAction(
+          id: 'build',
+          icon: Icons.photo_camera_back_outlined,
+          label: 'Crear escaneo desde fotos o vídeo',
+          onTap: () => _requestScan(Plan3dScanAction.build),
+        ),
+      StageLibraryAction(
+        id: 'plan-from-capture',
+        icon: Icons.architecture_outlined,
+        label: 'Sacar la planta de una captura',
+        onTap: () => _requestScan(Plan3dScanAction.planFromCapture),
+      ),
+      if (defaultTargetPlatform == TargetPlatform.iOS)
+        StageLibraryAction(
+          id: 'capture',
+          icon: Icons.photo_camera_outlined,
+          label: 'Capturar la localización con el iPhone',
+          onTap: () => _requestScan(Plan3dScanAction.captureWithPhone),
+        ),
+    ],
+  ];
+
   void _toggleDockTab(String tab) {
     if (!_wide) return _toggleTouchTab(tab);
     final dock = _dock;
@@ -796,6 +869,7 @@ extension _EditorStudio on _CameraPlanEditorState {
                 },
           onAdd: (item) =>
               item.add(_toCanvasCoords(_canvasSize.center(Offset.zero))),
+          scanActions: _scanActions(),
         ),
       ),
       StageTabs.lights: tab(

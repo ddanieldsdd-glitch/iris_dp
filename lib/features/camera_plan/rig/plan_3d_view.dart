@@ -103,6 +103,12 @@ typedef ScanTopSink = Future<void> Function(Uint8List png, Rect metres);
 /// devuelve el texto que se enseña.
 typedef CaptureSink = Future<String> Function(String path);
 
+/// Lo que la Biblioteca del estudio pide al 3D sobre escaneos (UI.8).
+enum Plan3dScanAction { importFile, build, planFromCapture, captureWithPhone }
+
+/// Una petición de escaneo; [serial] hace que dos iguales seguidas cuenten.
+typedef Plan3dScanRequest = ({Plan3dScanAction action, int serial});
+
 class Plan3dView extends StatefulWidget {
   final List<PlanElement> elements;
   final double metersPerUnit;
@@ -179,6 +185,9 @@ class Plan3dView extends StatefulWidget {
   /// Planos del estudio).
   final ValueListenable<Plan3dLook?>? lookRequests;
 
+  /// Importar o crear escaneos cuando lo pide la Biblioteca (UI.8).
+  final ValueListenable<Plan3dScanRequest?>? scanRequests;
+
   /// El visor principal: el que manda la escena a Unreal y recibe sus
   /// cambios. «Por la cámara» es un segundo visor que solo mira.
   final bool primary;
@@ -233,6 +242,7 @@ class Plan3dView extends StatefulWidget {
     this.onWorkspace,
     this.showShotStrip = true,
     this.lookRequests,
+    this.scanRequests,
     this.primary = true,
   });
 
@@ -557,6 +567,7 @@ class _Plan3dViewState extends State<Plan3dView> {
       _fromUnreal = UnrealLink.instance.edits.listen(_applyFromUnreal);
     }
     widget.lookRequests?.addListener(_onLookRequest);
+    widget.scanRequests?.addListener(_onScanRequest);
     _scanArrivals = PlanScanStore.arrivals.listen(
       (file) => _call('iris.rescan(${jsonEncode(file)});'),
     );
@@ -639,6 +650,20 @@ class _Plan3dViewState extends State<Plan3dView> {
     }
   }
 
+  int _scanServed = 0;
+
+  void _onScanRequest() {
+    final req = widget.scanRequests?.value;
+    if (req == null || req.serial == _scanServed || !mounted) return;
+    _scanServed = req.serial;
+    unawaited(switch (req.action) {
+      Plan3dScanAction.importFile => _importScan(),
+      Plan3dScanAction.build => _buildScan(),
+      Plan3dScanAction.planFromCapture => _planFromCapture(),
+      Plan3dScanAction.captureWithPhone => _captureWithPhone(),
+    });
+  }
+
   void _onLookRequest() {
     final look = widget.lookRequests?.value;
     if (look == null || !mounted) return;
@@ -648,6 +673,7 @@ class _Plan3dViewState extends State<Plan3dView> {
   @override
   void dispose() {
     widget.lookRequests?.removeListener(_onLookRequest);
+    widget.scanRequests?.removeListener(_onScanRequest);
     _fromUnreal?.cancel();
     _scanArrivals?.cancel();
     _structureTimer?.cancel();
@@ -845,18 +871,6 @@ class _Plan3dViewState extends State<Plan3dView> {
     await save(cam);
     if (mounted) setState(() {});
     await _sendCalco();
-  }
-
-  Future<void> _photoTexture() async {
-    final el = _selected, projectId = widget.projectId;
-    if (el == null || projectId == null) return;
-    final ok = await pickPhotoTexture(
-      context,
-      element: el,
-      metersPerUnit: widget.metersPerUnit,
-      projectId: projectId,
-    );
-    if (ok) await _update();
   }
 
   void _onThumbs() {
@@ -2908,24 +2922,12 @@ class _Plan3dViewState extends State<Plan3dView> {
           if (PhotoTexture.applies(_selected!) &&
               widget.projectId != null) ...[
             const SizedBox(height: AppSpacing.xs),
-            OutlinedButton.icon(
-              key: const ValueKey('photo-texture'),
-              icon: const Icon(Icons.add_photo_alternate_outlined, size: 16),
-              label: Text(
-                PhotoTexture.fileOf(_selected!) == null
-                    ? 'Textura desde la foto'
-                    : 'Cambiar la foto',
-              ),
-              onPressed: _photoTexture,
+            PhotoTextureButtons(
+              element: _selected!,
+              metersPerUnit: widget.metersPerUnit,
+              projectId: widget.projectId!,
+              onUpdate: _update,
             ),
-            if (PhotoTexture.fileOf(_selected!) != null)
-              TextButton(
-                onPressed: () {
-                  PhotoTexture.clear(_selected!);
-                  _update();
-                },
-                child: const Text('Quitar la foto'),
-              ),
             const SizedBox(height: AppSpacing.xs),
           ],
           if (_selected!.type == ElementType.light)

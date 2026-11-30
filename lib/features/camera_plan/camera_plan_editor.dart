@@ -35,6 +35,8 @@ import 'arch/arch_sweep.dart';
 import 'arch/arch_terrain.dart';
 import 'arch/arch_recipe.dart';
 import 'plan_seats.dart';
+import 'arch/photo_texture.dart';
+import 'arch/photo_texture_sheet.dart';
 import 'arch/recipe_controls.dart';
 import 'arch/plan_section.dart';
 import 'arch/plan_levels.dart';
@@ -111,6 +113,8 @@ import 'rig/hanging_positions.dart';
 import 'rig/plan_drape.dart';
 import 'rig/plan_rig.dart';
 import 'plan_outliner.dart';
+import 'rig/plan_transform.dart';
+import 'rig/scan_builder_sheet.dart';
 import 'rig/plan_transform_fields.dart';
 import 'rig/plan_resize.dart';
 import 'rig/plan_3d_gizmo_bar.dart';
@@ -891,6 +895,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
   @override
   void dispose() {
     _shotLook.dispose();
+    _scanRequest.dispose();
     final strip = widget.stripLink;
     if (strip != null) Future.microtask(() => strip.detach(this));
     Plan3dStageLink.instance.detach(this);
@@ -3565,6 +3570,10 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
   /// Mirar por la cámara de un plano en «Por la cámara» (UI.7), pedido
   /// desde la tira de Planos.
   final _shotLook = ValueNotifier<Plan3dLook?>(null);
+
+  /// Lo que la Biblioteca pide al 3D sobre escaneos (UI.8).
+  final _scanRequest = ValueNotifier<Plan3dScanRequest?>(null);
+  int _scanSerial = 0;
 
   /// La cámara por la que se mira en «Por la cámara» (`cam:<id>`).
   String _cameraView = '';

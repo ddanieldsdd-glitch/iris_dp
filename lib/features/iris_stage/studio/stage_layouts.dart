@@ -178,6 +178,21 @@ abstract final class StageLayouts {
     );
   }
 
+  /// El último modo con el que se trabajó en este aparato: la ficha del set
+  /// en IRIS Stage abre en él (UI.8).
+  static StageWorkspace lastMode() {
+    final name = AppPrefs.instance.globalValue(_lastModeKey);
+    for (final m in StageWorkspace.values) {
+      if (m.name == name) return m;
+    }
+    return StageWorkspace.architecture;
+  }
+
+  static Future<void> saveLastMode(StageWorkspace mode) => AppPrefs.instance
+      .setIn(_lastModeKey, const SettingsScope.global(), mode.name);
+
+  static const _lastModeKey = PrefKey<String>('stage_last_mode', '');
+
   static Future<void> reset(StageWorkspace mode) =>
       AppPrefs.instance.setIn(_key(mode), const SettingsScope.global(), '');
 }

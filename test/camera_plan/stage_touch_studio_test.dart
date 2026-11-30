@@ -160,6 +160,32 @@ void main() {
   );
 
   testWidgets(
+    'Biblioteca › Escaneos: importar y sacar la planta, y pedirlo abre el 3D',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
+      size(tester, const Size(1180, 820));
+      await open(tester);
+      await tester.tapAt(tester.getCenter(canvas));
+      await settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('stage-rail-library')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('library-group-Escaneos')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('library-scan-import')), findsOneWidget);
+      expect(find.byType(StageSplitHandle), findsNothing);
+      await tester.tap(
+        find.byKey(const ValueKey('library-scan-plan-from-capture')),
+      );
+      await settle(tester);
+      expect(find.byType(StageSplitHandle), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+    },
+  );
+
+  testWidgets(
     'en la planta: el pellizco hace zoom, dos dedos mueven la vista '
     'y el toque largo abre el menú',
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),

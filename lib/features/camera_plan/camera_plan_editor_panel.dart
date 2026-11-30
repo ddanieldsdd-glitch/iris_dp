@@ -370,7 +370,10 @@ class _ElementPanelState extends State<_ElementPanel> {
     );
   }
 
+  /// El giro con deslizador y ±15°. En el estudio no se repite: ya está en
+  /// Transformar (UI.8).
   List<Widget> _rotationControls(AppPalette palette, PlanElement element) => [
+    if (widget.header == null || !PlanTransform.canRotate(element)) ...[
     Text('Rotación', style: AppTypography.caption(palette)),
     Row(
       children: [
@@ -419,6 +422,7 @@ class _ElementPanelState extends State<_ElementPanel> {
         palette,
       ).copyWith(color: palette.textTertiary, fontSize: 10),
     ),
+    ],
   ];
 
   @override

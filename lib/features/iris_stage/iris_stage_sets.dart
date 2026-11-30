@@ -11,6 +11,7 @@ import '../camera_plan/plan_target.dart';
 import '../camera_plan/plan_thumbnail.dart';
 import '../camera_plan/plan_workspace_screen.dart';
 import '../camera_plan/rig/stage_workspace.dart';
+import 'studio/stage_layouts.dart';
 
 /// Un espacio de IRIS Stage: un set con sus esquemas de luz, o un esquema
 /// suelto (sin set).
@@ -166,9 +167,7 @@ class _SpaceCard extends StatelessWidget {
       shots += summary.shots;
       unshot += summary.shotsWithoutCamera;
     }
-    final color = set == null
-        ? palette.accent
-        : data.colors.setColor(set);
+    final color = set == null ? palette.accent : data.colors.setColor(set);
     final withShots = [
       for (final s in setups)
         if (data.shotsOfSetup(s.id).isNotEmpty) s,
@@ -184,6 +183,19 @@ class _SpaceCard extends StatelessWidget {
     final spaceTarget = set != null
         ? PlanTarget.set(set.id, set.locationName)
         : PlanTarget.lightSetup(setups.first.id, setups.first.name);
+    Future<void> openLight() async {
+      final s = await _pickSetup(
+        context,
+        withShots.isNotEmpty ? withShots : setups,
+      );
+      if (s == null || !context.mounted) return;
+      await _open(
+        context,
+        PlanTarget.lightSetup(s.id, s.name),
+        StageWorkspace.cameraLight,
+      );
+    }
+
     return Container(
       key: ValueKey('stage-space-${set?.id ?? 'l${setups.first.id}'}'),
       width: 300,
@@ -197,7 +209,12 @@ class _SpaceCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
-            onTap: () => _open(context, spaceTarget, StageWorkspace.architecture),
+            // Abre en el último modo usado (UI.8).
+            onTap: () =>
+                StageLayouts.lastMode() == StageWorkspace.cameraLight &&
+                    setups.isNotEmpty
+                ? openLight()
+                : _open(context, spaceTarget, StageWorkspace.architecture),
             child: Stack(
               children: [
                 SizedBox(
@@ -279,18 +296,7 @@ class _SpaceCard extends StatelessWidget {
                           ws,
                         ),
                         StageWorkspace.cameraLight when setups.isNotEmpty =>
-                          () async {
-                            final s = await _pickSetup(
-                              context,
-                              withShots.isNotEmpty ? withShots : setups,
-                            );
-                            if (s == null || !context.mounted) return;
-                            await _open(
-                              context,
-                              PlanTarget.lightSetup(s.id, s.name),
-                              ws,
-                            );
-                          },
+                          openLight,
                         _ => null,
                       },
                     ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_radius.dart';
+import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../camera_plan/rig/plan_3d_edit.dart';
 
@@ -14,12 +16,20 @@ class StageLibraryPanel extends StatefulWidget {
   /// Abre la biblioteca de Unreal, si hay.
   final VoidCallback? onUnreal;
 
+  /// Lo del grupo «Escaneos» (UI.8): importar, crear desde fotos, sacar la
+  /// planta de una captura… Vacío, no hay grupo.
+  final List<StageLibraryAction> scanActions;
+
   const StageLibraryPanel({
     super.key,
     required this.items,
     required this.onAdd,
     this.onUnreal,
+    this.scanActions = const [],
   });
+
+  /// El grupo de los escaneos.
+  static const scansGroup = 'Escaneos';
 
   @override
   State<StageLibraryPanel> createState() => _StageLibraryPanelState();
@@ -45,55 +55,124 @@ class _StageLibraryPanelState extends State<StageLibraryPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 40,
-            child: Row(
-              children: [
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 180,
-                  child: TextField(
-                    key: const ValueKey('library-search'),
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      prefixIcon: Icon(Icons.search, size: 16),
-                      hintText: 'Buscar',
-                    ),
-                    onChanged: (v) => setState(() => _query = v),
-                  ),
+          LayoutBuilder(
+            builder: (context, box) {
+              final search = TextField(
+                key: const ValueKey('library-search'),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  prefixIcon: Icon(Icons.search, size: 16),
+                  hintText: 'Buscar',
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
+                onChanged: (v) => setState(() => _query = v),
+              );
+              final chips = ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final g in [
+                    null,
+                    if (widget.scanActions.isNotEmpty)
+                      StageLibraryPanel.scansGroup,
+                    ...groups,
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: ChoiceChip(
+                        key: ValueKey('library-group-${g ?? 'all'}'),
+                        label: Text(g ?? 'Todo'),
+                        selected: _group == g,
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() => _group = g),
+                      ),
+                    ),
+                ],
+              );
+              final unreal = widget.onUnreal == null
+                  ? null
+                  : TextButton.icon(
+                      onPressed: widget.onUnreal,
+                      icon: const Icon(Icons.inventory_2_outlined, size: 16),
+                      label: const Text('Unreal'),
+                    );
+              // En un panel estrecho (el iPad), la búsqueda arriba y los
+              // grupos debajo (UI.8).
+              if (box.maxWidth < 480) {
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.sm,
+                    AppSpacing.xs,
+                    AppSpacing.xs,
+                    0,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final g in [null, ...groups])
+                      SizedBox(
+                        height: 40,
+                        child: Row(
+                          children: [
+                            Expanded(child: search),
+                            ?unreal,
+                          ],
+                        ),
+                      ),
+                      SizedBox(height: 44, child: chips),
+                    ],
+                  ),
+                );
+              }
+              return SizedBox(
+                height: 40,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 8),
+                    SizedBox(width: 180, child: search),
+                    const SizedBox(width: 8),
+                    Expanded(child: chips),
+                    ?unreal,
+                    const SizedBox(width: 4),
+                  ],
+                ),
+              );
+            },
+          ),
+          Expanded(
+            child: _group == StageLibraryPanel.scansGroup
+                ? ListView(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    children: [
+                      for (final a in widget.scanActions)
                         Padding(
-                          padding: const EdgeInsets.only(right: 4),
-                          child: ChoiceChip(
-                            key: ValueKey('library-group-${g ?? 'all'}'),
-                            label: Text(g ?? 'Todo'),
-                            selected: _group == g,
-                            showCheckmark: false,
-                            visualDensity: VisualDensity.compact,
-                            onSelected: (_) => setState(() => _group = g),
+                          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: ListTile(
+                              key: ValueKey('library-scan-${a.id}'),
+                              minTileHeight: 52,
+                              tileColor: palette.surfaceElevated,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: AppRadius.small,
+                                side: BorderSide(color: palette.divider),
+                              ),
+                              leading: Icon(a.icon, color: palette.accent),
+                              title: Text(
+                                a.label,
+                                style: AppTypography.bodyMedium(palette),
+                              ),
+                              subtitle: a.hint == null
+                                  ? null
+                                  : Text(
+                                      a.hint!,
+                                      style: AppTypography.caption(palette),
+                                    ),
+                              onTap: a.onTap,
+                            ),
                           ),
                         ),
                     ],
-                  ),
-                ),
-                if (widget.onUnreal case final open?)
-                  TextButton.icon(
-                    onPressed: open,
-                    icon: const Icon(Icons.inventory_2_outlined, size: 16),
-                    label: const Text('Unreal'),
-                  ),
-                const SizedBox(width: 4),
-              ],
-            ),
-          ),
-          Expanded(
-            child: shown.isEmpty
+                  )
+                : shown.isEmpty
                 ? Center(
                     child: Text(
                       'Nada que poner aquí en este modo',
@@ -116,6 +195,23 @@ class _StageLibraryPanelState extends State<StageLibraryPanel> {
       ),
     );
   }
+}
+
+/// Una acción de la Biblioteca que no es poner un objeto (UI.8).
+class StageLibraryAction {
+  final String id;
+  final IconData icon;
+  final String label;
+  final String? hint;
+  final VoidCallback onTap;
+
+  const StageLibraryAction({
+    required this.id,
+    required this.icon,
+    required this.label,
+    this.hint,
+    required this.onTap,
+  });
 }
 
 class _Tile extends StatelessWidget {

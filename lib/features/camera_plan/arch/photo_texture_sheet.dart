@@ -40,6 +40,57 @@ Future<bool> pickPhotoTexture(
   return true;
 }
 
+/// Poner, cambiar o quitar la textura por foto de [element]: en Detalles ›
+/// Material del estudio y en el 3D a pantalla completa (UI.8).
+class PhotoTextureButtons extends StatelessWidget {
+  final PlanElement element;
+  final double metersPerUnit;
+  final int projectId;
+  final VoidCallback onUpdate;
+
+  const PhotoTextureButtons({
+    super.key,
+    required this.element,
+    required this.metersPerUnit,
+    required this.projectId,
+    required this.onUpdate,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final has = PhotoTexture.fileOf(element) != null;
+    return Wrap(
+      spacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        OutlinedButton.icon(
+          key: const ValueKey('photo-texture'),
+          icon: const Icon(Icons.add_photo_alternate_outlined, size: 16),
+          label: Text(has ? 'Cambiar la foto' : 'Textura desde la foto'),
+          onPressed: () async {
+            final ok = await pickPhotoTexture(
+              context,
+              element: element,
+              metersPerUnit: metersPerUnit,
+              projectId: projectId,
+            );
+            if (ok) onUpdate();
+          },
+        ),
+        if (has)
+          TextButton(
+            key: const ValueKey('photo-texture-clear'),
+            onPressed: () {
+              PhotoTexture.clear(element);
+              onUpdate();
+            },
+            child: const Text('Quitar la foto'),
+          ),
+      ],
+    );
+  }
+}
+
 /// Las cuatro esquinas de lo que se quiere sacar de la foto: arriba
 /// izquierda, arriba derecha, abajo derecha y abajo izquierda (0–1 de la
 /// foto).

@@ -248,9 +248,14 @@ Hecho (rama `plan/stage-estudio`, sin publicar):
 - **Toque de 44 pt o más:** divisores, cerrar pestaña, gizmo 2D, paleta, mesa de luces y tira de planos.
 - **Pruebas:** `test/camera_plan/stage_touch_studio_test.dart` (1440, 1180, 1080, 820 y 390; pellizco, dos dedos y toque largo; 1 y 2). Suite 2241 en verde, analyze 153, `check_architecture` sin violaciones.
 
+Hecho después (Paso 5, 2026-11-30):
+- **Lugar tipo:** una hoja con la miniatura de cada lugar, por grupos (`arch/recipe_controls.dart`). Sustituye al diálogo largo.
+- **Textura por foto:** en Detalles, bajo Transformar («Material · foto»), con `PhotoTextureButtons`. Es el mismo bloque que en el 3D a pantalla completa.
+- **Escaneos:** en Biblioteca › Escaneos: importar, crear desde fotos, sacar la planta de una captura y, en el iPhone, capturar. Si el 3D no está abierto, se abre (`scanRequests`).
+- **La ficha del set** en IRIS Stage abre en el último modo usado (`StageLayouts.lastMode`).
+- **Giro:** en el estudio solo está en Transformar. El deslizador y los ±15° quedan fuera de Detalles.
+- **La cabecera de la Biblioteca:** en paneles estrechos, la búsqueda va arriba y los grupos debajo.
+
 Falta:
-- Lugar tipo como hoja con miniaturas.
-- La textura por foto en Detalles › Material y los escaneos en Biblioteca › Escaneos.
-- La ficha del set en IRIS Stage, que abra en el último modo.
-- Quitar el giro repetido (Montaje y la sección «Selección» del 3D).
-- Probar en el iPad (con aviso antes de instalar).
+- Probar en el iPad (con aviso antes de instalar) y en el Mac con la app de prueba.
+- Ajustar los mandos de un escaneo ya puesto (calibrar, alinear). Siguen en el 3D a pantalla completa.
