@@ -4530,11 +4530,17 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
         if (mounted) _syncStrip();
       });
     }
-    // El dock, en el Mac y Windows con sitio; en el iPad, siempre el raíl
-    // (con el dedo, aunque la pantalla sea ancha).
-    _wide =
-        MediaQuery.sizeOf(context).width >= 1100 &&
-        defaultTargetPlatform != TargetPlatform.iOS;
+    // En el ordenador, siempre el dock: cambiar de disposición al estrechar
+    // la ventana rehacía el 3D y WebKit se caía en el Mac. En el iPad,
+    // siempre el raíl (con el dedo, aunque la pantalla sea ancha); en
+    // Android, según el ancho.
+    _wide = switch (defaultTargetPlatform) {
+      TargetPlatform.macOS ||
+      TargetPlatform.windows ||
+      TargetPlatform.linux => true,
+      TargetPlatform.iOS => false,
+      _ => MediaQuery.sizeOf(context).width >= 1100,
+    };
     final compact = AppLayout.isCompact(context);
     // Otro equipo edita esta planta: aquí no se toca hasta que termine, y
     // al soltarla se vuelve a leer para ver lo que cambió.

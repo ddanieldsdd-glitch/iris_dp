@@ -10,6 +10,7 @@ import 'package:iris_dp/core/theme/app_theme.dart';
 import 'package:iris_dp/features/camera_plan/camera_plan_editor.dart';
 import 'package:iris_dp/features/camera_plan/camera_plan_painter.dart';
 import 'package:iris_dp/features/camera_plan/plan_palette.dart';
+import 'package:iris_dp/features/camera_plan/rig/plan_3d_view.dart';
 import 'package:iris_dp/features/iris_stage/studio/stage_dock_view.dart';
 import 'package:iris_dp/features/iris_stage/studio/stage_rail.dart';
 
@@ -181,6 +182,34 @@ void main() {
       await settle(tester);
       expect(find.byType(StageSplitHandle), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'en el Mac, estrechar la ventana no cambia de disposición ni rehace '
+    'el 3D (WebKit se caía)',
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    (tester) async {
+      size(tester, const Size(1440, 900));
+      await open(tester);
+      expect(find.byType(StageDockView), findsOneWidget);
+      final view3d = find.byType(Plan3dView);
+      final before = view3d.evaluate().isEmpty
+          ? null
+          : tester.state(view3d.first);
+      for (final s in const [
+        Size(1080, 800),
+        Size(820, 700),
+        Size(1300, 860),
+      ]) {
+        size(tester, s);
+        await settle(tester);
+        expect(find.byType(StageDockView), findsOneWidget, reason: '$s');
+        expect(find.byType(StageRail), findsNothing, reason: '$s');
+        expect(tester.takeException(), isNull, reason: '$s');
+      }
+      if (before != null) expect(tester.state(view3d.first), same(before));
       await unmount(tester);
     },
   );
