@@ -12,6 +12,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import 'floor_plan_repository.dart';
 import 'light_setup_actions.dart';
+import 'plan_board_cards.dart';
 import 'plan_data.dart';
 import 'plan_item_actions.dart';
 import 'plan_shot_card.dart';
@@ -52,6 +53,9 @@ class _PlanGlobalMapState extends ConsumerState<PlanGlobalMap> {
   /// `null` = todas las localizaciones.
   late int? _siteId = widget.siteId;
 
+  /// Sets plegados: solo su cabecera, sin sus escenas.
+  final _folded = <int>{};
+
   @override
   void didUpdateWidget(PlanGlobalMap old) {
     super.didUpdateWidget(old);
@@ -70,10 +74,9 @@ class _PlanGlobalMapState extends ConsumerState<PlanGlobalMap> {
             projectId: widget.projectId,
             setId: setId,
           )
-        : await FloorPlanRepository(db).createLightSetup(
-            projectId: widget.projectId,
-            siteId: siteId,
-          );
+        : await FloorPlanRepository(
+            db,
+          ).createLightSetup(projectId: widget.projectId, siteId: siteId);
     if (setup == null || !mounted) return;
     widget.onOpen(PlanTarget.lightSetup(setup.id, setup.name));
   }
@@ -259,6 +262,7 @@ class _PlanGlobalMapState extends ConsumerState<PlanGlobalMap> {
                   scene: scene,
                   data: _data,
                   onOpen: widget.onOpen,
+                  compact: true,
                 ),
             ],
           ),
@@ -295,6 +299,15 @@ class _PlanGlobalMapState extends ConsumerState<PlanGlobalMap> {
             ),
             onTap: () => widget.onOpen(PlanTarget.site(site.id, site.name)),
           ),
+          PlanView3dButton(
+            key: ValueKey('site-3d-${site.id}'),
+            label: false,
+            onPressed: () => openPlanIn3d(
+              context,
+              projectId: widget.projectId,
+              target: PlanTarget.site(site.id, site.name),
+            ),
+          ),
           SiteMenuButton(site: site),
         ],
       ),
@@ -323,6 +336,7 @@ class _PlanGlobalMapState extends ConsumerState<PlanGlobalMap> {
     final scenes = _data.scenesOfSet(set.id);
     final shotCount = _data.shotsOfScenes(scenes).length;
     final setupCount = _data.setupsOfSet(set.id).length;
+    final folded = _folded.contains(set.id);
     final actions = SetActions(
       context,
       ref.read(databaseProvider),
@@ -375,6 +389,27 @@ class _PlanGlobalMapState extends ConsumerState<PlanGlobalMap> {
                       sceneCount: scenes.length,
                       setupCount: setupCount,
                     ),
+                    PlanView3dButton(
+                      key: ValueKey('set-3d-set-${set.id}'),
+                      label: false,
+                      onPressed: () => openPlanIn3d(
+                        context,
+                        projectId: widget.projectId,
+                        target: PlanTarget.set(set.id, set.locationName),
+                      ),
+                    ),
+                    if (scenes.isNotEmpty)
+                      IconButton(
+                        key: ValueKey('set-fold-${set.id}'),
+                        tooltip: folded ? 'Ver sus escenas' : 'Plegar',
+                        icon: Icon(
+                          folded ? Icons.expand_more : Icons.expand_less,
+                          size: 20,
+                        ),
+                        onPressed: () => setState(() {
+                          if (!_folded.remove(set.id)) _folded.add(set.id);
+                        }),
+                      ),
                   ],
                 ),
               ),
@@ -405,12 +440,25 @@ class _PlanGlobalMapState extends ConsumerState<PlanGlobalMap> {
                 style: AppTypography.bodyMedium(palette),
               ),
             ),
-          for (final scene in scenes)
-            PlanSceneBlock(
-              scene: scene,
-              data: _data,
-              onOpen: widget.onOpen,
-              onScene: widget.onScene,
+          if (!folded)
+            for (final scene in scenes)
+              PlanSceneBlock(
+                scene: scene,
+                data: _data,
+                onOpen: widget.onOpen,
+                onScene: widget.onScene,
+                compact: true,
+              ),
+          if (folded)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Text(
+                '${scenes.length} escena${scenes.length == 1 ? '' : 's'} '
+                'plegada${scenes.length == 1 ? '' : 's'}',
+                style: AppTypography.caption(
+                  palette,
+                ).copyWith(color: palette.textTertiary),
+              ),
             ),
         ],
       ),
@@ -712,52 +760,79 @@ class _Block extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    // Una tarjeta por bloque (UI.12): fondo de superficie, borde fino y
+    // una franja del color del lugar a la izquierda.
     return Container(
-      margin: const EdgeInsets.only(bottom: AppSpacing.xl),
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      margin: const EdgeInsets.only(bottom: AppSpacing.lg),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(12),
-        border: Border(left: BorderSide(color: color, width: 4)),
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.border),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // En el iPhone las acciones (set, plano maestro, menú) no caben al
-          // lado del nombre: bajan a su propia fila.
-          final narrow = constraints.maxWidth < _narrowBlockWidth;
-          final header = Row(
-            children: [
-              Icon(icon, size: 20, color: color),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: 5,
+            child: ColoredBox(color: color),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg + 5,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // En el iPhone las acciones (set, plano maestro, menú) no caben al
+                // lado del nombre: bajan a su propia fila.
+                final narrow = constraints.maxWidth < _narrowBlockWidth;
+                final header = Row(
+                  children: [
+                    Icon(icon, size: 20, color: color),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: AppTypography.titleMedium(palette),
+                          ),
+                          if (subtitle != null)
+                            Text(
+                              subtitle!,
+                              style: AppTypography.caption(palette),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (!narrow) ?action,
+                  ],
+                );
+                return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: AppTypography.titleLarge(palette)),
-                    if (subtitle != null)
-                      Text(subtitle!, style: AppTypography.caption(palette)),
+                    header,
+                    if (narrow && action != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: action,
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                    ...children,
                   ],
-                ),
-              ),
-              if (!narrow) ?action,
-            ],
-          );
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              header,
-              if (narrow && action != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: action,
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              ...children,
-            ],
-          );
-        },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

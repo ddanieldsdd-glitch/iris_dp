@@ -57,6 +57,7 @@ import '../light_overrides.dart';
 import '../plan_segment.dart';
 import '../plan_data.dart';
 import '../plan_target.dart';
+import '../floor_plan_scope.dart';
 import 'plan_3d_edit.dart';
 import 'plan_3d_shots.dart';
 import 'plan_transform.dart';
@@ -209,6 +210,15 @@ class Plan3dView extends StatefulWidget {
   /// Pide otro entorno (las teclas 1, 2 y 3 en el visor).
   final ValueChanged<StageWorkspace>? onWorkspace;
 
+  /// Antes de tocar una pieza desde el 3D o la mesa de luces: la planta de
+  /// un plano la pasa a ajuste del plano si «Solo este plano» está puesto
+  /// (UI.12). Sin él, el interruptor no se ofrece.
+  final ValueChanged<PlanElement>? beforeChange;
+
+  /// «Solo este plano» (UI.12): los cambios de luz se guardan en el plano y
+  /// no en el set. Se recuerda al pasar de un plano a otro.
+  static final shotOnly = ValueNotifier<bool>(false);
+
   const Plan3dView({
     super.key,
     required this.elements,
@@ -240,6 +250,7 @@ class Plan3dView extends StatefulWidget {
     this.workspace,
     this.canPick,
     this.onWorkspace,
+    this.beforeChange,
     this.showShotStrip = true,
     this.lookRequests,
     this.scanRequests,
@@ -423,6 +434,10 @@ class _Plan3dViewState extends State<Plan3dView> {
         _stepShot(1);
       case 'prev':
         _stepShot(-1);
+      case 'nextScene':
+        _stepScene(1);
+      case 'prevScene':
+        _stepScene(-1);
       default:
         if (StageWorkspace.fromKey(key) case final ws?) {
           widget.onWorkspace?.call(ws);
@@ -487,6 +502,101 @@ class _Plan3dViewState extends State<Plan3dView> {
     } else if (!next.open) {
       widget.onNavigate?.call(next.target);
     }
+  }
+
+  /// La escena siguiente o la anterior del guion (UI.12), en su primer
+  /// plano.
+  void _stepScene(int step) {
+    final jump = step > 0 ? _nav?.nextScene : _nav?.prevScene;
+    if (jump != null) widget.onNavigate?.call(jump.target);
+  }
+
+  /// «Mover cámara» (UI.12): mirar por la cámara del plano para pilotarla.
+  void _pilotShot() {
+    final shots = _nav?.shots ?? const <Plan3dShot>[];
+    final shot =
+        shots.where((s) => s.open && s.cameraIds.isNotEmpty).firstOrNull ??
+        shots.where((s) => s.cameraIds.isNotEmpty).firstOrNull;
+    if (shot != null) {
+      _lookShot(shot, shot.cameraIds.first);
+    } else {
+      final cam = widget.elements.indexed
+          .where((e) => e.$2.type == ElementType.camera)
+          .firstOrNull;
+      if (cam == null) {
+        setState(() => _status = 'Este plano aún no tiene cámara');
+        return;
+      }
+      _setView('cam:${PlanScene3d.idOf(cam.$2, cam.$1)}');
+    }
+    setState(
+      () => _status =
+          'Por la cámara: arrastra para girarla y, con dos dedos, '
+          'muévela. Se guarda en el plano.',
+    );
+  }
+
+  /// La derecha de la tira (UI.12): la exposición del plano, «Mover
+  /// cámara» y, en un plano, «Solo este plano».
+  List<Widget> _stripTrailing(AppPalette palette, PlanTarget target) {
+    final narrow = MediaQuery.sizeOf(context).width < 700;
+    final ev = _ev100;
+    final stop = widget.stop;
+    return [
+      if (ev != null && !narrow)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Text(
+            [
+              'EV ${ev.toStringAsFixed(1)}',
+              if (stop != null) 'T${stop.toStringAsFixed(1)}',
+            ].join(' · '),
+            key: const ValueKey('strip3d-ev'),
+            style: AppTypography.mono(palette),
+          ),
+        ),
+      if (widget.onChanged != null)
+        narrow
+            ? IconButton(
+                key: const ValueKey('strip3d-pilot'),
+                tooltip: 'Mover cámara',
+                visualDensity: VisualDensity.compact,
+                onPressed: _pilotShot,
+                icon: const Icon(Icons.videocam_outlined, size: 20),
+              )
+            : TextButton.icon(
+                key: const ValueKey('strip3d-pilot'),
+                onPressed: _pilotShot,
+                icon: const Icon(Icons.videocam_outlined, size: 18),
+                label: const Text('Mover cámara'),
+              ),
+      if (widget.beforeChange != null && target.scope == FloorPlanScope.shot)
+        ValueListenableBuilder<bool>(
+          valueListenable: Plan3dView.shotOnly,
+          builder: (context, on, _) => Tooltip(
+            message: on
+                ? 'Los cambios de luz se guardan solo en este plano'
+                : 'Los cambios de luz se guardan en el set (todos sus '
+                      'planos)',
+            child: FilterChip(
+              key: const ValueKey('strip3d-shot-only'),
+              visualDensity: VisualDensity.compact,
+              avatar: Icon(
+                on ? Icons.push_pin : Icons.push_pin_outlined,
+                size: 16,
+              ),
+              label: Text(narrow ? 'Solo plano' : 'Solo este plano'),
+              selected: on,
+              showCheckmark: false,
+              onSelected: (v) {
+                Plan3dView.shotOnly.value = v;
+                setState(() {});
+              },
+            ),
+          ),
+        ),
+      const SizedBox(width: 4),
+    ];
   }
 
   /// Lo que pide cada entorno al entrar en él: en Planos, mirar por una
@@ -1157,6 +1267,7 @@ class _Plan3dViewState extends State<Plan3dView> {
       }
       return;
     }
+    widget.beforeChange?.call(el);
     double n(String k) => (message[k] as num?)?.toDouble() ?? 0;
     final mpu = widget.metersPerUnit;
     if (message['type'] == 'move') {
@@ -2275,6 +2386,7 @@ class _Plan3dViewState extends State<Plan3dView> {
                   onLook: _lookShot,
                   lightOf: _lightOf?.target.id,
                   onNavigate: widget.onNavigate,
+                  trailing: _stripTrailing(palette, navTarget),
                 ),
               ),
               Expanded(child: viewer),
@@ -3092,7 +3204,7 @@ class _Plan3dViewState extends State<Plan3dView> {
                 Expanded(
                   child: Text(
                     'Ves la luz de ${shot.target.label}. La mesa cambia la '
-                    'del set; la del plano, en su planta.',
+                    'del set; para la del plano, ábrelo.',
                     style: AppTypography.caption(
                       palette,
                     ).copyWith(color: palette.textTertiary),
@@ -3106,9 +3218,48 @@ class _Plan3dViewState extends State<Plan3dView> {
               ],
             ),
           ),
+        if (_lightOf == null &&
+            widget.beforeChange != null &&
+            widget.navTarget?.scope == FloorPlanScope.shot)
+          ValueListenableBuilder<bool>(
+            valueListenable: Plan3dView.shotOnly,
+            builder: (context, on, _) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  Icon(
+                    on ? Icons.push_pin : Icons.lightbulb_outline,
+                    size: 14,
+                    color: palette.accent,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      on
+                          ? 'Solo este plano: lo que cambies queda en el '
+                                'plano. Los marcados ya tienen ajuste.'
+                          : 'Cambia la luz del set (todos sus planos).',
+                      style: AppTypography.caption(
+                        palette,
+                      ).copyWith(color: palette.textTertiary),
+                    ),
+                  ),
+                  Switch(
+                    key: const ValueKey('stage-desk-shot-only'),
+                    value: on,
+                    onChanged: (v) {
+                      Plan3dView.shotOnly.value = v;
+                      setState(() {});
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
         StageLightDesk(
           elements: widget.elements,
           selected: _selected,
+          onBeforeEdit: widget.beforeChange,
           onSelect: (el) {
             setState(() => _selected = el);
             widget.onSelect?.call(el);
@@ -3129,6 +3280,7 @@ class _Plan3dViewState extends State<Plan3dView> {
       null => const [
         'view',
         'cameras',
+        'desk',
         'measure',
         'seen',
         'scene',
@@ -3647,6 +3799,10 @@ class Plan3dShotStrip extends StatelessWidget {
   /// El plano cuya luz se está viendo.
   final int? lightOf;
 
+  /// Lo que va a la derecha (UI.12): la exposición, «Mover cámara» y
+  /// «Solo este plano».
+  final List<Widget> trailing;
+
   const Plan3dShotStrip({
     super.key,
     required this.nav,
@@ -3655,6 +3811,7 @@ class Plan3dShotStrip extends StatelessWidget {
     required this.onNavigate,
     this.onLook,
     this.lightOf,
+    this.trailing = const [],
   });
 
   void _tap(Plan3dShot shot) {
@@ -3706,8 +3863,21 @@ class Plan3dShotStrip extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: AppTypography.label(palette),
     );
+    Widget sceneButton(Plan3dJump? jump, bool next) => IconButton(
+      key: ValueKey(next ? 'strip3d-next-scene' : 'strip3d-prev-scene'),
+      visualDensity: VisualDensity.compact,
+      iconSize: 20,
+      tooltip: jump == null
+          ? (next ? 'No hay escena siguiente' : 'No hay escena anterior')
+          : '${next ? 'Siguiente' : 'Anterior'}: ${jump.label} '
+                '(${next ? '⇧→' : '⇧←'})',
+      onPressed: jump == null || onNavigate == null
+          ? null
+          : () => onNavigate!(jump.target),
+      icon: Icon(next ? Icons.chevron_right : Icons.chevron_left),
+    );
     return Container(
-      height: 44,
+      height: 52,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
       decoration: BoxDecoration(
         color: palette.surface,
@@ -3715,6 +3885,7 @@ class Plan3dShotStrip extends StatelessWidget {
       ),
       child: Row(
         children: [
+          sceneButton(nav.prevScene, false),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 160),
             child: jumps.isEmpty
@@ -3743,6 +3914,8 @@ class Plan3dShotStrip extends StatelessWidget {
                     ),
                   ),
           ),
+          sceneButton(nav.nextScene, true),
+          const SizedBox(width: 4),
           Expanded(
             child: nav.shots.isEmpty
                 ? Text(
@@ -3753,7 +3926,7 @@ class Plan3dShotStrip extends StatelessWidget {
                   )
                 : ListView(
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     children: [
                       for (final shot in nav.shots)
                         Padding(
@@ -3775,6 +3948,7 @@ class Plan3dShotStrip extends StatelessWidget {
                     ],
                   ),
           ),
+          ...trailing,
         ],
       ),
     );
@@ -3807,16 +3981,14 @@ class _ShotChip3d extends StatelessWidget {
         ? palette.accent
         : shot.open
         ? palette.textPrimary
-        : here
-        ? palette.textSecondary
-        : palette.textTertiary;
+        : palette.textSecondary;
     final tip = here
         ? '${shot.target.label}: ver por su cámara'
               '${shot.hasLight ? ', con su luz' : ''}'
               '${shot.cameraIds.length > 1 ? ' (otra vez, la siguiente)' : ''}'
         : shot.open
         ? '${shot.target.label}: aún no tiene cámara'
-        : '${shot.target.label}: abrir su planta';
+        : '${shot.target.label}: ver con su luz y su cámara';
     return Tooltip(
       message: onOpen == null || !here
           ? tip
@@ -3841,11 +4013,7 @@ class _ShotChip3d extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  here ? Icons.videocam_outlined : Icons.open_in_new,
-                  size: 14,
-                  color: color,
-                ),
+                Icon(Icons.videocam_outlined, size: 14, color: color),
                 const SizedBox(width: 4),
                 Text(
                   shot.letters.isEmpty
@@ -3909,6 +4077,9 @@ class Plan3dScreen extends StatefulWidget {
   /// siempre, sin pestañas.
   final StageWorkspace? workspace;
 
+  /// Antes de tocar una pieza: «Solo este plano» (UI.12).
+  final ValueChanged<PlanElement>? beforeChange;
+
   const Plan3dScreen({
     super.key,
     required this.elements,
@@ -3938,6 +4109,7 @@ class Plan3dScreen extends StatefulWidget {
     this.outliner,
     this.onCameraStill,
     this.workspace,
+    this.beforeChange,
   });
 
   /// Abre [screen] a pantalla entera.
@@ -4211,6 +4383,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     onCameraStill: _cfg.onCameraStill,
     workspace: _workspace,
     onWorkspace: _setWorkspace,
+    beforeChange: _cfg.beforeChange,
   );
 }
 

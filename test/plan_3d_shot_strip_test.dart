@@ -85,4 +85,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(opened.last, const PlanTarget.lightSetup(8, ''));
   });
+
+  testWidgets('◀ ▶ pasan de escena y lo de la derecha se ve (UI.12)', (
+    tester,
+  ) async {
+    final opened = <PlanTarget>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: Scaffold(
+          body: Plan3dShotStrip(
+            nav: const Plan3dNav(
+              title: 'Esc 4',
+              shots: [],
+              nextScene: Plan3dJump(PlanTarget.shot(9, 'Esc 5'), 'Esc 5'),
+            ),
+            view: 'iso',
+            onView: (_) {},
+            onNavigate: opened.add,
+            trailing: const [Text('EV 5.0', key: ValueKey('ev'))],
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('ev')), findsOneWidget);
+    final prev = tester.widget<IconButton>(
+      find.byKey(const ValueKey('strip3d-prev-scene')),
+    );
+    expect(prev.onPressed, isNull, reason: 'no hay escena anterior');
+    await tester.tap(find.byKey(const ValueKey('strip3d-next-scene')));
+    await tester.pump();
+    expect(opened.single, const PlanTarget.shot(9, ''));
+  });
 }

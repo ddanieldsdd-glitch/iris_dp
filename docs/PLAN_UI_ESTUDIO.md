@@ -307,3 +307,24 @@ Daniel comparó las capturas de Arquitectura y de Cámara y luz. Cambios:
 - **«Añadir set»:** una sola tarjeta que reúne nuevo, otro de la localización y pegar. Soltar planos encima crea uno nuevo con ellos.
 - **«Sin luz»:** una franja fina para soltar planos; si tiene planos, pasa delante como bandeja.
 - **Bocetos:** van al final.
+
+## UI.12 · 3D de sets y lugares, pantallas de lugar y proyecto, IRIS Stage plano a plano (2026-12-01)
+- **La cámara del 3D** ya no es un cubo: cuerpo, objetivo con matte box, visor, monitor y piloto, sobre un trípode que siempre queda vertical. Con «Conos de luz», también enseña lo que abarca.
+- **«Ver en 3D»** (`PlanView3dButton`):
+  - en la localización, abre su entorno;
+  - en cada tarjeta de set (escena y localización), abre el esquema de luz;
+  - en Todo el proyecto, abre cada localización y cada set.
+- **La localización:**
+  - la cabecera es una tarjeta con color, números, plano maestro, 3D y Mapa;
+  - los sets van en tarjetas grandes (`PlanCardGrid`) con «Abrir planta» y 3D;
+  - «Añadir set» es una tarjeta, como en la escena.
+- **Todo el proyecto:**
+  - cada localización es una tarjeta con barra de color;
+  - cada set se pliega;
+  - las escenas van en una fila compacta (`PlanSceneBlock(compact)`) con sus tiros de luz como chips.
+- **IRIS Stage plano a plano:**
+  - ◀ ▶ (o ⇧← ⇧→) pasan de escena por el orden del guion; ← → pasan de plano;
+  - desde un plano, los demás se abren con su propia luz y cámara (antes se veían con las del abierto);
+  - la barra enseña la exposición (EV · T) y «Mover cámara», que mira por la del plano para pilotarla;
+  - la Mesa de luces sale también a pantalla entera.
+- **«Solo este plano»:** un interruptor en la barra y en la mesa. Encendido, lo que se cambie de una luz (en el 3D o en la mesa) se guarda como ajuste del plano y el set no cambia. Los focos ajustados llevan una chincheta. Apagado, se cambia la luz del set. No necesita esquema nuevo.

@@ -107,7 +107,7 @@ class _PlanIndexState extends State<PlanIndex> {
                   border: Border.all(color: color),
                 ),
                 child: Text(
-                  '${scene.label}',
+                  scene.label,
                   style: AppTypography.caption(palette).copyWith(
                     color: palette.textPrimary,
                     fontWeight: FontWeight.w700,

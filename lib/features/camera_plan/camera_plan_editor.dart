@@ -3761,6 +3761,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
       liveElements: () => _elements3d,
       liveSelected: () => _selected,
       onCameraStill: widget.shotId == null ? null : _saveCameraStill,
+      beforeChange: _beforeChangeFrom3d,
       outliner: (changed) => PlanOutliner(
         elements: _elements,
         selected: _selected,
@@ -3933,6 +3934,23 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
       await _persistMany([...hung, ...seated]);
     }
   }
+
+  /// Antes de tocar una luz desde IRIS Stage o la mesa (UI.12): con «Solo
+  /// este plano», pasa a ajuste del plano y el set no cambia.
+  ValueChanged<PlanElement>? get _beforeChangeFrom3d => _shot == null
+      ? null
+      : (el) {
+          if (!Plan3dView.shotOnly.value ||
+              el.shotOverride ||
+              !_CameraPlanEditorState._canShotOverride(el)) {
+            return;
+          }
+          LightOverrides.ensureUids([el]);
+          final uid = LightOverrides.uidOf(el);
+          if (uid == null) return;
+          _setupOriginals[uid] = LightOverrides.clone(el);
+          el.shotOverride = true;
+        };
 
   /// Lo tocado en el 3D se selecciona en la planta.
   void _selectFrom3d(PlanElement? el) {
@@ -4367,7 +4385,11 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
                       'Este set aún no tiene zona en el plano de '
                       '«${_linkedSite!.name}»',
                   visualDensity: VisualDensity.compact,
-                  avatar: Icon(Icons.crop_free, size: 16, color: palette.accent),
+                  avatar: Icon(
+                    Icons.crop_free,
+                    size: 16,
+                    color: palette.accent,
+                  ),
                   label: const Text('Marcar zona'),
                   onPressed: () => _update(() {
                     _zoneMode = true;

@@ -480,6 +480,7 @@ extension _EditorStudio on _CameraPlanEditorState {
       lookThrough: _lookThrough,
       editing: _editing3d,
       onCameraStill: widget.shotId == null ? null : _saveCameraStill,
+      beforeChange: _beforeChangeFrom3d,
       // En el estudio, la tira va en el panel Planos.
       showShotStrip: false,
     );
@@ -916,6 +917,7 @@ extension _EditorStudio on _CameraPlanEditorState {
           selected: _selected,
           onSelect: _selectFrom3d,
           onPreview: () => _update(() {}),
+          onBeforeEdit: _beforeChangeFrom3d,
           onSave: (el) async {
             _update(() {});
             await _persistElement(el);

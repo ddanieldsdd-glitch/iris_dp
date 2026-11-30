@@ -189,7 +189,7 @@ void main() {
     expect(find.text('3 sets'), findsOneWidget);
     await tester.tap(find.text('CALLE').first);
     await settle();
-    expect(find.text('Nuevo set'), findsOneWidget);
+    expect(find.text('Añadir set', skipOffstage: false), findsOneWidget);
     expect(find.text('Por fondo'), findsNothing);
     expect(find.byKey(ValueKey('set-${setA.id}')), findsOneWidget);
     // Los planos van como tarjetas, con su escena y su cámara.

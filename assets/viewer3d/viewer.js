@@ -339,6 +339,8 @@
     else if (cmd && e.code === 'KeyD') key = 'duplicate';
     else if (cmd && e.code === 'KeyZ') key = e.shiftKey ? 'redo' : 'undo';
     // Plano a plano y entornos del estudio (ST.1, ST.4).
+    else if (!cmd && e.shiftKey && e.code === 'ArrowRight') key = 'nextScene';
+    else if (!cmd && e.shiftKey && e.code === 'ArrowLeft') key = 'prevScene';
     else if (!cmd && e.code === 'ArrowRight') key = 'next';
     else if (!cmd && e.code === 'ArrowLeft') key = 'prev';
     else if (!cmd && /^Digit[12]$/.test(e.code)) key = 'workspace' + e.code.slice(5);
@@ -2056,6 +2058,75 @@
   const lattice = new THREE.LineBasicMaterial({ color: 0x9aa2a9 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.6 });
 
+  // La cámara de cine del 3D (UI.12), en metros, mirando hacia −Z.
+  const camAccent = new THREE.MeshStandardMaterial({ color: 0xe8963f, roughness: 0.5, emissive: 0x3a2008 });
+  const glassLens = new THREE.MeshStandardMaterial({ color: 0x1b2a3a, metalness: 0.4, roughness: 0.15 });
+  function cameraBody() {
+    const c = new THREE.Group();
+    const box = (w, h, d, x, y, z, m) => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || dark);
+      b.position.set(x, y, z);
+      c.add(b);
+      return b;
+    };
+    const tube = (r, len, z, m, r2) => {
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(r2 === undefined ? r : r2, r, len, 20), m || dark);
+      t.rotation.x = Math.PI / 2;
+      t.position.set(0, 0, z);
+      c.add(t);
+      return t;
+    };
+    box(0.15, 0.17, 0.28, 0, 0.01, 0.1);            // cuerpo
+    box(0.13, 0.15, 0.06, 0, 0.01, 0.27);           // batería
+    tube(0.05, 0.17, -0.12);                        // objetivo
+    tube(0.056, 0.025, -0.08, steel);               // anillo de foco
+    tube(0.034, 0.003, -0.207, glassLens);          // lente
+    box(0.19, 0.14, 0.012, 0, 0, -0.235);           // matte box: fondo
+    box(0.19, 0.012, 0.09, 0, 0.07, -0.28);         // aletas
+    box(0.19, 0.012, 0.09, 0, -0.07, -0.28);
+    box(0.012, 0.14, 0.09, 0.095, 0, -0.28);
+    box(0.012, 0.14, 0.09, -0.095, 0, -0.28);
+    box(0.03, 0.03, 0.22, 0, 0.125, 0.08);          // asa
+    box(0.05, 0.05, 0.11, -0.1, 0.07, 0.16);        // visor
+    box(0.07, 0.05, 0.004, 0.08, 0.06, 0.05, glassLens).rotation.y = Math.PI / 2; // monitor
+    box(0.02, 0.012, 0.02, 0.05, 0.1, -0.03, camAccent); // piloto
+    box(0.155, 0.02, 0.2, 0, -0.08, 0.1, camAccent);     // franja de color
+    return c;
+  }
+  // Un trípode vertical desde la cabeza hasta el suelo (altura h).
+  function tripodOf(h) {
+    const t = new THREE.Group();
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.07, 16), dark);
+    head.position.y = -0.14;
+    t.add(head);
+    const top = new THREE.Vector3(0, -0.17, 0);
+    const spread = Math.max(0.25, h * 0.32);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const foot = new THREE.Vector3(Math.cos(a) * spread, -h, Math.sin(a) * spread);
+      const d = foot.clone().sub(top);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, d.length(), 8), steel);
+      leg.position.copy(top.clone().add(d.clone().multiplyScalar(0.5)));
+      leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+      t.add(leg);
+    }
+    return t;
+  }
+  // El encuadre de la cámara: cuatro aristas y el marco a 1,2 m.
+  function viewConeOf(hfov, aspect) {
+    const d = 1.2;
+    const w = Math.tan(hfov / 2) * d;
+    const h = w / Math.max(aspect, 0.1);
+    const o = new THREE.Vector3(0, 0, -0.29);
+    const c = [[-w, h], [w, h], [w, -h], [-w, -h]].map(([x, y]) => new THREE.Vector3(x, y, -0.29 - d));
+    const pts = [];
+    for (let i = 0; i < 4; i++) pts.push(o, c[i], c[i], c[(i + 1) % 4]);
+    return new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color: 0xe8963f, transparent: true, opacity: 0.7 }),
+    );
+  }
+
   // Un truss de A a B (en planta) a la altura z0, o vertical (torre) desde A.
   function trussOf(A, B, z0, profile, s, vertical, id) {
     const offs = profile === 'triangle'
@@ -2666,12 +2737,24 @@
     }
     for (const q of sc.cameras || []) {
       const g = new THREE.Group();
-      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.25, 0.35), dark));
+      // Una cámara de cine (UI.12): cuerpo, objetivo, matte box y visor,
+      // mirando hacia −Z del grupo (lookAt), con el eje óptico en el origen.
+      g.add(cameraBody());
       // A su altura, con su paneo y su inclinación (F6.22.4).
       const cz = (q.z0 || 0) + (q.z || 1.5);
       const tilt = (q.tiltDeg || 0) * Math.PI / 180;
       g.position.copy(V(q.at[0], q.at[1], cz));
       g.lookAt(V(q.at[0] + q.dir[0] * Math.cos(tilt), q.at[1] + q.dir[1] * Math.cos(tilt), cz + Math.sin(tilt)));
+      // El trípode no se inclina con la cámara: se endereza al revés que
+      // ella y baja hasta el suelo.
+      const legs = tripodOf(cz - (q.z0 || 0));
+      legs.quaternion.copy(g.quaternion).invert();
+      g.add(legs);
+      // Lo que ve, como un cono fino de líneas (sale con «Conos de luz»).
+      const view = viewConeOf((q.hfovDeg || 40) * Math.PI / 180, camAspect(q));
+      view.visible = showCones;
+      cones.push(view);
+      g.add(view);
       g.userData.id = q.id; g.userData.cam = true; g.userData.movable = true; g.userData.dragY = q.z0 || 0; g.userData.rotatable = true; g.userData.liftable = true; picks.push(g);
       L.people.add(g);
     }

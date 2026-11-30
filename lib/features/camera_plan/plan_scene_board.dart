@@ -14,6 +14,7 @@ import '../../core/utils/shot_reference_import.dart';
 import 'camera_plan_constants.dart';
 import 'floor_plan_repository.dart';
 import 'light_setup_actions.dart';
+import 'plan_board_cards.dart';
 import 'plan_data.dart';
 import 'plan_guide.dart';
 import 'plan_site_sets.dart' show groupLightCount;
@@ -233,7 +234,7 @@ class _PlanSceneBoardState extends ConsumerState<PlanSceneBoard> {
           const SizedBox(height: AppSpacing.md),
         ],
         if (parts.isEmpty)
-          _grid([_addSetCard(palette, site, addable)])
+          PlanCardGrid(cards: [_addSetCard(palette, site, addable)])
         else
           for (final (i, part) in parts.indexed)
             _groupSection(
@@ -364,9 +365,9 @@ class _PlanSceneBoardState extends ConsumerState<PlanSceneBoard> {
               ],
             ),
           ),
-          if (site != null) ...[
+          if (site != null && MediaQuery.sizeOf(context).width >= 700) ...[
             const SizedBox(width: AppSpacing.md),
-            _MasterPlanTile(
+            PlanMasterPlanTile(
               site: site,
               data: _data,
               onTap: () => widget.onOpen(PlanTarget.site(site.id, site.name)),
@@ -390,21 +391,6 @@ class _PlanSceneBoardState extends ConsumerState<PlanSceneBoard> {
       ),
     );
   }
-
-  /// Tarjetas a lo ancho: tantas columnas como quepan, de 300 px o más.
-  Widget _grid(List<Widget> cards) => LayoutBuilder(
-    builder: (context, c) {
-      const gap = AppSpacing.md;
-      final cols = ((c.maxWidth + gap) / (300 + gap)).floor().clamp(1, 6);
-      final w = (c.maxWidth - gap * (cols - 1)) / cols;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
-        crossAxisAlignment: WrapCrossAlignment.start,
-        children: [for (final card in cards) SizedBox(width: w, child: card)],
-      );
-    },
-  );
 
   /// Una fila del tablero: los sets de un grupo (que comparten la luz), o
   /// los sueltos.
@@ -440,10 +426,12 @@ class _PlanSceneBoardState extends ConsumerState<PlanSceneBoard> {
                 ],
               ),
             ),
-          _grid([
-            for (final setup in sets) _setCard(palette, setup),
-            ?trailing,
-          ]),
+          PlanCardGrid(
+            cards: [
+              for (final setup in sets) _setCard(palette, setup),
+              ?trailing,
+            ],
+          ),
         ],
       ),
     );
@@ -694,11 +682,27 @@ class _PlanSceneBoardState extends ConsumerState<PlanSceneBoard> {
                         children: [for (final shot in shots) _shotCard(shot)],
                       ),
                     const SizedBox(height: 10),
-                    FilledButton.tonalIcon(
-                      key: ValueKey('open-set-${setup.id}'),
-                      onPressed: open,
-                      icon: const Icon(Icons.view_in_ar_outlined, size: 18),
-                      label: const Text('Abrir en IRIS Stage'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            key: ValueKey('open-set-${setup.id}'),
+                            onPressed: open,
+                            icon: const Icon(Icons.map_outlined, size: 18),
+                            label: const Text('Abrir planta'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        PlanView3dButton(
+                          key: ValueKey('set-3d-${setup.id}'),
+                          label: false,
+                          onPressed: () => openPlanIn3d(
+                            context,
+                            projectId: widget.projectId,
+                            target: PlanTarget.lightSetup(setup.id, setup.name),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -829,59 +833,6 @@ class _PlanSceneBoardState extends ConsumerState<PlanSceneBoard> {
   }
 }
 
-/// El plano maestro de la localización, dentro de la cabecera.
-class _MasterPlanTile extends StatelessWidget {
-  final LocationSite site;
-  final PlanProjectData data;
-  final VoidCallback onTap;
-
-  const _MasterPlanTile({
-    required this.site,
-    required this.data,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Tooltip(
-      message: 'Abrir el plano maestro de ${site.name}',
-      child: Material(
-        color: palette.background,
-        borderRadius: BorderRadius.circular(10),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            width: 128,
-            height: 72,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                PlanThumbnail(
-                  elements: data.environmentOf(site.id),
-                  zones: data.zonesOfSite(site.id),
-                  emptyIcon: Icons.map_outlined,
-                ),
-                Positioned(
-                  left: 6,
-                  bottom: 4,
-                  child: Text(
-                    'Plano maestro',
-                    style: AppTypography.caption(
-                      palette,
-                    ).copyWith(color: palette.textSecondary, fontSize: 10),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// La columna «+ esquema»: tocarla crea uno; soltar planos encima lo crea
 /// con ellos dentro.
 class PlanNewSetColumn extends StatelessWidget {
@@ -904,14 +855,13 @@ class PlanNewSetColumn extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
-          width: 120,
-          height: 150,
+          constraints: const BoxConstraints(minHeight: 200),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: candidate.isNotEmpty
                 ? palette.accent.withValues(alpha: 0.14)
                 : null,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: candidate.isNotEmpty ? palette.accent : palette.border,
               width: candidate.isNotEmpty ? 2 : 1,
@@ -920,11 +870,11 @@ class PlanNewSetColumn extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.add, color: palette.textSecondary),
-              const SizedBox(height: 4),
+              Icon(Icons.add, size: 28, color: palette.textSecondary),
+              const SizedBox(height: 6),
               Text(
-                'Set nuevo',
-                style: AppTypography.caption(palette),
+                'Añadir set',
+                style: AppTypography.bodyMedium(palette),
                 textAlign: TextAlign.center,
               ),
             ],

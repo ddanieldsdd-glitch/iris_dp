@@ -20,6 +20,10 @@ class StageLightDesk extends StatelessWidget {
   /// Al soltar o al encender o apagar: se guarda.
   final ValueChanged<PlanElement>? onSave;
 
+  /// Antes de cambiar un foco (UI.12): con «Solo este plano», la planta lo
+  /// pasa a ajuste del plano.
+  final ValueChanged<PlanElement>? onBeforeEdit;
+
   const StageLightDesk({
     super.key,
     required this.elements,
@@ -27,6 +31,7 @@ class StageLightDesk extends StatelessWidget {
     required this.onSelect,
     required this.onPreview,
     required this.onSave,
+    this.onBeforeEdit,
   });
 
   /// Los focos que emiten, en el orden de la planta.
@@ -66,6 +71,7 @@ class StageLightDesk extends StatelessWidget {
             onSelect: () => onSelect(el),
             onPreview: onPreview,
             onSave: save == null ? null : () => save(el),
+            onBeforeEdit: onBeforeEdit == null ? null : () => onBeforeEdit!(el),
           ),
       ],
     );
@@ -91,6 +97,7 @@ class _Channel extends StatelessWidget {
   final VoidCallback onSelect;
   final VoidCallback onPreview;
   final VoidCallback? onSave;
+  final VoidCallback? onBeforeEdit;
 
   const _Channel({
     super.key,
@@ -100,6 +107,7 @@ class _Channel extends StatelessWidget {
     required this.onSelect,
     required this.onPreview,
     required this.onSave,
+    this.onBeforeEdit,
   });
 
   @override
@@ -120,11 +128,30 @@ class _Channel extends StatelessWidget {
       onTap: onSelect,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTypography.bodyMedium(palette),
+        child: Row(
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.bodyMedium(palette),
+              ),
+            ),
+            // Ajustado solo en este plano (UI.12).
+            if (element.shotOverride) ...[
+              const SizedBox(width: 4),
+              Tooltip(
+                message: 'Ajustado solo en este plano',
+                child: Icon(
+                  Icons.push_pin,
+                  key: const ValueKey('desk-shot-override'),
+                  size: 12,
+                  color: palette.accent,
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -141,6 +168,7 @@ class _Channel extends StatelessWidget {
       child: Slider(
         value: beam.intensity,
         max: 100,
+        onChangeStart: save == null || !on ? null : (_) => onBeforeEdit?.call(),
         onChanged: save == null || !on
             ? null
             : (v) {
@@ -155,6 +183,7 @@ class _Channel extends StatelessWidget {
       onChanged: save == null
           ? null
           : (v) {
+              onBeforeEdit?.call();
               if (v) {
                 element.props.remove(LightBeam.offKey);
               } else {

@@ -1,5 +1,6 @@
 import '../../../core/database/app_database.dart';
 import '../camera_links.dart';
+import '../camera_plan_grouping.dart';
 import '../camera_plan_constants.dart';
 import '../camera_plan_element_model.dart';
 import '../floor_plan_scope.dart';
@@ -64,11 +65,18 @@ class Plan3dNav {
   final List<Plan3dJump> sets;
   final List<Plan3dJump> scenes;
 
+  /// La escena anterior y la siguiente del guion (con planos), para ir de
+  /// escena en escena sin salir del 3D (UI.12).
+  final Plan3dJump? prevScene;
+  final Plan3dJump? nextScene;
+
   const Plan3dNav({
     required this.title,
     required this.shots,
     this.sets = const [],
     this.scenes = const [],
+    this.prevScene,
+    this.nextScene,
   });
 
   /// La tira para [target] con los [elements] que tiene el 3D. Nula fuera de
@@ -119,8 +127,12 @@ class Plan3dNav {
       final own = data
           .ownOfShot(shot)
           .where((e) => e.type == ElementType.camera);
+      // Desde un plano, los demás se abren en su planta: así se ven con su
+      // luz y su cámara, no con las del abierto (UI.12).
       final ids = open
           ? shotCameras
+          : target.scope == FloorPlanScope.shot
+          ? const <String>[]
           : [
               for (final cam in own)
                 if (bySetupUid[CameraLinks.setupCameraOf(cam)] case final id?)
@@ -155,9 +167,35 @@ class Plan3dNav {
     final scenes = setup == null
         ? const <Scene>[]
         : data.scenesOfSetup(setup.id);
+    // Las escenas del guion con planos, para ◀ ▶.
+    final ordered = [
+      for (final sc in scenesInScriptOrder(data.scenes))
+        if (data.shotsOfScene(sc.id).firstOrNull case final first?) (sc, first),
+    ];
+    Plan3dJump jump((Scene, Shot) e) => Plan3dJump(
+      PlanTarget.shot(e.$2.id, data.shotLabel(e.$2)),
+      'Esc ${e.$1.label}',
+    );
+    final at = openScene == null
+        ? -1
+        : ordered.indexWhere((e) => e.$1.id == openScene!.id);
+    Plan3dJump? prevScene;
+    Plan3dJump? nextScene;
+    if (at >= 0) {
+      if (at > 0) prevScene = jump(ordered[at - 1]);
+      if (at + 1 < ordered.length) nextScene = jump(ordered[at + 1]);
+    } else if (setup != null) {
+      // Desde el set: la primera escena suya.
+      final ofSet = data.scenesOfSetup(setup.id).map((s) => s.id).toSet();
+      final first = ordered.where((e) => ofSet.contains(e.$1.id)).firstOrNull;
+      if (first != null) nextScene = jump(first);
+    }
+
     return Plan3dNav(
       title: title,
       shots: list,
+      prevScene: prevScene,
+      nextScene: nextScene,
       sets: [
         for (final s in sets)
           Plan3dJump(

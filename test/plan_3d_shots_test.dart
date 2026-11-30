@@ -189,4 +189,70 @@ void main() {
       isNull,
     );
   });
+
+  test('de escena en escena por el guion, y desde un plano los demás se '
+      'abren con su luz y su cámara (UI.12)', () async {
+    final setup = await repo.createLightSetup(
+      projectId: projectId,
+      setId: setId,
+    );
+    final a = camera('A', 10);
+    await repo.saveElements(
+      scope: FloorPlanScope.lightSetup,
+      lightSetupId: setup.id,
+      elements: [a],
+    );
+    final p1 = await shot(1), p2 = await shot(2);
+    await CameraLinks(db).setLinks(setup, a, {p1.id, p2.id}, [p1, p2]);
+    final s2 = await db.insertScene(
+      ScenesCompanion.insert(
+        projectId: projectId,
+        number: 7,
+        name: 'Escena 7',
+        locationCanonical: 'INT. BAR - NOCHE',
+        locationPureName: 'BAR',
+        sortOrder: const Value(9),
+      ),
+    );
+    final q1 = await db.insertShot(
+      ShotsCompanion.insert(sceneId: s2, projectId: projectId, number: 1),
+    );
+    // Una escena sin planos no cuenta.
+    await db.insertScene(
+      ScenesCompanion.insert(
+        projectId: projectId,
+        number: 9,
+        name: 'Escena 9',
+        locationCanonical: 'EXT. CALLE - DÍA',
+        locationPureName: 'CALLE',
+        sortOrder: const Value(10),
+      ),
+    );
+
+    final data = await PlanProjectData.load(db, projectId);
+    final own = await repo.loadElements(
+      scope: FloorPlanScope.shot,
+      shotId: p1.id,
+    );
+    final nav = Plan3dNav.of(data, PlanTarget.shot(p1.id, 'P1'), own)!;
+    expect(nav.prevScene, isNull);
+    expect(nav.nextScene?.label, 'Esc 7');
+    expect(nav.nextScene?.target.id, q1);
+    expect(nav.shots[1].cameraIds, isEmpty, reason: 'se abre su planta');
+
+    final there = Plan3dNav.of(data, PlanTarget.shot(q1, 'P1'), const [])!;
+    expect(there.prevScene?.target.id, p1.id);
+    expect(there.nextScene, isNull);
+
+    // Desde el set, la siguiente es su primera escena.
+    final fromSet = Plan3dNav.of(
+      data,
+      PlanTarget.lightSetup(setup.id, 'Set'),
+      await repo.loadElements(
+        scope: FloorPlanScope.lightSetup,
+        lightSetupId: setup.id,
+      ),
+    )!;
+    expect(fromSet.nextScene?.target.id, p1.id);
+  });
 }
