@@ -255,6 +255,7 @@ Hecho después (Paso 5, 2026-11-30):
 - **La ficha del set** en IRIS Stage abre en el último modo usado (`StageLayouts.lastMode`).
 - **Giro:** en el estudio solo está en Transformar. El deslizador y los ±15° quedan fuera de Detalles.
 - **La cabecera de la Biblioteca:** en paneles estrechos, la búsqueda va arriba y los grupos debajo.
+- **En el ordenador** (Mac, Windows), siempre el dock, aunque la ventana sea estrecha. Al pasar al raíl se rehacía el 3D y WebKit se caía en el Mac (macOS 26, 2026-11-30).
 
 Falta:
 - Probar en el iPad (con aviso antes de instalar) y en el Mac con la app de prueba.
