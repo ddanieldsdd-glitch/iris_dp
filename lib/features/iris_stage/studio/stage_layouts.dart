@@ -37,8 +37,9 @@ abstract final class StageLayouts {
       PrefKey('stage_layout_${mode.name}', '');
 
   /// La versión de los layouts de partida: uno guardado con otra se
-  /// descarta (UI.7 cambió lo que trae cada modo).
-  static const version = 2;
+  /// descarta (UI.7 cambió lo que trae cada modo; UI.9 igualó el esqueleto
+  /// de los dos modos).
+  static const version = 3;
 
   /// Herramientas | planta y 3D, con la biblioteca debajo | en la escena
   /// y detalles (en Cámara y luz, con la mesa de luces al lado).
@@ -71,11 +72,12 @@ abstract final class StageLayouts {
         [1, 1.1],
       ),
     };
-    // Abajo, la biblioteca al modelar; los planos al iluminar (el atrezzo
-    // se abre desde Ventana si se quiere).
+    // Abajo, la biblioteca al modelar y la mesa de luces al iluminar. Los
+    // planos ya están en la tira de arriba (UI.9): la pestaña se abre desde
+    // Ventana si se quiere.
     final bottom = switch (mode) {
       StageWorkspace.architecture => StageTabs.library,
-      StageWorkspace.cameraLight => StageTabs.shots,
+      StageWorkspace.cameraLight => StageTabs.lights,
     };
     return StageDockLayout(
       DockSplit(
@@ -94,10 +96,8 @@ abstract final class StageLayouts {
             Axis.vertical,
             [
               DockTabs([StageTabs.scene]),
-              DockTabs([
-                StageTabs.details,
-                if (mode == StageWorkspace.cameraLight) StageTabs.lights,
-              ]),
+              // El mismo esqueleto en los dos modos (UI.9).
+              DockTabs([StageTabs.details]),
             ],
             [0.8, 1.2],
           ),
@@ -139,14 +139,15 @@ abstract final class StageLayouts {
     }
     final home = initial(mode);
     final near = switch (tab) {
-      StageTabs.library => [StageTabs.shots],
-      StageTabs.shots => [StageTabs.library],
-      StageTabs.lights => [StageTabs.details, StageTabs.scene],
+      // Abajo: biblioteca, planos y mesa de luces (UI.9).
+      StageTabs.library => [StageTabs.shots, StageTabs.lights],
+      StageTabs.shots => [StageTabs.lights, StageTabs.library],
+      StageTabs.lights => [StageTabs.shots, StageTabs.library],
       StageTabs.camera => [StageTabs.plan, StageTabs.view3d],
       StageTabs.plan => [StageTabs.camera, StageTabs.view3d],
       StageTabs.view3d => [StageTabs.plan, StageTabs.camera],
-      StageTabs.details => [StageTabs.lights, StageTabs.scene],
-      StageTabs.scene => [StageTabs.details, StageTabs.lights],
+      StageTabs.details => [StageTabs.scene],
+      StageTabs.scene => [StageTabs.details],
       _ => const <String>[],
     };
     final group = home.groupOf(tab)?.tabs ?? const <String>[];
@@ -156,7 +157,9 @@ abstract final class StageLayouts {
         return;
       }
     }
-    if (tab == StageTabs.library || tab == StageTabs.shots) {
+    if (tab == StageTabs.library ||
+        tab == StageTabs.shots ||
+        tab == StageTabs.lights) {
       // Debajo de los visores.
       final view = [
         StageTabs.view3d,
@@ -172,7 +175,9 @@ abstract final class StageLayouts {
       tab,
       edge: switch (tab) {
         StageTabs.tools => DockEdge.left,
-        StageTabs.library || StageTabs.shots => DockEdge.bottom,
+        StageTabs.library ||
+        StageTabs.shots ||
+        StageTabs.lights => DockEdge.bottom,
         _ => DockEdge.right,
       },
     );

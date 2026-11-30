@@ -189,6 +189,9 @@ class CameraPlanPainter extends CustomPainter {
   /// la leyenda con el total, como en una hoja de luces.
   final bool gearLabels;
 
+  /// Rótulos de las luces. En Arquitectura no se ponen (UI.9).
+  final bool lightLabels;
+
   /// Cada elemento con el color de su categoría ([PlanCategory]) debajo, y
   /// la leyenda de tipos.
   final bool colorByType;
@@ -291,6 +294,7 @@ class CameraPlanPainter extends CustomPainter {
     this.exposureMap = false,
     this.lightView = LightView.camera,
     this.gearLabels = false,
+    this.lightLabels = true,
     this.colorByType = false,
     this.showNames = false,
     this.assetView = false,
@@ -548,6 +552,7 @@ class CameraPlanPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     _sheet = size;
     _wallOutlines = null;
+    _lightLabelBoxes.clear();
     _drawCanvasBackground(canvas, size);
 
     canvas.save();
@@ -3428,7 +3433,47 @@ class CameraPlanPainter extends CustomPainter {
     tp.paint(canvas, Offset(-tp.width / 2, yOffset));
   }
 
+  /// Dónde van ya los rótulos de luces en este fotograma (en coordenadas de
+  /// la planta): uno que choca con otro no se pinta (UI.9).
+  final List<Rect> _lightLabelBoxes = [];
+
+  /// Cuántos rótulos de luces se pintaron en el último fotograma.
+  @visibleForTesting
+  int get debugLightLabels => _lightLabelBoxes.length;
+
+  /// Pinta [text] debajo de la luz si no pisa otro rótulo de luz.
+  void _drawLightLabelBelow(
+    Canvas canvas,
+    PlanElement el,
+    String text, {
+    required double maxWidth,
+    bool force = false,
+  }) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: const TextStyle(color: _CanvasColors.inkSecondary, fontSize: 10),
+      ),
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.center,
+    )..layout(maxWidth: maxWidth);
+    const yOffset = 20.0;
+    // Fuera de un documento las figuras van a escala 1: el rótulo mide lo
+    // que se pinta.
+    final box = Rect.fromLTWH(
+      el.position.dx - tp.width / 2,
+      el.position.dy + yOffset,
+      tp.width,
+      tp.height,
+    );
+    if (!force && _lightLabelBoxes.any((b) => b.overlaps(box))) return;
+    _lightLabelBoxes.add(box);
+    tp.paint(canvas, Offset(-tp.width / 2, yOffset));
+  }
+
   void _drawLightLabel(Canvas canvas, PlanElement el) {
+    if (!lightLabels) return;
+    final picked = identical(el, selectedElement);
     final base =
         el.customName ??
         (el.props['name'] as String?) ??
@@ -3442,8 +3487,10 @@ class CameraPlanPainter extends CustomPainter {
         : light.modifiers.map((m) => m.name).join(' + ');
     final unit = _units[el];
     if (gearLabels && unit != null && beam != null && light != null) {
-      _drawLabelBelow(
+      _drawLightLabelBelow(
         canvas,
+        el,
+        force: picked,
         [
           'U$unit · $base',
           '${formatWatts(light.watts)} · ${formatLumens(light.lumens)}',
@@ -3457,18 +3504,18 @@ class CameraPlanPainter extends CustomPainter {
           if (PlanLight.isOverhead(el))
             'techo · ${PlanLight.heightOf(el).toStringAsFixed(1)} m',
         ].join('\n'),
-        _CanvasColors.inkSecondary,
-        yOffset: 20,
         maxWidth: 130,
       );
       return;
     }
-    _drawLabelBelow(
+    // El nombre; el color, la intensidad y los filtros, al seleccionarla.
+    final lines = _lightLabelLines(el);
+    _drawLightLabelBelow(
       canvas,
-      _lightLabelLines(el).join('\n'),
-      _CanvasColors.inkSecondary,
-      yOffset: 20,
+      el,
+      (picked ? lines : lines.take(1)).join('\n'),
       maxWidth: 110,
+      force: picked,
     );
   }
 
@@ -4751,6 +4798,7 @@ class CameraPlanPainter extends CustomPainter {
       old.exposureMap != exposureMap ||
       old.lightView != lightView ||
       old.gearLabels != gearLabels ||
+      old.lightLabels != lightLabels ||
       old.colorByType != colorByType ||
       old.showNames != showNames ||
       old.assetView != assetView ||

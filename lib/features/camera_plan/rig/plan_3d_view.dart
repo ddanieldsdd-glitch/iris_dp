@@ -2110,6 +2110,7 @@ class _Plan3dViewState extends State<Plan3dView> {
                   ? edit
                   : edit.only((_) => false),
               hasSelection: _selected != null,
+              history: widget.workspace == null,
               placing: _placing,
               onPick: _startPlacing,
               onCancel: _stopPlacing,
@@ -3376,6 +3377,10 @@ class Plan3dEditBar extends StatelessWidget {
   /// Abre la biblioteca de Unreal para soltar uno de sus assets.
   final VoidCallback? onLibrary;
 
+  /// Con deshacer y rehacer. En el estudio no: ya están en la cabecera
+  /// (UI.9).
+  final bool history;
+
   const Plan3dEditBar({
     super.key,
     required this.editing,
@@ -3384,6 +3389,7 @@ class Plan3dEditBar extends StatelessWidget {
     required this.onPick,
     required this.onCancel,
     this.onLibrary,
+    this.history = true,
   });
 
   @override
@@ -3474,18 +3480,20 @@ class Plan3dEditBar extends StatelessWidget {
                 hasSelection ? editing.delete : null,
                 key: const ValueKey('edit3d-delete'),
               ),
-              button(
-                'Deshacer (⌘Z)',
-                Icons.undo,
-                editing.undo,
-                key: const ValueKey('edit3d-undo'),
-              ),
-              button(
-                'Rehacer (⇧⌘Z)',
-                Icons.redo,
-                editing.redo,
-                key: const ValueKey('edit3d-redo'),
-              ),
+              if (history) ...[
+                button(
+                  'Deshacer (⌘Z)',
+                  Icons.undo,
+                  editing.undo,
+                  key: const ValueKey('edit3d-undo'),
+                ),
+                button(
+                  'Rehacer (⇧⌘Z)',
+                  Icons.redo,
+                  editing.redo,
+                  key: const ValueKey('edit3d-redo'),
+                ),
+              ],
             ],
           ),
         ),

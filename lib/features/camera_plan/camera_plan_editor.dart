@@ -606,6 +606,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
     },
     onToggleHidden: _toggleHidden,
     onClose: onClose,
+    mode: _mode,
   );
 
   /// Lecturas de diafragma bajo cada actor.
@@ -3667,12 +3668,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
         item('Medición', 'Fotómetro', Icons.speed_outlined, _addMeter),
         // Puertas y ventanas (ST.2): se enganchan a la pared más cercana a
         // donde se tocan.
-        for (final type in const [
-          ArchitectureType.doorClosed,
-          ArchitectureType.doubleDoor,
-          ArchitectureType.window,
-          ArchitectureType.opening,
-        ])
+        for (final type in PlanPalette.libraryArchitecture)
           item('Huecos', type.label, type.icon, () => _addArchitecture(type)),
       ],
       duplicate: _selection.isEmpty ? null : _duplicateSelection,
@@ -4251,6 +4247,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
 
   /// Barra de capas: qué se ve, qué esquema de luz y qué plano.
   Widget _buildLayerBar(AppPalette palette) {
+    final light = _mode == StageWorkspace.cameraLight;
     Widget chip(
       PlanLayer layer,
       String label,
@@ -4289,14 +4286,17 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
             if (_linkedSite != null)
               chip(PlanLayer.environment, 'Entorno', palette.textSecondary),
             if (_linkedSet != null) chip(PlanLayer.set, 'Set', _sceneColor),
-            chip(
-              PlanLayer.light,
-              'Luz: ${_lightSetup?.name ?? 'sin esquema'}',
-              _setupColor,
-              onMenu: _chooseLightSetup,
-            ),
+            // La luz, las posiciones y la cámara solo en Cámara y luz: en
+            // Arquitectura no pintan nada (UI.9).
+            if (light)
+              chip(
+                PlanLayer.light,
+                'Luz: ${_lightSetup?.name ?? 'sin esquema'}',
+                _setupColor,
+                onMenu: _chooseLightSetup,
+              ),
             // Qué posición del plano se ve: la luz en esa marca (PL.3).
-            if (_positionCount > 1)
+            if (light && _positionCount > 1)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: _PositionPicker(
@@ -4307,7 +4307,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
                 ),
               ),
             // Qué focos del set usa este plano (PL.2).
-            if (_lightUseLabel case final label?)
+            if (_lightUseLabel case final label? when light)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: ActionChip(
@@ -4323,7 +4323,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
                   onPressed: _openLightUse,
                 ),
               ),
-            if (_navTargets.isNotEmpty)
+            if (light && _navTargets.isNotEmpty)
               chip(
                 PlanLayer.shot,
                 'Cámara: ${_shot != null ? widget.label : 'ningún plano'}',
@@ -4356,6 +4356,24 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
                   color: palette.textSecondary,
                 ),
                 onPressed: _editEnvironment,
+              ),
+            // Sin zona todavía: un chip, no un aviso a todo el ancho (UI.9).
+            if (_linkedSet != null && _linkedSite != null && _setZone == null)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ActionChip(
+                  key: const ValueKey('plan-mark-zone'),
+                  tooltip:
+                      'Este set aún no tiene zona en el plano de '
+                      '«${_linkedSite!.name}»',
+                  visualDensity: VisualDensity.compact,
+                  avatar: Icon(Icons.crop_free, size: 16, color: palette.accent),
+                  label: const Text('Marcar zona'),
+                  onPressed: () => _update(() {
+                    _zoneMode = true;
+                    _selected = null;
+                  }),
+                ),
               ),
             if (_linkedSet != null && _linkedSite != null && _setZone != null)
               PopupMenuButton<String>(

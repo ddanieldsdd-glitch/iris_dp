@@ -537,7 +537,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       // Cámara y luz (un plano): luces y reparto, sin sala ni Biblioteca;
-      // abajo, Planos. La Biblioteca se abre si se quiere, solo con atrezzo.
+      // abajo, la mesa de luces. La Biblioteca se abre si se quiere, solo
+      // con atrezzo.
       await tester.pumpWidget(
         host(
           CameraPlanEditor.shot(
@@ -552,7 +553,11 @@ void main() {
       expect(find.text('SUJETOS'), findsOneWidget);
       expect(find.text('SALA'), findsNothing);
       expect(find.byKey(const ValueKey('dock-tab-library')), findsNothing);
-      expect(find.byKey(const ValueKey('dock-tab-shots')), findsOneWidget);
+      // Los planos van en la tira de arriba; abajo, la mesa de luces, y a
+      // la derecha En la escena y Detalles, como en Arquitectura (UI.9).
+      expect(find.byKey(const ValueKey('dock-tab-shots')), findsNothing);
+      expect(find.byKey(const ValueKey('dock-tab-lights')), findsOneWidget);
+      expect(find.byKey(const ValueKey('dock-tab-details')), findsOneWidget);
       expect(find.byKey(const ValueKey('dock-tab-camera')), findsOneWidget);
       // Ventana está en «⋯» (en el Mac, en la barra de menús).
       await tester.tap(find.byKey(const ValueKey('stage-more')));
@@ -997,7 +1002,10 @@ void main() {
       expect(await setElements(), hasLength(2));
 
       // Seleccionar el primer tramo, duplicarlo y borrar la copia.
-      await tester.tapAt(origin + const Offset(350, 200));
+      // Al terminar, el aviso de dibujo se va y la planta sube: se vuelve a
+      // medir dónde está.
+      final top = tester.getTopLeft(canvas);
+      await tester.tapAt(top + const Offset(350, 200));
       await settle(tester);
       expect(find.textContaining('Longitud: 6.00 m'), findsOneWidget);
       await tester.tap(find.text('Duplicar'));

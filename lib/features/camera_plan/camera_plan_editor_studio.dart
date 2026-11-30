@@ -122,19 +122,6 @@ extension _EditorStudio on _CameraPlanEditorState {
         actionLabel: 'Pasar a boceto…',
         onAction: _resolveOldDrawing,
       )
-    else if (_linkedSet != null && _linkedSite != null && _setZone == null)
-      _Notice(
-        palette: palette,
-        icon: Icons.crop_free,
-        text:
-            'Este set aún no tiene zona en el plano de '
-            '«${_linkedSite!.name}».',
-        actionLabel: 'Marcar zona',
-        onAction: () => _update(() {
-          _zoneMode = true;
-          _selected = null;
-        }),
-      )
     else if (_lightSetup case final sketch?
         when LightSetupKind.isSketch(sketch))
       _Notice(
@@ -350,6 +337,8 @@ extension _EditorStudio on _CameraPlanEditorState {
                                     exposureMap: _exposureMap,
                                     lightView: _lightView,
                                     gearLabels: _gearLabels,
+                                    lightLabels:
+                                        _mode == StageWorkspace.cameraLight,
                                     colorByType: _colorByType,
                                     showNames: _showNames,
                                     assetView: _assetView,

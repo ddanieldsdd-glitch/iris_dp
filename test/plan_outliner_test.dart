@@ -8,6 +8,7 @@ import 'package:iris_dp/features/camera_plan/camera_plan_element_model.dart';
 import 'package:iris_dp/features/camera_plan/camera_plan_painter.dart';
 import 'package:iris_dp/features/camera_plan/plan_category.dart';
 import 'package:iris_dp/features/camera_plan/plan_outliner.dart';
+import 'package:iris_dp/features/camera_plan/rig/stage_workspace.dart';
 
 List<PlanElement> _plan() => [
   PlanElement(
@@ -161,5 +162,48 @@ void main() {
     await tester.tap(find.byTooltip(RegExp('^Ocultar')).first);
     await tester.pump();
     expect(hidden, hasLength(1));
+  });
+
+  test('cada modo pone delante lo suyo (UI.9)', () {
+    final arch = PlanOutliner.group(
+      _plan(),
+      '',
+      mode: StageWorkspace.architecture,
+    );
+    expect(arch.first.$1, PlanCategory.furniture);
+    expect(arch.last.$1, PlanCategory.light);
+    final light = PlanOutliner.group(
+      _plan(),
+      '',
+      mode: StageWorkspace.cameraLight,
+    );
+    expect(light.first.$1, PlanCategory.camera);
+  });
+
+  testWidgets('en Arquitectura, las luces plegadas; se abren al tocar el '
+      'grupo, y sin assets no hay línea de assets', (tester) async {
+    final els = _plan()
+      ..removeWhere((e) => e.props.containsKey('unrealAsset'));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: Scaffold(
+          body: PlanOutliner(
+            elements: els,
+            selected: null,
+            hidden: const {},
+            onSelect: (_) {},
+            onToggleHidden: (_) {},
+            mode: StageWorkspace.architecture,
+          ),
+        ),
+      ),
+    );
+    expect(find.textContaining('Assets'), findsNothing);
+    expect(find.textContaining('Ninguna con asset'), findsNothing);
+    expect(find.text('Principal'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('outliner-group-light')));
+    await tester.pump();
+    expect(find.text('Principal'), findsOneWidget);
   });
 }

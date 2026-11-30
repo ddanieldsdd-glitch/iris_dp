@@ -2244,10 +2244,16 @@
   function updateLabels() {
     for (const l of labels) {
       const layerShown = l.userData.layer ? shown[l.userData.layer] !== false : true;
-      // En «Maqueta» se ven los nombres de lo que se coloca, no los de las
-      // paredes (con «Nombres», todos).
-      const inMaqueta = clearView && l.userData.layer !== 'walls';
-      l.visible = layerShown && (showNames || inMaqueta || l.userData.id === selectedId);
+      // En «Maqueta» se ven los nombres de las piezas que se colocan. Los de
+      // paredes, focos, personas y cámaras (y la altura de cada foco) solo
+      // del seleccionado: todos a la vez tapaban el modelo (UI.9). Con
+      // «Nombres», todos.
+      const quiet = l.userData.layer === 'walls' || l.userData.layer === 'fixtures' ||
+        l.userData.layer === 'people';
+      const inMaqueta = clearView && !quiet;
+      const picked = selectedId != null &&
+        (l.userData.id === selectedId || l.userData.id === 'h:' + selectedId);
+      l.visible = layerShown && (showNames || inMaqueta || picked);
     }
   }
 

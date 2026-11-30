@@ -260,3 +260,27 @@ Hecho después (Paso 5, 2026-11-30):
 Falta:
 - Probar en el iPad (con aviso antes de instalar) y en el Mac con la app de prueba.
 - Ajustar los mandos de un escaneo ya puesto (calibrar, alinear). Siguen en el 3D a pantalla completa.
+
+## UI.9 · Pulido tras las capturas del Mac (2026-11-30)
+
+Daniel comparó las capturas de Arquitectura y de Cámara y luz. Cambios:
+- **El mismo esqueleto en los dos modos** (layouts, versión 3):
+  - a la izquierda, Herramientas;
+  - a la derecha, En la escena y Detalles;
+  - abajo, Biblioteca en Arquitectura y Mesa de luces en Cámara y luz.
+
+  Planos ya no se abre por defecto: la tira de arriba hace su papel.
+- **La fila de capas, según el modo:** en Arquitectura, sin Luz, Posición ni Cámara.
+- **Marcar zona:** sin zona, es un chip «Marcar zona» en vez del aviso a todo el ancho.
+- **La barra del 3D** en el estudio, sin deshacer ni rehacer: ya están en la cabecera.
+- **Herramientas en Cámara y luz:**
+  - LUCES va antes que SUJETOS;
+  - el Reparto se pliega cuando son más de 6 y va en chips;
+  - el Fotómetro, junto a Medir.
+- **Arquitectura:** la Puerta abierta y las Rejas pasan a la Biblioteca › Huecos.
+- **Rótulos:**
+  - En la planta, el nombre de cada luz; el color y la intensidad, al seleccionarla.
+  - Un rótulo que pisa a otro no se pinta.
+  - En Arquitectura no se rotulan las luces.
+  - En el 3D en Maqueta, focos, personas y alturas solo del seleccionado, salvo con «Nombres».
+- **En la escena:** lo del modo, delante; lo del otro modo, plegado. La línea de assets solo sale cuando hay alguno.
