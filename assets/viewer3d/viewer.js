@@ -924,6 +924,39 @@
     if (typeof w === 'number' && w !== 0) return Math.abs(w) % 120 !== 0;
     return !Number.isInteger(e.deltaY);
   }
+  // Acerca (k < 1) o aleja (k > 1) hacia el punto que se mira.
+  function pinchZoom(k) {
+    if (!Number.isFinite(k) || k <= 0) return;
+    const target = controls.target;
+    if (cam.isOrthographicCamera) {
+      cam.zoom = Math.min(Math.max(cam.zoom / k, 0.05), 200);
+      cam.updateProjectionMatrix();
+    } else {
+      const offset = cam.position.clone().sub(target);
+      const d = Math.min(Math.max(offset.length() * k, 0.3), 1500);
+      cam.position.copy(target).add(offset.setLength(d));
+    }
+    controls.update();
+  }
+  // En WebKit (la app del Mac) el pellizco no llega como rueda: llega como
+  // gesto, con la escala acumulada desde que se posan los dedos.
+  let gestureScale = 1;
+  const onGesture = (e) => {
+    if (camView || fly || !controls.enabled) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.type === 'gesturestart') {
+      gestureScale = 1;
+      return;
+    }
+    const scale = e.scale || 1;
+    pinchZoom(gestureScale / scale);
+    gestureScale = scale;
+  };
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+    renderer.domElement.addEventListener(type, onGesture, { capture: true, passive: false });
+    document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+  }
   const orbitSpin = new THREE.Spherical();
   renderer.domElement.addEventListener('wheel', (e) => {
     if (camView || fly || !controls.enabled || !isTrackpad(e)) return;
@@ -932,15 +965,8 @@
     const target = controls.target;
     const offset = cam.position.clone().sub(target);
     if (e.ctrlKey) {
-      // Pellizco: hacia fuera acerca.
-      const k = Math.exp(e.deltaY * 0.01);
-      if (cam.isOrthographicCamera) {
-        cam.zoom = Math.min(Math.max(cam.zoom / k, 0.05), 200);
-        cam.updateProjectionMatrix();
-      } else {
-        const d = Math.min(Math.max(offset.length() * k, 0.3), 1500);
-        cam.position.copy(target).add(offset.setLength(d));
-      }
+      // Pellizco (en Chrome llega como rueda con Ctrl): hacia fuera acerca.
+      pinchZoom(Math.exp(e.deltaY * 0.01));
     } else if (e.shiftKey) {
       // Mayús + dos dedos: desplazar la vista.
       const h = renderer.domElement.clientHeight || 1;
