@@ -941,8 +941,15 @@
   // En WebKit (la app del Mac) el pellizco no llega como rueda: llega como
   // gesto, con la escala acumulada desde que se posan los dedos.
   let gestureScale = 1;
+  // Si la app ya manda el pellizco (iris.pinch), el gesto de WebKit no
+  // vuelve a acercar.
+  let hostPinchAt = 0;
   const onGesture = (e) => {
     if (camView || fly || !controls.enabled) return;
+    if (performance.now() - hostPinchAt < 400) {
+      e.preventDefault();
+      return;
+    }
     e.preventDefault();
     e.stopImmediatePropagation();
     if (e.type === 'gesturestart') {
@@ -3776,6 +3783,13 @@
   }
 
   window.iris = {
+    // El pellizco del trackpad, desde la app (UI.10): en el Mac, Flutter se
+    // queda el gesto y lo manda aquí con su factor (k < 1 acerca).
+    pinch(k) {
+      if (camView || fly || !controls.enabled) return;
+      hostPinchAt = performance.now();
+      pinchZoom(k);
+    },
     // Una pieza soltada desde la biblioteca (UI.7): el punto del suelo bajo
     // (x, y) del visor, como si se hubiera tocado al colocar.
     placeAtScreen(x, y) {

@@ -993,6 +993,9 @@ class _Plan3dViewState extends State<Plan3dView> {
     await _pushSelection();
   }
 
+  /// La escala del pellizco del trackpad en curso.
+  double _pinchScale = 1;
+
   Future<void> _call(String js) async => _web?.evaluateJavascript(source: js);
 
   void _setView(String v) {
@@ -2089,23 +2092,33 @@ class _Plan3dViewState extends State<Plan3dView> {
         if (InAppWebViewPlatform.instance == null)
           const ColoredBox(color: Color(0xFF15171A), child: SizedBox.expand())
         else
-          InAppWebView(
-            initialFile: Plan3dView.asset,
-            initialSettings: InAppWebViewSettings(
-              isInspectable: kDebugMode,
-              transparentBackground: false,
-              disableContextMenu: true,
-              supportZoom: false,
-              allowFileAccessFromFileURLs: true,
-              allowUniversalAccessFromFileURLs: true,
-            ),
-            onWebViewCreated: (controller) {
-              _web = controller;
-              controller.addJavaScriptHandler(
-                handlerName: 'iris',
-                callback: _onMessage,
-              );
+          // El pellizco del trackpad del Mac llega a Flutter, no a la web:
+          // se le pasa al visor (UI.10).
+          Listener(
+            onPointerPanZoomStart: (_) => _pinchScale = 1,
+            onPointerPanZoomUpdate: (e) {
+              final k = _pinchScale / e.scale;
+              _pinchScale = e.scale;
+              if ((k - 1).abs() > 0.001) _call('iris.pinch($k);');
             },
+            child: InAppWebView(
+              initialFile: Plan3dView.asset,
+              initialSettings: InAppWebViewSettings(
+                isInspectable: kDebugMode,
+                transparentBackground: false,
+                disableContextMenu: true,
+                supportZoom: false,
+                allowFileAccessFromFileURLs: true,
+                allowUniversalAccessFromFileURLs: true,
+              ),
+              onWebViewCreated: (controller) {
+                _web = controller;
+                controller.addJavaScriptHandler(
+                  handlerName: 'iris',
+                  callback: _onMessage,
+                );
+              },
+            ),
           ),
         if (widget.editing case final edit?)
           Positioned(
