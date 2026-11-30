@@ -1046,7 +1046,7 @@ class _ElementPanelState extends State<_ElementPanel> {
                   Icon(Icons.delete_outline, color: palette.error, size: 16),
                   const SizedBox(width: 8),
                   Text(
-                    'Eliminar',
+                    'Borrar',
                     style: AppTypography.bodyMedium(
                       palette,
                     ).copyWith(color: palette.error),

@@ -18,6 +18,7 @@ import '../../core/sync/live_editing.dart';
 import '../../core/sync/realtime_hub.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_layout.dart';
+import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/utils/project_color_scheme.dart';
@@ -60,7 +61,6 @@ import 'plan_elevation_screen.dart';
 import 'plan_guide.dart';
 import 'plan_image_widgets.dart';
 import 'plan_images.dart';
-import 'plan_item_actions.dart' show PlanMenuRow;
 import 'plan_sketch.dart' show moveDrawingToFreehandSketch;
 import 'plan_data.dart';
 import 'plan_sketch_promote.dart';
@@ -102,7 +102,6 @@ import '../locations/location_scan_service.dart';
 import 'plan_element_compat.dart';
 import 'plan_element_compat_panel.dart';
 import '../luka_export/luka_light_mapping.dart';
-import 'light_grid_tile.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/settings/app_prefs.dart';
 import '../settings/settings_launcher.dart';
@@ -117,7 +116,9 @@ import 'rig/plan_resize.dart';
 import 'rig/plan_3d_gizmo_bar.dart';
 import '../iris_stage/studio/stage_dock.dart';
 import '../iris_stage/studio/stage_dock_view.dart';
+import '../iris_stage/studio/stage_icons.dart';
 import '../iris_stage/studio/stage_layouts.dart';
+import '../iris_stage/studio/stage_rail.dart';
 import 'rig/plan_3d_edit.dart';
 import 'rig/stage_light_desk.dart';
 import '../iris_stage/studio/stage_library.dart';
@@ -145,7 +146,6 @@ import 'env_scope_dialog.dart';
 import 'group_light.dart';
 
 part 'camera_plan_editor_toolbar.dart';
-part 'camera_plan_editor_add_sheet.dart';
 part 'camera_plan_editor_panel.dart';
 part 'camera_plan_editor_light_use.dart';
 part 'camera_plan_editor_load.dart';
@@ -153,6 +153,8 @@ part 'camera_plan_editor_save.dart';
 part 'camera_plan_editor_gestures.dart';
 part 'camera_plan_editor_keys.dart';
 part 'camera_plan_editor_studio.dart';
+part 'camera_plan_editor_touch.dart';
+part 'camera_plan_editor_header.dart';
 
 class CameraPlanEditor extends ConsumerStatefulWidget {
   final int projectId;
@@ -560,6 +562,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
     final level = _activeLevelM;
     return level == null ? shown : PlanLevels.upTo(shown, level);
   }
+
   late bool _colorByType = AppPrefs.instance.get(_colorByTypeKey);
   late bool _showNames = AppPrefs.instance.get(_namesKey);
 
@@ -573,9 +576,6 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
   void _onThumbs() {
     if (mounted) setState(() {});
   }
-
-  /// La lista de elementos, junto a la planta.
-  bool _showOutliner = false;
 
   /// Elementos ocultos desde la lista (solo en esta sesión).
   final Set<PlanElement> _hiddenElements = {};
@@ -603,38 +603,6 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
     onToggleHidden: _toggleHidden,
     onClose: onClose,
   );
-
-  /// En el Mac (ancho), la lista va acoplada junto a la planta; en el iPad
-  /// en vertical, en una hoja desde abajo.
-  void _toggleOutliner() {
-    if (_wide) {
-      _toggleDockTab(StageTabs.scene);
-      return;
-    }
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheet) => SizedBox(
-        height: MediaQuery.sizeOf(sheet).height * 0.75,
-        child: StatefulBuilder(
-          builder: (_, refresh) => PlanOutliner(
-            elements: _elements,
-            selected: _selected,
-            hidden: _hiddenElements,
-            onSelect: (el) {
-              Navigator.of(sheet).pop();
-              _selectFrom3d(el);
-            },
-            onToggleHidden: (el) {
-              _toggleHidden(el);
-              refresh(() {});
-            },
-            onClose: () => Navigator.of(sheet).pop(),
-          ),
-        ),
-      ),
-    );
-  }
 
   /// Lecturas de diafragma bajo cada actor.
   late bool _showReadings = _planPrefs.readings;
@@ -731,6 +699,43 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
   Offset? _rightDownCanvas;
   bool _rightPanned = false;
   double _pinchScale = 1;
+
+  /// Dos dedos en la pantalla: la vista se pellizca y se desplaza, y no se
+  /// mueve nada hasta levantar todos los dedos (UI.8).
+  bool _twoFinger = false;
+
+  /// Un dedo arrastra una pieza, dibuja o marca (lo de siempre).
+  bool _oneFingerDrag = false;
+
+  /// Dónde se puso el dedo: el arrastre empieza ahí, no donde el
+  /// reconocedor lo da por arrastre (unos 18 px después), o las asas
+  /// pequeñas se escapan.
+  Offset _downLocal = Offset.zero;
+  Offset _downGlobal = Offset.zero;
+  Offset _scaleLast = Offset.zero;
+
+  // El estudio táctil (UI.8), por debajo de 1100 de ancho.
+  /// El panel del raíl abierto (Herramientas, En la escena…).
+  String? _touchPanel;
+
+  /// El panel fijado a un lado, sin tapar la planta.
+  bool _touchPinned = false;
+
+  /// El visor junto a la planta en el iPad: el 3D o «Por la cámara». Sigue
+  /// abierto al pasar a otra planta desde el 3D (ED.3).
+  late String? _touchSecond = _keep3d ? StageTabs.view3d : null;
+
+  /// La parte de la planta en la pantalla partida.
+  double _touchSplit = 0.55;
+
+  /// El visor del iPhone: planta, 3D o por la cámara.
+  String _narrowView = StageTabs.plan;
+
+  /// Detalles cerrado para esta selección (vuelve con otra).
+  Object? _detailsClosedFor;
+
+  /// Detalles abierto a mano desde el raíl, sin nada elegido.
+  bool _detailsForced = false;
 
   /// Lo copiado, compartido entre plantas mientras dure la sesión.
   static String? _clipboard;
@@ -907,7 +912,6 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
     _canvasFocus.dispose();
     super.dispose();
   }
-
 
   /// Pone un esquema de luz al plano o, en una secuencia, a su tramo.
   Future<void> _assignSetup(Shot shot, int? setupId) async {
@@ -1228,7 +1232,6 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
   /// Capas de una planta de antes cuyos elementos acaban de recibir
   /// identificador al cargarla: se guardan una vez ([_saveNewUids]).
   Set<PlanLayer> _uidsToSave = const {};
-
 
   /// Planos del set sin esquema de luz cuyas cámaras se ven aquí.
   Set<int> _unlitShots = const {};
@@ -3073,11 +3076,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
   /// caen dentro pasan a sus cotas y se quitan de la planta.
   Future<void> _addTerrain(Offset from, Offset to) async {
     final terrain = ArchTerrain.create(from, to, _metersPerUnit);
-    final taken = ArchTerrain.absorb(
-      terrain,
-      _visibleElements,
-      _metersPerUnit,
-    );
+    final taken = ArchTerrain.absorb(terrain, _visibleElements, _metersPerUnit);
     await _addElement(terrain, keepPosition: true, select: false);
     if (!mounted || taken.isEmpty) return;
     setState(() {
@@ -3168,8 +3167,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
       PlanLevel.set(el, level);
     }
     // Una escalera nace salvando hasta el nivel de arriba.
-    if (ArchStair.isStair(el) &&
-        ArchStair.shape(el) != StairShape.ramp) {
+    if (ArchStair.isStair(el) && ArchStair.shape(el) != StairShape.ramp) {
       final storeys = _storeys;
       final from = PlanLevels.storeyOf(el, storeys);
       if (PlanLevels.riseToNext(from, storeys) case final rise?) {
@@ -3539,11 +3537,6 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
 
   // ── 3D ────────────────────────────────────────────────────────────────────
 
-  /// El 3D: en el Mac, un panel junto a la planta que se abre y se cierra;
-  /// en el iPad, su propia pantalla. Sigue abierto al pasar a otra planta
-  /// (ED.3): se trabaja en el 3D sin volver al 2D.
-  late bool _show3d = _keep3d;
-
   /// El modo de IRIS Stage (UI.2) y el layout de su dock (UI.1), en el
   /// estudio (Mac y iPad en horizontal).
   late StageWorkspace _mode = StageWorkspace.forScope(
@@ -3671,12 +3664,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
           ArchitectureType.window,
           ArchitectureType.opening,
         ])
-          item(
-            'Huecos',
-            type.label,
-            type.icon,
-            () => _addArchitecture(type),
-          ),
+          item('Huecos', type.label, type.icon, () => _addArchitecture(type)),
       ],
       duplicate: _selection.isEmpty ? null : _duplicateSelection,
       delete: _selection.isEmpty ? null : _deleteSelected,
@@ -3729,13 +3717,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
   String get _planName =>
       _linkedSet?.locationName ?? _linkedSite?.name ?? 'planta';
 
-  void _toggle3d() {
-    if (_wide) {
-      _toggleDockTab(StageTabs.view3d);
-      return;
-    }
-    _open3dScreen();
-  }
+  void _toggle3d() => _toggleDockTab(StageTabs.view3d);
 
   /// El 3D a pantalla entera, con todas sus opciones.
   void _open3dScreen() {
@@ -4248,49 +4230,6 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
     );
   }
 
-  void _showAddMenu() {
-    final palette = context.palette;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: palette.surface,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (ctx) => _AddElementSheet(
-        palette: palette,
-        wallsToEnvironment: _linkedSet != null && _linkedSite != null
-            ? _wallsToEnvironment
-            : null,
-        onWallsToEnvironment: (v) => _wallsToEnvironment = v,
-        onAddCamera: () {
-          Navigator.pop(ctx);
-          _addCamera();
-        },
-        onAddActor: (color) {
-          Navigator.pop(ctx);
-          _addActor(color);
-        },
-        onAddLight: (type) {
-          Navigator.pop(ctx);
-          _addLight(type);
-        },
-        onAddProp: (type) {
-          Navigator.pop(ctx);
-          _addProp(type);
-        },
-        onAddArchitecture: (type) {
-          Navigator.pop(ctx);
-          _addArchitecture(type);
-        },
-        onAddHall: () {
-          Navigator.pop(ctx);
-          _openHallBuilder();
-        },
-      ),
-    );
-  }
-
   void _toggleLayer(PlanLayer layer) {
     setState(() {
       if (!_hiddenLayers.remove(layer)) _hiddenLayers.add(layer);
@@ -4454,29 +4393,6 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
 
   /// «Vaciar planta»: cada capa abierta se puede empezar de cero. Lo
   /// vaciado va a la Papelera de plantas.
-  Widget _addImageMenu(AppPalette palette) => PopupMenuButton<String>(
-    tooltip: 'Poner una imagen en la planta',
-    icon: Icon(
-      Icons.add_photo_alternate_outlined,
-      color: palette.textSecondary,
-    ),
-    onSelected: _onAddImage,
-    itemBuilder: (_) => [
-      PopupMenuItem(
-        value: 'paste',
-        child: PlanMenuRow('Pegar imagen', '${modKey}V'),
-      ),
-      const PopupMenuItem(value: 'moodboard', child: Text('Del moodboard…')),
-      if (_isShotMode)
-        PopupMenuItem(
-          value: 'storyboard',
-          enabled: _shot?.storyboardImagePath != null,
-          child: const Text('Storyboard de este plano'),
-        ),
-      const PopupMenuItem(value: 'file', child: Text('Archivo…')),
-    ],
-  );
-
   Future<void> _showElevation() async {
     final info = await _sheetInfo();
     if (!mounted) return;
@@ -4542,123 +4458,14 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
     );
   }
 
-  /// Barra de arriba en el iPhone: imagen, 3D, encajar y el resto en «Más».
-  /// Guardar va en la barra de abajo. Vaciar la planta, atajos y ajustes se
-  /// quedan para el iPad y el Mac (edición ligera, PLAN_IPHONE).
-  List<Widget> _compactActions(AppPalette palette) {
-    PopupMenuItem<VoidCallback> item(
-      String label,
-      IconData icon,
-      VoidCallback? onTap, {
-      bool on = false,
-    }) => PopupMenuItem<VoidCallback>(
-      value: onTap,
-      enabled: onTap != null,
-      child: ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        leading: Icon(icon, color: on ? palette.accent : null),
-        title: Text(label),
-      ),
-    );
-
-    return [
-      _addImageMenu(palette),
-      IconButton(
-        tooltip: '3D',
-        icon: Icon(
-          Icons.threed_rotation,
-          color: _show3d ? palette.accent : palette.textSecondary,
-        ),
-        onPressed: _toggle3d,
-      ),
-      IconButton(
-        tooltip: 'Encajar todo',
-        icon: Icon(Icons.fit_screen_outlined, color: palette.textSecondary),
-        onPressed: _fitAll,
-      ),
-      PopupMenuButton<VoidCallback>(
-        tooltip: 'Más',
-        icon: Icon(Icons.more_vert, color: palette.textSecondary),
-        onSelected: (action) => action(),
-        itemBuilder: (_) => [
-          item('Deshacer', Icons.undo, _undoStack.isEmpty ? null : _undo),
-          item('Rehacer', Icons.redo, _redoStack.isEmpty ? null : _redo),
-          const PopupMenuDivider(),
-          for (final view in LightView.values)
-            item(
-              'Luz: ${view.label.toLowerCase()}',
-              view == LightView.camera
-                  ? Icons.camera_outlined
-                  : Icons.visibility_outlined,
-              () => setState(() => _lightView = view),
-              on: view == _lightView,
-            ),
-          item(
-            _exposureMap ? 'Volver a los haces de luz' : 'Mapa de exposición',
-            Icons.gradient,
-            () => setState(() => _exposureMap = !_exposureMap),
-            on: _exposureMap,
-          ),
-          item(
-            _showReadings
-                ? 'Ocultar lecturas de los actores'
-                : 'Mostrar lecturas de los actores',
-            Icons.speed_outlined,
-            () => setState(() => _showReadings = !_showReadings),
-            on: _showReadings,
-          ),
-          item(
-            _gearLabels ? 'Quitar rótulos de equipo' : 'Rótulos de equipo',
-            Icons.sell_outlined,
-            () => setState(() => _gearLabels = !_gearLabels),
-            on: _gearLabels,
-          ),
-          item(
-            _snap ? 'Desactivar el imán' : 'Activar el imán',
-            Icons.grid_goldenratio,
-            () => setState(() => _snap = !_snap),
-            on: _snap,
-          ),
-          const PopupMenuDivider(),
-          item('Alzado y perfil', Icons.view_in_ar_outlined, _showElevation),
-          item(
-            'Hoja de luz (PDF)',
-            Icons.picture_as_pdf_outlined,
-            _exportLightSheet,
-          ),
-          item(
-            'Renumerar focos',
-            Icons.format_list_numbered,
-            _renumberLights,
-          ),
-          if (_isShotMode && _shot != null)
-            item(
-              'Bocetos de planta del plano',
-              Icons.image_outlined,
-              () => showShotImageMenu(
-                context,
-                _shot!,
-                target: ShotImageTarget.planSketch,
-              ),
-            ),
-          if (!_isShotMode && _linkedSet != null)
-            item(
-              'Asociar planos a «${_linkedSet!.locationName}»',
-              Icons.playlist_add_check,
-              _associateToLinkedSet,
-            ),
-        ],
-      ),
-    ];
-  }
-
-  Widget _clearPlanMenu(AppPalette palette) {
+  /// Lo que se puede vaciar de esta planta: el entorno, el set, la luz o
+  /// el plano.
+  List<(FloorPlanScope, int, String, String)> _clearOptions() {
     final site = _linkedSite;
     final set = _linkedSet;
     final setup = _lightSetup;
     final siteId = site?.id ?? widget.siteId;
-    final options = <(FloorPlanScope, int, String, String)>[
+    return [
       if (siteId != null)
         (
           FloorPlanScope.site,
@@ -4683,31 +4490,23 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
           'Vaciar las cámaras y actores del plano…',
         ),
     ];
-    if (options.isEmpty) return const SizedBox.shrink();
-    return PopupMenuButton<int>(
-      tooltip: 'Vaciar planta',
-      icon: Icon(Icons.layers_clear_outlined, color: palette.textSecondary),
-      onSelected: (i) async {
-        final (scope, id, name, _) = options[i];
-        final cleared = await confirmClearPlan(
-          context,
-          ref.read(databaseProvider),
-          scope: scope,
-          id: id,
-          name: name,
-          // «Deshacer» devuelve la planta: hay que volver a leerla, o lo
-          // siguiente que se guarde la pisaría.
-          onRestored: () {
-            if (mounted) _load();
-          },
-        );
-        if (cleared && mounted) await _load();
+  }
+
+  Future<void> _clearPlan((FloorPlanScope, int, String, String) option) async {
+    final (scope, id, name, _) = option;
+    final cleared = await confirmClearPlan(
+      context,
+      ref.read(databaseProvider),
+      scope: scope,
+      id: id,
+      name: name,
+      // «Deshacer» devuelve la planta: hay que volver a leerla, o lo
+      // siguiente que se guarde la pisaría.
+      onRestored: () {
+        if (mounted) _load();
       },
-      itemBuilder: (_) => [
-        for (final (i, option) in options.indexed)
-          PopupMenuItem(value: i, child: Text(option.$4)),
-      ],
     );
+    if (cleared && mounted) await _load();
   }
 
   /// Con sitio de sobra, la paleta va fija a la izquierda y el panel de
@@ -4722,7 +4521,11 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
         if (mounted) _syncStrip();
       });
     }
-    _wide = MediaQuery.sizeOf(context).width >= 1100;
+    // El dock, en el Mac y Windows con sitio; en el iPad, siempre el raíl
+    // (con el dedo, aunque la pantalla sea ancha).
+    _wide =
+        MediaQuery.sizeOf(context).width >= 1100 &&
+        defaultTargetPlatform != TargetPlatform.iOS;
     final compact = AppLayout.isCompact(context);
     // Otro equipo edita esta planta: aquí no se toca hasta que termine, y
     // al soltarla se vuelve a leer para ver lo que cambió.
@@ -4739,10 +4542,10 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
       });
     });
 
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: palette.background,
       appBar: AppBar(
-        bottom: _wide && !_loading ? _studioModeBar(palette) : null,
+        bottom: _headerBottom(palette, compact: compact),
         backgroundColor: palette.surface,
         title: _isShotMode && _scene != null
             ? Row(
@@ -4791,388 +4594,17 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
                   Text(widget.label, style: AppTypography.titleMedium(palette)),
                 ],
               ),
-        // En el iPhone no caben los ~20 botones (IP.4.1).
-        actions: compact
-            ? _compactActions(palette)
-            : [
-                if (_isShotMode && _shot != null)
-                  IconButton(
-                    tooltip: 'Bocetos de planta del plano (imágenes)',
-                    icon: Icon(
-                      Icons.image_outlined,
-                      color: palette.textSecondary,
-                    ),
-                    onPressed: () => showShotImageMenu(
-                      context,
-                      _shot!,
-                      target: ShotImageTarget.planSketch,
-                    ),
-                  ),
-                if (!_isShotMode && _linkedSet != null)
-                  IconButton(
-                    tooltip: 'Asociar planos a «${_linkedSet!.locationName}»',
-                    icon: Icon(
-                      Icons.playlist_add_check,
-                      color: palette.textSecondary,
-                    ),
-                    onPressed: _associateToLinkedSet,
-                  ),
-                _addImageMenu(palette),
-                _clearPlanMenu(palette),
-                IconButton(
-                  tooltip: 'Deshacer',
-                  icon: const Icon(Icons.undo),
-                  color: palette.textSecondary,
-                  onPressed: _undoStack.isEmpty ? null : _undo,
-                ),
-                IconButton(
-                  tooltip: 'Rehacer',
-                  icon: const Icon(Icons.redo),
-                  color: palette.textSecondary,
-                  onPressed: _redoStack.isEmpty ? null : _redo,
-                ),
-                IconButton(
-                  tooltip: _snap ? 'Imán activado' : 'Imán desactivado',
-                  icon: Icon(
-                    Icons.grid_goldenratio,
-                    color: _snap ? palette.accent : palette.textTertiary,
-                  ),
-                  onPressed: () => setState(() => _snap = !_snap),
-                ),
-                PopupMenuButton<LightView>(
-                  tooltip: 'Luz: ${_lightView.label.toLowerCase()}',
-                  icon: Icon(
-                    _lightView == LightView.camera
-                        ? Icons.camera_outlined
-                        : Icons.visibility_outlined,
-                    color: palette.textSecondary,
-                  ),
-                  initialValue: _lightView,
-                  onSelected: (view) => setState(() => _lightView = view),
-                  itemBuilder: (_) => [
-                    for (final view in LightView.values)
-                      CheckedPopupMenuItem<LightView>(
-                        value: view,
-                        checked: view == _lightView,
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(view.label),
-                          subtitle: Text(switch (view) {
-                            LightView.camera =>
-                              'Como la ve la cámara a ${formatStop(_targetStop)}: '
-                                  'lo que sobra se quema y lo que falta se apaga',
-                            LightView.all =>
-                              'Lo más iluminado al máximo, para ver hasta dónde '
-                                  'llega cada luz',
-                          }),
-                        ),
-                      ),
-                  ],
-                ),
-                IconButton(
-                  tooltip: _wide
-                      ? (_show3d ? 'Cerrar el 3D' : '3D junto a la planta')
-                      : '3D',
-                  icon: Icon(
-                    Icons.threed_rotation,
-                    color: _show3d ? palette.accent : palette.textSecondary,
-                  ),
-                  onPressed: _toggle3d,
-                ),
-                // Alzado y perfil, y la hoja de luz en PDF (LZ.1): un solo
-                // botón, que la barra no da para más.
-                PopupMenuButton<VoidCallback>(
-                  tooltip: 'Alzado y perfil · hoja de luz en PDF',
-                  icon: Icon(
-                    Icons.view_in_ar_outlined,
-                    color: palette.textSecondary,
-                  ),
-                  onSelected: (action) => action(),
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: _showElevation,
-                      child: const ListTile(
-                        dense: true,
-                        leading: Icon(Icons.view_in_ar_outlined),
-                        title: Text('Alzado y perfil'),
-                        subtitle: Text('Verlos y exportar DXF o MVR'),
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: _exportLightSheet,
-                      child: const ListTile(
-                        dense: true,
-                        leading: Icon(Icons.picture_as_pdf_outlined),
-                        title: Text('Hoja de luz (PDF)'),
-                        subtitle: Text('Planta, alzado y perfil a escala'),
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: _renumberLights,
-                      child: const ListTile(
-                        dense: true,
-                        leading: Icon(Icons.format_list_numbered),
-                        title: Text('Renumerar focos'),
-                        subtitle: Text('1, 2, 3… en orden, sin huecos'),
-                      ),
-                    ),
-                  ],
-                ),
-                IconButton(
-                  tooltip: _gearLabels
-                      ? 'Quitar rótulos de equipo'
-                      : 'Rótulos de equipo: unidad, vatios, lúmenes y leyenda',
-                  icon: Icon(
-                    Icons.sell_outlined,
-                    color: _gearLabels ? palette.accent : palette.textSecondary,
-                  ),
-                  onPressed: () => setState(() => _gearLabels = !_gearLabels),
-                ),
-                // Reconocer cada elemento: colores por tipo, nombres y la imagen
-                // de su asset de Unreal (F6.20). Se recuerdan entre sesiones.
-                PopupMenuButton<String>(
-                  tooltip: switch (_activeStorey) {
-                    final st? =>
-                      'Vista · ${PlanLevels.label(st)}: colores, nombres, '
-                          'assets, haces y niveles',
-                    null =>
-                      'Vista: colores por tipo, nombres, assets, haces de '
-                          'luz y niveles',
-                  },
-                  icon: Icon(
-                    Icons.palette_outlined,
-                    color:
-                        _colorByType ||
-                            _showNames ||
-                            _assetView ||
-                            !_showBeams ||
-                            _hiddenClasses.isNotEmpty ||
-                            _activeLevelM != null
-                        ? palette.accent
-                        : palette.textSecondary,
-                  ),
-                  itemBuilder: (_) => [
-                    CheckedPopupMenuItem(
-                      value: 'types',
-                      checked: _colorByType,
-                      child: const Text('Colorear por tipo, con leyenda'),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: 'names',
-                      checked: _showNames,
-                      child: const Text('Nombres'),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: 'assets',
-                      checked: _assetView,
-                      child: const Text('Vista de assets de Unreal'),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: 'beams',
-                      checked: _showBeams,
-                      child: const Text('Haces de luz'),
-                    ),
-                    const PopupMenuDivider(),
-                    PopupMenuItem(
-                      enabled: false,
-                      height: 32,
-                      child: Text(
-                        widget.shotId == null
-                            ? 'Se ve en la planta de luz'
-                            : 'Se ve en la planta de cámara',
-                        style: AppTypography.caption(palette),
-                      ),
-                    ),
-                    for (final c in PlanClass.values)
-                      CheckedPopupMenuItem(
-                        value: 'class:${c.name}',
-                        checked: !_hiddenClasses.contains(c),
-                        child: Text(c.label),
-                      ),
-                    // Niveles de la localización (AM.6): ver uno, todos o
-                    // añadir uno encima.
-                    const PopupMenuDivider(),
-                    PopupMenuItem(
-                      enabled: false,
-                      height: 32,
-                      child: Text(
-                        'Niveles',
-                        style: AppTypography.caption(palette),
-                      ),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: 'level:all',
-                      checked: _activeLevelM == null,
-                      child: const Text('Todos los niveles'),
-                    ),
-                    for (final st in _storeys.reversed)
-                      CheckedPopupMenuItem(
-                        value: 'level:${st.elevationM}',
-                        checked: _activeStorey?.elevationM == st.elevationM,
-                        child: Text(PlanLevels.label(st)),
-                      ),
-                    const PopupMenuItem(
-                      value: 'level:add',
-                      child: Text('Añadir un nivel encima'),
-                    ),
-                  ],
-                  onSelected: (v) {
-                    if (v.startsWith('level:')) {
-                      final what = v.substring('level:'.length);
-                      if (what == 'all') return _showLevel(null);
-                      if (what == 'add') {
-                        unawaited(_addStorey());
-                        return;
-                      }
-                      return _showLevel(double.parse(what));
-                    }
-                    switch (v) {
-                      case 'types':
-                        setState(() => _colorByType = !_colorByType);
-                        _setViewPref(_colorByTypeKey, _colorByType);
-                      case 'names':
-                        setState(() => _showNames = !_showNames);
-                        _setViewPref(_namesKey, _showNames);
-                      case 'assets':
-                        setState(() => _assetView = !_assetView);
-                        _setViewPref(_assetViewKey, _assetView);
-                      case 'beams':
-                        setState(() => _showBeams = !_showBeams);
-                        _setViewPref(_beamsKey, _showBeams);
-                      default:
-                        final c = PlanClass.values.asNameMap()[v.substring(
-                          v.indexOf(':') + 1,
-                        )];
-                        if (c != null) _toggleClass(c);
-                    }
-                  },
-                ),
-                IconButton(
-                  tooltip: 'Biblioteca de Unreal: poner un asset en la planta',
-                  icon: Icon(
-                    Icons.collections_outlined,
-                    color: palette.textSecondary,
-                  ),
-                  onPressed: () => UnrealLibraryScreen.open(
-                    context,
-                    projectId: widget.projectId,
-                    onPlace: _placeFromLibrary,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Lista de elementos',
-                  icon: Icon(
-                    Icons.format_list_bulleted,
-                    color: _showOutliner
-                        ? palette.accent
-                        : palette.textSecondary,
-                  ),
-                  onPressed: _toggleOutliner,
-                ),
-                IconButton(
-                  tooltip: _exposureMap
-                      ? 'Volver a los haces de luz'
-                      : 'Mapa de exposición',
-                  icon: Icon(
-                    Icons.gradient,
-                    color: _exposureMap
-                        ? palette.accent
-                        : palette.textSecondary,
-                  ),
-                  onPressed: () => setState(() => _exposureMap = !_exposureMap),
-                ),
-                IconButton(
-                  tooltip: _showReadings
-                      ? 'Ocultar lecturas de los actores'
-                      : 'Mostrar lecturas de los actores',
-                  icon: Icon(
-                    Icons.speed_outlined,
-                    color: _showReadings
-                        ? palette.accent
-                        : palette.textTertiary,
-                  ),
-                  onPressed: () =>
-                      setState(() => _showReadings = !_showReadings),
-                ),
-                if (widget.shotId != null || _lightSetup != null)
-                  IconButton(
-                    tooltip: 'Sección para documentos',
-                    icon: Icon(Icons.crop_free, color: palette.textSecondary),
-                    onPressed: _pickDocumentSection,
-                  ),
-                IconButton(
-                  tooltip: 'Guardar',
-                  icon: Icon(Icons.save_outlined, color: palette.textSecondary),
-                  onPressed: _saveCurrentPlan,
-                ),
-                IconButton(
-                  tooltip: 'Atajos',
-                  icon: Icon(
-                    Icons.keyboard_outlined,
-                    color: palette.textSecondary,
-                  ),
-                  onPressed: _showShortcuts,
-                ),
-                ScreenSettingsButton(
-                  sectionId: SettingsSectionIds.cameraPlan,
-                  projectId: widget.projectId,
-                ),
-                IconButton(
-                  tooltip: 'Encajar todo (${modKey}0)',
-                  icon: Icon(
-                    Icons.fit_screen_outlined,
-                    color: palette.textSecondary,
-                  ),
-                  onPressed: _fitAll,
-                ),
-                IconButton(
-                  tooltip: 'Alejar',
-                  icon: Icon(Icons.remove, color: palette.textSecondary),
-                  onPressed: () => _zoomBy(-0.1),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: ListenableBuilder(
-                    listenable: _canvasView,
-                    builder: (context, _) => Text(
-                      '${(_scale * 100).round()}%',
-                      style: AppTypography.caption(palette),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Acercar',
-                  icon: Icon(Icons.add, color: palette.textSecondary),
-                  onPressed: () => _zoomBy(0.1),
-                ),
-              ],
+        // Una sola fila (UI.8): lo demás va en los menús.
+        actions: _loading ? null : _headerActions(palette, compact: compact),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _LiveLock(
               device: blocker,
-              child: _wide
-                  ? _buildStudio(palette)
-                  : Column(
-                      children: [
-                        ..._planBars(palette),
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Expanded(child: _planCanvas(palette)),
-                              ..._detailsPanel(palette),
-                            ],
-                          ),
-                        ),
-                        _BottomToolbar(
-                          palette: palette,
-                          onAdd: _showAddMenu,
-                          onSave: _saveCurrentPlan,
-                        ),
-                      ],
-                    ),
+              child: _wide ? _buildStudio(palette) : _buildTouchStudio(palette),
             ),
     );
+    if (!_systemMenus) return scaffold;
+    return PlatformMenuBar(menus: _platformMenus(_menuTree()), child: scaffold);
   }
 }

@@ -193,7 +193,7 @@ class _LocationScanPanelState extends ConsumerState<LocationScanPanel> {
         const SizedBox(height: AppSpacing.xs),
         Text(
           'Un solo scan alimenta la planta cenital, la vista 3D, '
-          'Unreal + LUKA y Cine Tracer.',
+          'IRIS Stage (y Unreal) y Cine Tracer.',
           style: AppTypography.caption(palette),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -342,7 +342,7 @@ class _LocationScanPanelState extends ConsumerState<LocationScanPanel> {
             ),
             _DestinationChip(
               icon: Icons.view_in_ar_outlined,
-              label: 'Unreal + LUKA',
+              label: 'IRIS Stage',
               onTap: () async {
                 final db = ref.read(databaseProvider);
                 final project = await db.getProject(widget.projectId);

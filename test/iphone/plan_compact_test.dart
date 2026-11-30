@@ -72,9 +72,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
   }
 
-  testWidgets('el editor cabe a 390: lo secundario va en «Más»', (
-    tester,
-  ) async {
+  testWidgets('el editor cabe a 390: una fila arriba, el modo debajo, el '
+      'raíl abajo y lo demás en «⋯» (UI.8)', (tester) async {
     iphone(tester);
     await seed(tester);
     await tester.pumpWidget(
@@ -89,20 +88,37 @@ void main() {
     await settle(tester);
     expect(tester.takeException(), isNull, reason: 'sin desbordes');
 
-    // Arriba solo lo de consulta; el resto, en el menú.
-    expect(find.byTooltip('3D'), findsOneWidget);
-    expect(find.byTooltip('Mapa de exposición'), findsNothing);
-    await tester.tap(find.byTooltip('Más'));
+    // Arriba: deshacer, guardar y «⋯»; el modo, en su fila.
+    expect(find.byKey(const ValueKey('plan-save')), findsOneWidget);
+    expect(find.byKey(const ValueKey('stage-mode')), findsOneWidget);
+    // El raíl de abajo abre Herramientas como hoja.
+    await tester.tap(find.byKey(const ValueKey('stage-rail-tools')));
     await settle(tester);
-    expect(find.text('Mapa de exposición'), findsOneWidget);
-    expect(find.text('Alzado y perfil'), findsOneWidget);
+    expect(find.byKey(const ValueKey('stage-panel-tools')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('stage-panel-close-tools')));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('stage-panel-tools')), findsNothing);
 
-    // Una opción del menú hace lo mismo que su botón.
-    await tester.tap(find.text('Mapa de exposición'));
+    // Falso color, en «⋯» › Ver.
+    Future<void> openView() async {
+      await tester.tap(find.byKey(const ValueKey('stage-more')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('stage-menu-view')));
+      await settle(tester);
+    }
+
+    await openView();
+    await tester.tap(find.byKey(const ValueKey('stage-view-falsecolor')).first);
     await settle(tester);
-    await tester.tap(find.byTooltip('Más'));
-    await settle(tester);
-    expect(find.text('Volver a los haces de luz'), findsOneWidget);
+    await openView();
+    expect(
+      tester
+          .widget<CheckboxMenuButton>(
+            find.byKey(const ValueKey('stage-view-falsecolor')).first,
+          )
+          .value,
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
 
     await unmount(tester);

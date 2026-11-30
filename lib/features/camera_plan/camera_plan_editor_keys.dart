@@ -144,7 +144,7 @@ extension _EditorKeys on _CameraPlanEditorState {
         PopupMenuItem(
           value: 'delete',
           enabled: has,
-          child: const Text('Eliminar   ⌫'),
+          child: const Text('Borrar   ⌫'),
         ),
       ],
     );
@@ -184,10 +184,13 @@ extension _EditorKeys on _CameraPlanEditorState {
         '${modKey}C / ${modKey}X / ${modKey}V (pega bajo el cursor)',
       ),
       ('Duplicar', '${modKey}D'),
-      ('Eliminar', '⌫'),
+      ('Borrar', '⌫'),
       ('Mover 1 cm / 10 cm', 'Flechas / ⇧ + flechas'),
-      ('Girar 15°', 'R / ⇧R (al arrastrar el asa, ⇧ va de 15 en 15)'),
-      ('Herramientas', 'V mover · W pared · M medir · Esc soltar'),
+      ('Girar 15°', '[ / ] (al arrastrar el aro, ⇧ va de 15 en 15)'),
+      ('Gizmo', 'Q seleccionar · W mover · E girar · R medidas y escala'),
+      ('Herramientas', '⇧W pared · M medir · U usar en el plano · Esc soltar'),
+      ('Modo', '1 Arquitectura · 2 Cámara y luz'),
+      ('Posición del plano', '⌥1 a ⌥9'),
       ('Plano anterior / siguiente', '$modKey← / $modKey→'),
     ];
     final palette = context.palette;
@@ -263,7 +266,7 @@ extension _EditorKeys on _CameraPlanEditorState {
         _setTool(PlanTool.measure),
     // Usar o dejar de usar en este plano los focos elegidos (PL.1).
     const SingleActivator(LogicalKeyboardKey.keyU): _toggleSelectedUse,
-    // 1 a 9: qué posición del plano se ve y, si el elegido la tiene, su
+    // ⌥1 a ⌥9: qué posición del plano se ve y, si el elegido la tiene, su
     // marca (PL.6).
     for (final (i, key) in const [
       LogicalKeyboardKey.digit1,
@@ -276,7 +279,12 @@ extension _EditorKeys on _CameraPlanEditorState {
       LogicalKeyboardKey.digit8,
       LogicalKeyboardKey.digit9,
     ].indexed)
-      SingleActivator(key): () => _showPosition(i),
+      SingleActivator(key, alt: true): () => _showPosition(i),
+    // 1 y 2: el modo, en todo el estudio (UI.8).
+    const SingleActivator(LogicalKeyboardKey.digit1): () =>
+        _setMode(StageWorkspace.architecture),
+    const SingleActivator(LogicalKeyboardKey.digit2): () =>
+        _setMode(StageWorkspace.cameraLight),
     for (final (meta, control) in const [(true, false), (false, true)]) ...{
       SingleActivator(
         LogicalKeyboardKey.arrowLeft,

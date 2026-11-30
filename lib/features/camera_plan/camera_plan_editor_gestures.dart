@@ -223,6 +223,62 @@ extension _EditorGestures on _CameraPlanEditorState {
     return hit != null && _canMark(hit) ? hit : null;
   }
 
+  /// Empieza un gesto en la planta (UI.8). Con un dedo (o el ratón) es el
+  /// arrastre de siempre; con dos, la vista. Al poner o quitar un dedo el
+  /// reconocedor vuelve a empezar: tras un pellizco, el dedo que queda no
+  /// arrastra nada.
+  void _onScaleStart(ScaleStartDetails d) {
+    if (d.pointerCount >= 2) {
+      _twoFinger = true;
+      _pinchScale = 1;
+      return;
+    }
+    if (_twoFinger) return;
+    // El botón central y el derecho mueven la vista (el Listener de la
+    // planta): no arrastran piezas.
+    if (_middlePan || _rightDown != null) return;
+    _oneFingerDrag = true;
+    _scaleLast = _downGlobal;
+    _onPanStart(
+      DragStartDetails(
+        globalPosition: _downGlobal,
+        localPosition: _downLocal,
+        kind: d.kind,
+      ),
+    );
+  }
+
+  void _onScaleUpdate(ScaleUpdateDetails d) {
+    if (_twoFinger) {
+      if (d.pointerCount >= 2 && d.scale != _pinchScale) {
+        _zoomAt(d.localFocalPoint, d.scale / _pinchScale);
+        _pinchScale = d.scale;
+      }
+      _canvasOffset += d.focalPointDelta;
+      return;
+    }
+    if (!_oneFingerDrag) return;
+    // Desde donde se puso el dedo: el primer paso lleva lo que se movió
+    // antes de reconocerse el arrastre.
+    final delta = d.focalPoint - _scaleLast;
+    _scaleLast = d.focalPoint;
+    _onPanUpdate(
+      DragUpdateDetails(
+        globalPosition: d.focalPoint,
+        localPosition: d.localFocalPoint,
+        delta: delta,
+      ),
+    );
+  }
+
+  void _onScaleEnd(ScaleEndDetails d) {
+    if (_oneFingerDrag) {
+      _oneFingerDrag = false;
+      unawaited(_onPanEnd(DragEndDetails(velocity: d.velocity)));
+    }
+    if (d.pointerCount == 0) _twoFinger = false;
+  }
+
   void _onPanStart(DragStartDetails d) {
     _canvasFocus.requestFocus();
     final canvasPos = _toCanvasCoords(d.localPosition);
@@ -386,8 +442,8 @@ extension _EditorGestures on _CameraPlanEditorState {
     if (_brushing && brush != null && terrain != null) {
       // Cuanto más se mueve el dedo, más trabaja: una pasada de un radio
       // aplica la fuerza entera.
-      final moved = (canvasPos - (_brushLast ?? canvasPos)).distance *
-          _metersPerUnit;
+      final moved =
+          (canvasPos - (_brushLast ?? canvasPos)).distance * _metersPerUnit;
       _brushLast = canvasPos;
       _updateDrag(
         () => ArchTerrain.stroke(
@@ -653,7 +709,8 @@ extension _EditorGestures on _CameraPlanEditorState {
     final gizmo = _gizmoDrag;
     // Mover con las flechas del gizmo se guarda como un arrastre.
     final dragged =
-        _dragging ?? (gizmo != null && gizmo.moves ? gizmo.elements.first : null);
+        _dragging ??
+        (gizmo != null && gizmo.moves ? gizmo.elements.first : null);
     final wasHandle = _segmentHandle != null;
     _dragDirty = false;
     _dragging = null;

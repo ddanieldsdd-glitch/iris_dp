@@ -99,8 +99,9 @@ class _StageDockViewState extends State<StageDockView> {
                   },
                   onPanEnd: (_) => widget.onChanged(_layout),
                   child: SizedBox(
-                    width: horizontal ? 5 : null,
-                    height: horizontal ? null : 5,
+                    // 12 de alcance para el dedo; la raya sigue fina.
+                    width: horizontal ? 12 : null,
+                    height: horizontal ? null : 12,
                     child: Center(
                       child: Container(
                         width: horizontal ? 1 : null,
@@ -307,9 +308,12 @@ class _TabChip extends StatelessWidget {
             const SizedBox(width: 2),
             InkResponse(
               key: ValueKey('dock-close-${tab.id}'),
-              radius: 10,
+              radius: 16,
               onTap: onClose,
-              child: Icon(Icons.close, size: 12, color: palette.textTertiary),
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Icon(Icons.close, size: 14, color: palette.textTertiary),
+              ),
             ),
           ],
         ],

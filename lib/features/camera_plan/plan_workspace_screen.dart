@@ -1137,15 +1137,16 @@ class _StripShotCard extends StatelessWidget {
                             InkWell(
                               key: ValueKey('strip-link-${shot.id}'),
                               onTap: onToggleLink,
+                              // Más alcance para el dedo (UI.8).
                               child: Padding(
-                                padding: const EdgeInsets.only(top: 3),
+                                padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
                                 child: Text(
                                   linked ? 'Desvincular' : 'Vincular',
                                   style: TextStyle(
                                     color: linked
                                         ? palette.success
                                         : palette.accent,
-                                    fontSize: 10,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -1155,13 +1156,14 @@ class _StripShotCard extends StatelessWidget {
                             InkWell(
                               key: ValueKey('strip-add-camera-${shot.id}'),
                               onTap: onAddCamera,
+                              // Más alcance para el dedo (UI.8).
                               child: Padding(
-                                padding: const EdgeInsets.only(top: 3),
+                                padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
                                 child: Text(
                                   '+ cámara',
                                   style: TextStyle(
                                     color: palette.accent,
-                                    fontSize: 10,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),

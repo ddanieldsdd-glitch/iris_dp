@@ -178,7 +178,7 @@ extension ArchitectureTypeCodec on ArchitectureType {
         ArchitectureType.doorOpen => 'Puerta abierta',
         ArchitectureType.doorClosed => 'Puerta cerrada',
         ArchitectureType.doubleDoor => 'Puerta doble',
-        ArchitectureType.opening => 'Abertura',
+        ArchitectureType.opening => 'Hueco en pared',
         ArchitectureType.prisonBars => 'Rejas',
       };
 

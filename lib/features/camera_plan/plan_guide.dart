@@ -541,7 +541,7 @@ Future<bool> showAssociateShotsDialog(
         return AlertDialog(
           backgroundColor: palette.surfaceElevated,
           title: Text(
-            'Asociar planos a «${set.locationName}»',
+            'Vincular planos a «${set.locationName}»',
             style: AppTypography.titleMedium(palette),
           ),
           content: SizedBox(
@@ -612,8 +612,8 @@ Future<bool> showAssociateShotsDialog(
               onPressed: adding == 0 ? null : () => Navigator.pop(ctx, true),
               child: Text(
                 adding == 0
-                    ? 'Asociar'
-                    : 'Asociar $adding plano${adding == 1 ? '' : 's'}',
+                    ? 'Vincular'
+                    : 'Vincular $adding plano${adding == 1 ? '' : 's'}',
               ),
             ),
           ],

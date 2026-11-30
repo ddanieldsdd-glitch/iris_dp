@@ -502,18 +502,15 @@ extension _EditorLoad on _CameraPlanEditorState {
       if (Plan3dStageLink.instance.isOpen) {
         _CameraPlanEditorState._reopen3dScreen = false;
         Plan3dStageLink.instance.attach(this, _stageScreen);
-      } else if (_CameraPlanEditorState._reopen3dScreen && _wide) {
-        // En el estudio el 3D ya está a la vista: solo se elige el modo.
+      } else if (_CameraPlanEditorState._reopen3dScreen) {
+        // En el estudio el 3D ya está a la vista (o al lado de la planta en
+        // el iPad): solo se elige el modo.
         _CameraPlanEditorState._reopen3dScreen = false;
+        if (!_wide) _touchSecond = StageTabs.view3d;
         if (_CameraPlanEditorState._workspaceNext case final ws?) {
           _CameraPlanEditorState._workspaceNext = null;
           _setMode(ws);
         }
-      } else if (_CameraPlanEditorState._reopen3dScreen) {
-        _CameraPlanEditorState._reopen3dScreen = false;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _open3dScreen();
-        });
       }
     }
     _claimLive();

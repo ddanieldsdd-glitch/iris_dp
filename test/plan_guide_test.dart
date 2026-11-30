@@ -216,10 +216,10 @@ void main() {
 
     await tester.tap(find.text('Cocina · asociar planos'));
     await settle();
-    expect(find.text('Asociar planos a «Cocina»'), findsOneWidget);
+    expect(find.text('Vincular planos a «Cocina»'), findsOneWidget);
     await tester.tap(find.text('Plano 1'));
     await tester.pump();
-    await tester.tap(find.text('Asociar 1 plano'));
+    await tester.tap(find.text('Vincular 1 plano'));
     await settle();
 
     final camera = await tester.runAsync(

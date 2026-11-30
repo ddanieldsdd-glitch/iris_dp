@@ -43,7 +43,7 @@ abstract final class PlanGizmo2d {
   /// Largo de los ejes, radio del aro y alcance del toque, en píxeles.
   static const armPx = 72.0;
   static const ringPx = 58.0;
-  static const reachPx = 11.0;
+  static const reachPx = 20.0;
 
   static const red = Color(0xFFE0483E);
   static const green = Color(0xFF3FBF6A);
@@ -208,8 +208,10 @@ abstract final class PlanGizmo2d {
         final width = g.grip == 'sx';
         final start = width ? g.startWidth : g.startDepth;
         if (start == null || start <= 0) return '';
-        final axis = _turn(width ? const Offset(1, 0) : const Offset(0, -1),
-            g.startRotation);
+        final axis = _turn(
+          width ? const Offset(1, 0) : const Offset(0, -1),
+          g.startRotation,
+        );
         double along(Offset q) =>
             (q - g.center).dx * axis.dx + (q - g.center).dy * axis.dy;
         final from = along(g.from);

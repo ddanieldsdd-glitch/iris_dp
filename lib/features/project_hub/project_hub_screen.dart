@@ -126,10 +126,10 @@ class _ProjectHubScreenState extends ConsumerState<ProjectHubScreen> {
           'Orden real de grabación del día',
           'Export PDF call sheet',
         ],
-      ProjectHubDestinationId.lukaBridge => const [
+      ProjectHubDestinationId.irisStage => const [
           'Abrir en Unreal con un botón y trabajar en vivo',
           'Render RTX dentro de IRIS y capturas al storyboard',
-          'Exportar a Unreal Engine 5 y ARRI LUKA',
+          'Dos modos: Arquitectura, y Cámara y luz',
         ],
       ProjectHubDestinationId.lookBible => const [
           'Moodboard hub del proyecto',

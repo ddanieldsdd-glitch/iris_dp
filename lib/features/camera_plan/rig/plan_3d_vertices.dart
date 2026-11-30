@@ -164,11 +164,11 @@ abstract final class Plan3dVertices {
 enum Plan3dDrawKind {
   walls('Paredes', 'Toca cada esquina; termina tocando la primera para '
       'cerrar, con Intro o con «Terminar».'),
-  slab('Suelo', 'Toca cada esquina del suelo; termina tocando la primera o '
+  slab('Forjado', 'Toca cada esquina del forjado; termina tocando la primera o '
       'con «Terminar».'),
   volume('Volumen', 'Toca cada esquina de su planta; termina tocando la '
       'primera o con «Terminar».'),
-  hole('Hueco', 'Dibuja el hueco dentro de un suelo o un volumen (una '
+  hole('Hueco en forjado', 'Dibuja el hueco dentro de un forjado o un volumen (una '
       'escalera, un patio); termina tocando la primera esquina.');
 
   final String label;

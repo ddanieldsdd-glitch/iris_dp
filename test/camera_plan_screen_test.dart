@@ -513,7 +513,10 @@ void main() {
       expect(find.text('Fotómetro'), findsNothing);
       expect(find.text('SALA'), findsOneWidget);
       expect(find.byKey(const ValueKey('dock-tab-library')), findsOneWidget);
-      expect(find.byKey(const ValueKey('library-Atrezzo-Mesa')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('library-Atrezzo-Mesa')),
+        findsOneWidget,
+      );
       expect(find.text('Mesa'), findsOneWidget);
       expect(find.byKey(const ValueKey('edit3d-add')), findsNothing);
 
@@ -521,6 +524,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('dock-close-scene')));
       await settle(tester);
       expect(find.byKey(const ValueKey('dock-tab-scene')), findsNothing);
+      // Ventana está en «⋯» (en el Mac, en la barra de menús).
+      await tester.tap(find.byKey(const ValueKey('stage-more')));
+      await settle(tester);
       await tester.tap(find.byKey(const ValueKey('stage-menu-window')));
       await settle(tester);
       await tester.tap(find.byKey(const ValueKey('stage-window-scene')).first);
@@ -548,12 +554,20 @@ void main() {
       expect(find.byKey(const ValueKey('dock-tab-library')), findsNothing);
       expect(find.byKey(const ValueKey('dock-tab-shots')), findsOneWidget);
       expect(find.byKey(const ValueKey('dock-tab-camera')), findsOneWidget);
+      // Ventana está en «⋯» (en el Mac, en la barra de menús).
+      await tester.tap(find.byKey(const ValueKey('stage-more')));
+      await settle(tester);
       await tester.tap(find.byKey(const ValueKey('stage-menu-window')));
       await settle(tester);
-      await tester.tap(find.byKey(const ValueKey('stage-window-library')).first);
+      await tester.tap(
+        find.byKey(const ValueKey('stage-window-library')).first,
+      );
       await settle(tester);
       expect(find.byKey(const ValueKey('dock-tab-library')), findsOneWidget);
-      expect(find.byKey(const ValueKey('library-Atrezzo-Mesa')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('library-Atrezzo-Mesa')),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('library-group-Huecos')), findsNothing);
       expect(tester.takeException(), isNull);
 
@@ -975,10 +989,10 @@ void main() {
       await settle(tester);
 
       // Deshacer quita el último tramo; rehacer lo devuelve.
-      await tester.tap(find.byTooltip('Deshacer'));
+      await tester.tap(find.byKey(const ValueKey('plan-undo')));
       await settle(tester);
       expect(await setElements(), hasLength(1));
-      await tester.tap(find.byTooltip('Rehacer'));
+      await tester.tap(find.byKey(const ValueKey('plan-redo')));
       await settle(tester);
       expect(await setElements(), hasLength(2));
 
@@ -991,7 +1005,7 @@ void main() {
       walls = await setElements();
       expect(walls, hasLength(3));
       expect(PlanSegment.start(walls[2]), const Offset(230, 230));
-      await tester.tap(find.text('Eliminar'));
+      await tester.tap(find.text('Borrar'));
       await settle(tester);
       expect(await setElements(), hasLength(2));
       expect(tester.takeException(), isNull);
@@ -1164,9 +1178,31 @@ void main() {
       expect(find.text('Exposición'), findsOneWidget);
       expect(find.text('Diafragma de trabajo'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Mapa de exposición'));
+      // Falso color está en el menú Ver (UI.8).
+      Future<void> openView() async {
+        final more = find.byKey(const ValueKey('stage-more'));
+        if (more.evaluate().isNotEmpty) {
+          await tester.tap(more);
+          await settle(tester);
+        }
+        await tester.tap(find.byKey(const ValueKey('stage-menu-view')));
+        await settle(tester);
+      }
+
+      await openView();
+      await tester.tap(
+        find.byKey(const ValueKey('stage-view-falsecolor')).first,
+      );
       await settle(tester);
-      expect(find.byTooltip('Volver a los haces de luz'), findsOneWidget);
+      await openView();
+      expect(
+        tester
+            .widget<CheckboxMenuButton>(
+              find.byKey(const ValueKey('stage-view-falsecolor')).first,
+            )
+            .value,
+        isTrue,
+      );
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());

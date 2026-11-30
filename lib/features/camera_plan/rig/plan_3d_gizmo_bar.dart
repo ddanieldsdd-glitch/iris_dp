@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../iris_stage/studio/stage_icons.dart';
 
 /// El imán del visor: metros al mover, grados al girar y veces al escalar
 /// (0, sin imán).
@@ -31,10 +32,10 @@ class Plan3dGizmoBar extends StatelessWidget {
       Icons.pan_tool_alt_outlined,
       'Libre: arrastra, gira con el aro y sube con la flecha',
     ),
-    ('select', Icons.near_me_outlined, 'Elegir, sin mover (Q)'),
-    ('move', Icons.open_with, 'Mover por ejes (W)'),
-    ('rotate', Icons.rotate_right, 'Girar (E)'),
-    ('scale', Icons.open_in_full, 'Escalar y cambiar medidas (R)'),
+    ('select', StageIcons.select, 'Seleccionar, sin mover (Q)'),
+    ('move', StageIcons.move, 'Mover por ejes (W)'),
+    ('rotate', StageIcons.rotate, 'Girar (E)'),
+    ('scale', StageIcons.scale, 'Medidas y escala (R)'),
   ];
 
   static const moveSteps = [0.0, 0.01, 0.05, 0.1, 0.5];
@@ -71,7 +72,7 @@ class Plan3dGizmoBar extends StatelessWidget {
           ),
       ],
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

@@ -223,3 +223,34 @@ Pendiente:
 - Cámara y luz abre con Planta | 3D encima de «Por la cámara», y Planos abajo; la Biblioteca, solo si se abre desde Ventana. Layouts guardados v2.
 - Gizmo como Unreal en el centro de la pieza, en 2D (`PlanGizmo2d`) y 3D: W flechas X/Y/Z y plano, E aro, R ejes con cubos; lo que cambia junto al cursor.
 - Pendiente: aros de inclinación de focos y cámaras en el 3D, barra de iconos del iPad.
+
+## UI.8 · Un solo estudio en todos los anchos, iPad primero (2026-11-30)
+
+Tras repasar las dos pantallas con Daniel: iPad primero, reordenar a fondo sin rehacer y bocetos antes de programar (artifact «Bocetos UI.8»).
+
+Hecho (rama `plan/stage-estudio`, sin publicar):
+- **Un estudio para todos los anchos.**
+  - Mac y Windows con 1100 o más: el dock.
+  - iPad y ventanas estrechas: raíl de iconos (`studio/stage_rail.dart`), con paneles que flotan o se fijan, y Detalles a la derecha solo con algo seleccionado.
+  - En vertical y en el iPhone: el raíl abajo y los paneles como hoja.
+  - Planta | 3D | Por la cámara con un divisor de 24 pt.
+  - `camera_plan_editor_touch.dart`.
+- **Gestos en la planta:** un dedo dibuja o arrastra; con dos, pellizco para el zoom y desplazamiento; el toque largo abre el menú (copiar, pegar, borrar…). El gizmo Q/W/E/R se ve en todos los anchos.
+- **Una cabecera:**
+  - volver, título, modo, nivel con «+ Nivel», deshacer, rehacer, Guardar y «⋯»;
+  - Archivo · Editar · Ver · Ventana · Ayuda salen de un solo árbol (`camera_plan_editor_header.dart`): en el Mac van a la barra de menús del sistema, en los demás a «⋯»;
+  - se quitaron unas 22 acciones del AppBar, la barra de abajo y la hoja Añadir.
+- **Teclas:** 1 y 2 cambian de modo desde la planta; las posiciones pasan a ⌥1–⌥9; Atajos al día.
+- **Glosario e iconos:**
+  - un icono de contorno por concepto (`studio/stage_icons.dart`);
+  - Borrar, Seleccionar, Falso color, Forjado, Hueco en pared o en forjado, Lugar tipo y «Vincular a plano»;
+  - `lukaBridge` → `irisStage` (ARRI LUKA se queda donde es el producto real).
+- **Toque de 44 pt o más:** divisores, cerrar pestaña, gizmo 2D, paleta, mesa de luces y tira de planos.
+- **Pruebas:** `test/camera_plan/stage_touch_studio_test.dart` (1440, 1180, 1080, 820 y 390; pellizco, dos dedos y toque largo; 1 y 2). Suite 2241 en verde, analyze 153, `check_architecture` sin violaciones.
+
+Falta:
+- Lugar tipo como hoja con miniaturas.
+- La textura por foto en Detalles › Material y los escaneos en Biblioteca › Escaneos.
+- La ficha del set en IRIS Stage, que abra en el último modo.
+- Quitar el giro repetido (Montaje y la sección «Selección» del 3D).
+- Probar en el iPad (con aviso antes de instalar).

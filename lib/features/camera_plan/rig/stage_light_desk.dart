@@ -41,7 +41,7 @@ class StageLightDesk extends StatelessWidget {
     final lights = lightsOf(elements);
     if (lights.isEmpty) {
       return Text(
-        'Aún no hay focos: añádelos con «Añadir» en el visor.',
+        'Aún no hay focos: añádelos desde Herramientas.',
         style: AppTypography.caption(
           palette,
         ).copyWith(color: palette.textTertiary),
@@ -140,7 +140,7 @@ class _Channel extends StatelessWidget {
             ],
           ),
           SizedBox(
-            height: 28,
+            height: 44,
             child: Slider(
               value: beam.intensity,
               max: 100,

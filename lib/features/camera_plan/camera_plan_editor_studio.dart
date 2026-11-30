@@ -36,7 +36,7 @@ extension _EditorStudio on _CameraPlanEditorState {
           ? _wallsToEnvironment
           : null,
       onWallsToEnvironment: (v) => _update(() => _wallsToEnvironment = v),
-      mode: _wide ? _mode : null,
+      mode: _mode,
     );
   }
 
@@ -202,6 +202,8 @@ extension _EditorStudio on _CameraPlanEditorState {
                               _cursor = _toCanvasCoords(e.localPosition),
                           onPointerDown: (e) {
                             _cursor = _toCanvasCoords(e.localPosition);
+                            _downLocal = e.localPosition;
+                            _downGlobal = e.position;
                             if (e.buttons == kMiddleMouseButton) {
                               _middlePan = true;
                             } else if (e.buttons == kSecondaryMouseButton) {
@@ -289,9 +291,16 @@ extension _EditorStudio on _CameraPlanEditorState {
                             // reconoció: si no, las asas pequeñas se escapan
                             // en pantalla táctil.
                             dragStartBehavior: DragStartBehavior.down,
-                            onPanStart: _onPanStart,
-                            onPanUpdate: _onPanUpdate,
-                            onPanEnd: _onPanEnd,
+                            // Un dedo mueve o dibuja; dos dedos pellizcan y
+                            // desplazan la vista (UI.8).
+                            onScaleStart: _onScaleStart,
+                            onScaleUpdate: _onScaleUpdate,
+                            onScaleEnd: _onScaleEnd,
+                            // El toque largo es el clic derecho del iPad.
+                            onLongPressStart: (d) => _showContextMenu(
+                              d.globalPosition,
+                              _toCanvasCoords(d.localPosition),
+                            ),
                             onTapDown: _onTapCanvas,
                             onDoubleTapDown: _onDoubleTapCanvas,
                             // Un solo sitio repinta en
@@ -432,7 +441,7 @@ extension _EditorStudio on _CameraPlanEditorState {
                     right: 8,
                     child: Center(child: _imageToolbar(image)),
                   )
-                else if (_wide)
+                else
                   Positioned(
                     top: 8,
                     right: 8,
@@ -459,8 +468,8 @@ extension _EditorStudio on _CameraPlanEditorState {
       selected: _selected,
       onSelect: _selectFrom3d,
       canPick: _picks,
-      workspace: _wide ? _mode : null,
-      onWorkspace: _wide ? _setMode : null,
+      workspace: _mode,
+      onWorkspace: _setMode,
       onAdd: (el) => _addElement(el, keepPosition: true, select: false),
       ambient: _lightSetup == null ? null : _effectiveAmbient,
       environment: _environment,
@@ -482,7 +491,7 @@ extension _EditorStudio on _CameraPlanEditorState {
       editing: _editing3d,
       onCameraStill: widget.shotId == null ? null : _saveCameraStill,
       // En el estudio, la tira va en el panel Planos.
-      showShotStrip: !_wide,
+      showShotStrip: false,
     );
   }
 
@@ -545,7 +554,11 @@ extension _EditorStudio on _CameraPlanEditorState {
 
   void _lookFromStrip(Plan3dShot shot, String cameraId) {
     final dock = _dock;
-    StageLayouts.reopen(_mode, dock, StageTabs.camera);
+    if (_wide) {
+      StageLayouts.reopen(_mode, dock, StageTabs.camera);
+    } else {
+      _touchLookThrough();
+    }
     _update(() => _cameraView = 'cam:$cameraId');
     // Otra vez el mismo plano también cuenta.
     _shotLook.value = null;
@@ -649,7 +662,7 @@ extension _EditorStudio on _CameraPlanEditorState {
           onClose: () => _update(() => _selectedRoom = null),
         ),
       )
-    else if (_wide)
+    else
       Container(
         width: fill ? null : 240,
         decoration: BoxDecoration(
@@ -666,8 +679,7 @@ extension _EditorStudio on _CameraPlanEditorState {
   ];
 
   /// Si [el] se coge tocándolo en los visores, según el modo (UI.2).
-  bool _picks(PlanElement el) =>
-      !_wide || _mode.picks(el, unlocked: _archUnlocked);
+  bool _picks(PlanElement el) => _mode.picks(el, unlocked: _archUnlocked);
 
   StageDockLayout get _dock => _dockLayout ??= StageLayouts.load(_mode);
 
@@ -690,8 +702,6 @@ extension _EditorStudio on _CameraPlanEditorState {
     StageLayouts.save(_mode, layout);
   }
 
-  Future<void> _resetDock() => _resetDockFor(_mode);
-
   /// Vuelve la pantalla de [mode] a como venía; si es otra, se pasa a ella.
   Future<void> _resetDockFor(StageWorkspace mode) async {
     await StageLayouts.reset(mode);
@@ -705,6 +715,7 @@ extension _EditorStudio on _CameraPlanEditorState {
   /// Abre o cierra una pestaña del estudio (el 3D, la lista…). Al
   /// abrirla vuelve a su sitio de siempre.
   void _toggleDockTab(String tab) {
+    if (!_wide) return _toggleTouchTab(tab);
     final dock = _dock;
     if (dock.contains(tab)) {
       if (tab == StageTabs.plan) return; // la planta siempre está
@@ -715,292 +726,102 @@ extension _EditorStudio on _CameraPlanEditorState {
     _dockChanged(dock);
   }
 
-  /// Los nombres de las pestañas, para el menú Ventana.
-  static const _tabTitles = {
-    StageTabs.tools: 'Herramientas',
-    StageTabs.plan: 'Planta',
-    StageTabs.view3d: '3D',
-    StageTabs.camera: 'Por la cámara',
-    StageTabs.scene: 'En la escena',
-    StageTabs.details: 'Detalles',
-    StageTabs.library: 'Biblioteca',
-    StageTabs.shots: 'Planos',
-    StageTabs.lights: 'Mesa de luces',
-  };
-
-  /// El menú de arriba, como el de Unreal: Archivo, Editar, Ventana
-  /// (qué paneles se ven en esta pantalla) y Ayuda.
-  Widget _studioMenu(AppPalette palette) {
-    final dock = _dock;
-    Widget item(
-      String label,
-      VoidCallback? onTap, {
-      Key? key,
-      IconData? icon,
-      MenuSerializableShortcut? shortcut,
-    }) => MenuItemButton(
-      key: key,
-      leadingIcon: icon == null ? null : Icon(icon, size: 18),
-      shortcut: shortcut,
-      onPressed: onTap,
-      child: Text(label),
-    );
-    final meta = defaultTargetPlatform == TargetPlatform.macOS ||
-        defaultTargetPlatform == TargetPlatform.iOS;
-    SingleActivator key(LogicalKeyboardKey k, {bool shift = false}) =>
-        SingleActivator(k, meta: meta, control: !meta, shift: shift);
-    return MenuBar(
-      style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(palette.surface),
-        elevation: const WidgetStatePropertyAll(0),
-        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-      ),
-      children: [
-        SubmenuButton(
-          key: const ValueKey('stage-menu-file'),
-          menuChildren: [
-            item(
-              'Guardar esta disposición para ${_mode.label}',
-              () => StageLayouts.save(_mode, dock),
-              icon: Icons.save_outlined,
-            ),
-            item(
-              'Cerrar',
-              () => Navigator.of(context).maybePop(),
-              icon: Icons.close,
-            ),
-          ],
-          child: const Text('Archivo'),
-        ),
-        SubmenuButton(
-          key: const ValueKey('stage-menu-edit'),
-          menuChildren: [
-            item(
-              'Deshacer',
-              _undoStack.isEmpty ? null : _undo,
-              icon: Icons.undo,
-              shortcut: key(LogicalKeyboardKey.keyZ),
-            ),
-            item(
-              'Rehacer',
-              _redoStack.isEmpty ? null : _redo,
-              icon: Icons.redo,
-              shortcut: key(LogicalKeyboardKey.keyZ, shift: true),
-            ),
-            const Divider(height: 8),
-            item(
-              'Duplicar',
-              _selection.isEmpty ? null : _duplicateSelection,
-              icon: Icons.copy_all_outlined,
-              shortcut: key(LogicalKeyboardKey.keyD),
-            ),
-            item(
-              'Borrar',
-              _selection.isEmpty ? null : _deleteSelected,
-              icon: Icons.delete_outline,
-            ),
-            item(
-              'Elegir todo',
-              _selectAll,
-              icon: Icons.select_all,
-              shortcut: key(LogicalKeyboardKey.keyA),
-            ),
-          ],
-          child: const Text('Editar'),
-        ),
-        SubmenuButton(
-          key: const ValueKey('stage-menu-window'),
-          menuChildren: [
-            for (final tab in StageTabs.all)
-              CheckboxMenuButton(
-                key: ValueKey('stage-window-$tab'),
-                value: dock.contains(tab),
-                // La planta no se cierra: es la que lleva el teclado.
-                onChanged: tab == StageTabs.plan
-                    ? null
-                    : (_) => _toggleDockTab(tab),
-                child: Text(_EditorStudio._tabTitles[tab]!),
-              ),
-            const Divider(height: 8),
-            for (final m in StageWorkspace.values)
-              item(
-                'Restablecer la pantalla de ${m.label}',
-                () => _resetDockFor(m),
-                key: ValueKey('stage-window-reset-${m.name}'),
-                icon: Icons.dashboard_customize_outlined,
-              ),
-          ],
-          child: const Text('Ventana'),
-        ),
-        SubmenuButton(
-          key: const ValueKey('stage-menu-help'),
-          menuChildren: [
-            item('Atajos', _showShortcuts, icon: Icons.keyboard_outlined),
-          ],
-          child: const Text('Ayuda'),
-        ),
-      ],
-    );
-  }
-
-  /// Arriba del estudio: los dos modos, el candado de la arquitectura y
-  /// volver al layout de partida.
-  PreferredSizeWidget _studioModeBar(AppPalette palette) => PreferredSize(
-    preferredSize: const Size.fromHeight(48),
-    child: Row(
-      children: [
-        _studioMenu(palette),
-        const SizedBox(width: 12),
-        Expanded(
-          child: StageWorkspaceTabs(value: _mode, onChanged: _setMode),
-        ),
-        if (_mode == StageWorkspace.cameraLight)
-          IconButton(
-            key: const ValueKey('stage-arch-lock'),
-            tooltip: _archUnlocked
-                ? 'La arquitectura se puede mover: toca para fijarla'
-                : 'La arquitectura está fija: toca para poder moverla',
-            icon: Icon(
-              _archUnlocked ? Icons.lock_open : Icons.lock_outline,
-              size: 20,
-              color: _archUnlocked ? palette.warning : palette.textSecondary,
-            ),
-            onPressed: () => _update(() => _archUnlocked = !_archUnlocked),
-          ),
-        IconButton(
-          key: const ValueKey('stage-dock-reset'),
-          tooltip: 'Volver a colocar los paneles como al principio',
-          icon: Icon(
-            Icons.dashboard_customize_outlined,
-            size: 20,
-            color: palette.textSecondary,
-          ),
-          onPressed: _resetDock,
-        ),
-        const SizedBox(width: 8),
-      ],
-    ),
-  );
-
   /// El estudio en el Mac y el iPad en horizontal (UI.1): paneles y
   /// visores en un dock que se parte y se ajusta.
   Widget _buildStudio(AppPalette palette) {
     final dock = _dock;
-    _show3d = dock.contains(StageTabs.view3d);
-    _showOutliner = dock.contains(StageTabs.scene);
     return StageDockView(
       key: ValueKey('stage-dock-${_mode.name}'),
       layout: dock,
       onChanged: _dockChanged,
-      tabs: {
-        StageTabs.tools: StageDockTab(
-          id: StageTabs.tools,
-          title: 'Herramientas',
-          icon: Icons.handyman_outlined,
-          builder: (_) => _paletteView(),
-        ),
-        StageTabs.plan: StageDockTab(
-          id: StageTabs.plan,
-          title: 'Planta',
-          icon: Icons.grid_on,
-          closable: false,
-          builder: (_) => Column(
-            children: [
-              ..._planBars(palette),
-              Expanded(
-                child: DragTarget<Plan3dAddItem>(
-                  onAcceptWithDetails: (d) {
-                    // El lienzo es lo que lleva el foco de la planta.
-                    final box =
-                        _canvasFocus.context?.findRenderObject() as RenderBox?;
-                    if (box == null) return;
-                    // El punto de la pieza arrastrada: el centro de su ficha.
-                    final local = box.globalToLocal(
-                      d.offset + const Offset(45, 40),
-                    );
-                    d.data.add(_toCanvasCoords(local));
-                  },
-                  builder: (context, _, _) => _planCanvas(palette),
-                ),
+      tabs: _studioTabs(palette),
+    );
+  }
+
+  /// Las pestañas del estudio, las mismas en el dock del Mac y en el raíl
+  /// del iPad (UI.8).
+  Map<String, StageDockTab> _studioTabs(AppPalette palette) {
+    StageDockTab tab(
+      String id,
+      WidgetBuilder builder, {
+      bool closable = true,
+    }) => StageDockTab(
+      id: id,
+      title: StageIcons.titleOf(id),
+      icon: StageIcons.forTab(id),
+      closable: closable,
+      builder: builder,
+    );
+    return {
+      StageTabs.tools: tab(StageTabs.tools, (_) => _paletteView()),
+      StageTabs.plan: tab(
+        StageTabs.plan,
+        closable: false,
+        (_) => Column(
+          children: [
+            ..._planBars(palette),
+            Expanded(
+              child: DragTarget<Plan3dAddItem>(
+                onAcceptWithDetails: (d) {
+                  // El lienzo es lo que lleva el foco de la planta.
+                  final box =
+                      _canvasFocus.context?.findRenderObject() as RenderBox?;
+                  if (box == null) return;
+                  // El punto de la pieza arrastrada: el centro de su ficha.
+                  final local = box.globalToLocal(
+                    d.offset + const Offset(45, 40),
+                  );
+                  d.data.add(_toCanvasCoords(local));
+                },
+                builder: (context, _, _) => _planCanvas(palette),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-        StageTabs.view3d: StageDockTab(
-          id: StageTabs.view3d,
-          title: '3D',
-          icon: Icons.view_in_ar,
-          builder: (_) => _view3dPanel(),
+      ),
+      StageTabs.view3d: tab(StageTabs.view3d, (_) => _view3dPanel()),
+      StageTabs.camera: tab(StageTabs.camera, (_) => _cameraPanel(palette)),
+      StageTabs.shots: tab(StageTabs.shots, (_) => _shotsPanel(palette)),
+      StageTabs.scene: tab(StageTabs.scene, (_) => _outliner()),
+      StageTabs.library: tab(
+        StageTabs.library,
+        (_) => StageLibraryPanel(
+          // Solo los objetos sueltos: lo demás está en Herramientas.
+          items: _editing3d.only(_mode.libraryOffers).items,
+          onUnreal: _editing3d.pickAsset == null
+              ? null
+              : () async {
+                  final item = await _editing3d.pickAsset!();
+                  item?.add(_toCanvasCoords(_canvasSize.center(Offset.zero)));
+                },
+          onAdd: (item) =>
+              item.add(_toCanvasCoords(_canvasSize.center(Offset.zero))),
         ),
-        StageTabs.camera: StageDockTab(
-          id: StageTabs.camera,
-          title: 'Por la cámara',
-          icon: Icons.videocam_outlined,
-          builder: (_) => _cameraPanel(palette),
-        ),
-        StageTabs.shots: StageDockTab(
-          id: StageTabs.shots,
-          title: 'Planos',
-          icon: Icons.movie_outlined,
-          builder: (_) => _shotsPanel(palette),
-        ),
-        StageTabs.scene: StageDockTab(
-          id: StageTabs.scene,
-          title: 'En la escena',
-          icon: Icons.account_tree_outlined,
-          builder: (_) => _outliner(),
-        ),
-        StageTabs.library: StageDockTab(
-          id: StageTabs.library,
-          title: 'Biblioteca',
-          icon: Icons.widgets_outlined,
-          builder: (_) => StageLibraryPanel(
-            // Solo los objetos sueltos: lo demás está en Herramientas.
-            items: _editing3d.only(_mode.libraryOffers).items,
-            onUnreal: _editing3d.pickAsset == null
-                ? null
-                : () async {
-                    final item = await _editing3d.pickAsset!();
-                    item?.add(
-                      _toCanvasCoords(_canvasSize.center(Offset.zero)),
-                    );
-                  },
-            onAdd: (item) =>
-                item.add(_toCanvasCoords(_canvasSize.center(Offset.zero))),
-          ),
-        ),
-        StageTabs.lights: StageDockTab(
-          id: StageTabs.lights,
-          title: 'Mesa de luces',
-          icon: Icons.tune_outlined,
-          builder: (_) => StageLightDesk(
-            elements: _elements,
-            selected: _selected,
-            onSelect: _selectFrom3d,
-            onPreview: () => _update(() {}),
-            onSave: (el) async {
-              _update(() {});
-              await _persistElement(el);
-            },
-          ),
-        ),
-        StageTabs.details: StageDockTab(
-          id: StageTabs.details,
-          title: 'Detalles',
-          icon: Icons.tune,
-          builder: (_) {
-            final panel = _detailsPanel(palette, fill: true);
-            if (panel.isNotEmpty) return panel.first;
-            return Center(
-              child: Text(
-                'Elige una pieza para ver sus detalles',
-                style: AppTypography.caption(palette),
-              ),
-            );
+      ),
+      StageTabs.lights: tab(
+        StageTabs.lights,
+        (_) => StageLightDesk(
+          elements: _elements,
+          selected: _selected,
+          onSelect: _selectFrom3d,
+          onPreview: () => _update(() {}),
+          onSave: (el) async {
+            _update(() {});
+            await _persistElement(el);
           },
         ),
-      },
-    );
+      ),
+      StageTabs.details: tab(StageTabs.details, (_) {
+        final panel = _detailsPanel(palette, fill: true);
+        if (panel.isNotEmpty) return panel.first;
+        return Center(
+          child: Text(
+            'Elige una pieza para ver sus detalles',
+            style: AppTypography.caption(palette),
+          ),
+        );
+      }),
+    };
   }
 
   /// Guarda lo elegido tras cambiarlo en Detalles.
@@ -1043,7 +864,8 @@ extension _EditorStudio on _CameraPlanEditorState {
     if (_gizmo2d != 'scale' || el == null || _multi.length > 1) return null;
     final box = PlanResize.boxOf(el, _metersPerUnit);
     if (box == null) return null;
-    return PlanResize.handleAt(box, p, 12 / _scale);
+    // 20 de alcance: con el dedo, el asa se coge aunque se dibuje pequeña.
+    return PlanResize.handleAt(box, p, 20 / _scale);
   }
 }
 
@@ -1148,8 +970,14 @@ class _GizmoPainter extends CustomPainter {
       canvas.drawPath(
         Path()
           ..moveTo(tip.dx, tip.dy)
-          ..lineTo((tip - dir * 14 + side * 6).dx, (tip - dir * 14 + side * 6).dy)
-          ..lineTo((tip - dir * 14 - side * 6).dx, (tip - dir * 14 - side * 6).dy)
+          ..lineTo(
+            (tip - dir * 14 + side * 6).dx,
+            (tip - dir * 14 + side * 6).dy,
+          )
+          ..lineTo(
+            (tip - dir * 14 - side * 6).dx,
+            (tip - dir * 14 - side * 6).dy,
+          )
           ..close(),
         Paint()..color = color,
       );
@@ -1175,9 +1003,11 @@ class _GizmoPainter extends CustomPainter {
               final r = Rect.fromPoints(c, p + (p - c) * 0.25);
               canvas.drawRect(
                 r,
-                Paint()..color = tint('xy', PlanGizmo2d.yellow).withValues(
-                  alpha: active == 'xy' ? 0.7 : 0.35,
-                ),
+                Paint()
+                  ..color = tint(
+                    'xy',
+                    PlanGizmo2d.yellow,
+                  ).withValues(alpha: active == 'xy' ? 0.7 : 0.35),
               );
               canvas.drawRect(r, stroke(tint('xy', PlanGizmo2d.yellow), 1.5));
           }
@@ -1194,7 +1024,11 @@ class _GizmoPainter extends CustomPainter {
         // Hacia dónde mira la pieza.
         final r = (el.rotation - 90) * math.pi / 180;
         final face = c + Offset(math.cos(r), math.sin(r)) * PlanGizmo2d.ringPx;
-        canvas.drawLine(c, face, stroke(PlanGizmo2d.blue.withValues(alpha: 0.6), 1.5));
+        canvas.drawLine(
+          c,
+          face,
+          stroke(PlanGizmo2d.blue.withValues(alpha: 0.6), 1.5),
+        );
         cube(face, PlanGizmo2d.blue, 9);
       case 'scale':
         for (final (id, at) in grips) {

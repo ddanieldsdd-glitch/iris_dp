@@ -47,7 +47,7 @@ enum PlanTool {
 
 extension PlanToolInfo on PlanTool {
   String get label => switch (this) {
-    PlanTool.select => 'Mover',
+    PlanTool.select => 'Seleccionar',
     PlanTool.wall => 'Pared',
     PlanTool.street => 'Calle',
     PlanTool.relief => 'Relieve',
@@ -218,13 +218,16 @@ class PlanPalette extends StatelessWidget {
       ),
     );
 
-    Widget grid(List<Widget> children) => GridView.count(
-      crossAxisCount: 2,
+    // 48 de alto: se toca bien con el dedo (UI.8).
+    Widget grid(List<Widget> children) => GridView(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 6,
-      crossAxisSpacing: 6,
-      childAspectRatio: 2.3,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 6,
+        mainAxisExtent: 48,
+      ),
       children: children,
     );
 
@@ -378,7 +381,7 @@ class PlanPalette extends StatelessWidget {
             if (onAddPlace != null)
               _PaletteButton(
                 icon: const Icon(Icons.location_city_outlined, size: 16),
-                label: 'Lugar',
+                label: 'Lugar tipo',
                 tooltip:
                     'Lugar tipo: casa, habitación, edificio, puente, estación, '
                     'vagón, montaña o playa',
