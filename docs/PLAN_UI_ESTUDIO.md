@@ -328,3 +328,29 @@ Daniel comparó las capturas de Arquitectura y de Cámara y luz. Cambios:
   - la barra enseña la exposición (EV · T) y «Mover cámara», que mira por la del plano para pilotarla;
   - la Mesa de luces sale también a pantalla entera.
 - **«Solo este plano»:** un interruptor en la barra y en la mesa. Encendido, lo que se cambie de una luz (en el 3D o en la mesa) se guarda como ajuste del plano y el set no cambia. Los focos ajustados llevan una chincheta. Apagado, se cambia la luz del set. No necesita esquema nuevo.
+
+## UI.13 · El VF de IRIS Stage (2026-12-01)
+- **VF:** mirar por una cámara a pantalla entera. La cabecera dice «VF · lugar». Se quita la lista de elementos, con sus prácticas. El lateral solo lleva la cámara, la imagen y la mesa de luces. En la barra, «3D libre» sale del VF.
+- **Panel de cámara** (`StageVfPanel`), que se guarda en la cámara:
+  - óptica (18–135);
+  - diafragma por tercios;
+  - foco (con «Al actor»);
+  - altura;
+  - profundidad de campo.
+- **Exposición real con ND:**
+  - el T expone como en la cámara;
+  - el ND es Auto, Sin o A mano:
+    - Auto pone los stops enteros que sobran en el sujeto (`VfExposure`, ND 0.3 por stop) y sigue al T y a la luz;
+    - A mano se sube y se baja de stop en stop;
+  - una línea dice si está bien expuesto o cuánto sobra o falta.
+- **Moverse sin salir del VF:**
+  - arrastrar mira;
+  - dos dedos del trackpad hacen de dolly (adelante, atrás y a los lados), y con Mayús suben y bajan;
+  - el pellizco avanza sin tocar la óptica;
+  - W A S D Q E como antes.
+- **Desenfoque:**
+  - se mezcla la imagen ya expuesta, así que encenderlo no cambia la luz;
+  - limpia los valores que se salían del medio float (las manchas negras);
+  - 64 muestras giradas por píxel y lo de delante se respeta;
+  - radio de hasta el 2,5 % del marco.
+- **Conos:** por la cámara no se ven los conos de luz ni los de otras cámaras.

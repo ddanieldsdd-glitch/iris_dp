@@ -58,6 +58,7 @@ import '../plan_segment.dart';
 import '../plan_data.dart';
 import '../plan_target.dart';
 import '../floor_plan_scope.dart';
+import 'stage_vf_panel.dart';
 import 'plan_3d_edit.dart';
 import 'plan_3d_shots.dart';
 import 'plan_transform.dart';
@@ -219,6 +220,13 @@ class Plan3dView extends StatefulWidget {
   /// no en el set. Se recuerda al pasar de un plano a otro.
   static final shotOnly = ValueNotifier<bool>(false);
 
+  /// El diafragma que pide la luz en el sujeto de una cámara, sin ND (para
+  /// el ND automático del VF, UI.13). Nulo si no llega luz.
+  final double? Function(PlanElement camera)? neededStopOf;
+
+  /// Se entra o se sale del VF (mirar por una cámara a pantalla entera).
+  final ValueChanged<bool>? onLookThrough;
+
   const Plan3dView({
     super.key,
     required this.elements,
@@ -251,6 +259,8 @@ class Plan3dView extends StatefulWidget {
     this.canPick,
     this.onWorkspace,
     this.beforeChange,
+    this.neededStopOf,
+    this.onLookThrough,
     this.showShotStrip = true,
     this.lookRequests,
     this.scanRequests,
@@ -555,7 +565,22 @@ class _Plan3dViewState extends State<Plan3dView> {
             style: AppTypography.mono(palette),
           ),
         ),
-      if (widget.onChanged != null)
+      if (_view.startsWith('cam:'))
+        narrow
+            ? IconButton(
+                key: const ValueKey('strip3d-free'),
+                tooltip: '3D libre',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _setView('iso'),
+                icon: const Icon(Icons.view_in_ar_outlined, size: 20),
+              )
+            : TextButton.icon(
+                key: const ValueKey('strip3d-free'),
+                onPressed: () => _setView('iso'),
+                icon: const Icon(Icons.view_in_ar_outlined, size: 18),
+                label: const Text('3D libre'),
+              )
+      else if (widget.onChanged != null)
         narrow
             ? IconButton(
                 key: const ValueKey('strip3d-pilot'),
@@ -895,6 +920,27 @@ class _Plan3dViewState extends State<Plan3dView> {
   String? _calcoSent;
 
   /// La cámara por la que se mira, si es de esta planta.
+  bool? _vfSent;
+
+  /// Avisa a la pantalla de si se mira por una cámara (el VF).
+  void _notifyVf() {
+    final vf = _view.startsWith('cam:');
+    if (vf == _vfSent) return;
+    _vfSent = vf;
+    final cb = widget.onLookThrough;
+    if (cb != null) WidgetsBinding.instance.addPostFrameCallback((_) => cb(vf));
+  }
+
+  /// Con ND automático, el de la cámara por la que se mira sigue a la luz.
+  void _syncAutoNd(PlanElement cam, double? needed) {
+    final save = widget.onChanged;
+    if (save == null || !VfExposure.syncAuto(cam, needed)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await save(cam);
+      if (mounted) _schedule();
+    });
+  }
+
   PlanElement? get _lookingCamera =>
       _view.startsWith('cam:') ? _byId(_view.substring(4)) : null;
 
@@ -1111,6 +1157,7 @@ class _Plan3dViewState extends State<Plan3dView> {
   void _setView(String v) {
     if (!v.startsWith('cam:')) _dropShotLight();
     setState(() => _view = v);
+    _notifyVf();
     _call('iris.view(${jsonEncode(v)});');
     unawaited(_sendCalco());
   }
@@ -1223,6 +1270,7 @@ class _Plan3dViewState extends State<Plan3dView> {
         final v = message['view'] as String;
         if (!v.startsWith('cam:')) _dropShotLight();
         if (mounted) setState(() => _view = v);
+        _notifyVf();
         unawaited(_sendCalco());
       case 'loaded':
         final lit = message['lit'], total = message['fixtures'];
@@ -2769,7 +2817,32 @@ class _Plan3dViewState extends State<Plan3dView> {
       ('back', 'Fondo', Icons.flip_to_back),
       ('iso', 'Iso', Icons.view_in_ar_outlined),
     ];
+    final vfCam = widget.full ? _lookingCamera : null;
+    final needed = vfCam == null ? null : widget.neededStopOf?.call(vfCam);
+    if (vfCam != null) _syncAutoNd(vfCam, needed);
     final sections = <String, List<Widget>>{
+      'vf': [
+        if (vfCam != null) ...[
+          header('Cámara · ${vfCam.customName ?? vfCam.cameraLabel}'),
+          StageVfPanel(
+            camera: vfCam,
+            elements: widget.elements,
+            metersPerUnit: widget.metersPerUnit,
+            neededStop: needed,
+            dof: _dof,
+            onDof: () {
+              setState(() => _dof = !_dof);
+              _set({'dof': _dof});
+            },
+            onPreview: () => setState(() {}),
+            onSave: () async {
+              setState(() {});
+              await widget.onChanged?.call(vfCam);
+              if (mounted) _schedule();
+            },
+          ),
+        ],
+      ],
       'view': [
         header('Vista'),
         GridView.count(
@@ -2825,16 +2898,17 @@ class _Plan3dViewState extends State<Plan3dView> {
                 ),
             ],
           ),
-          Text(
-            'Desde la altura del objetivo, con su focal y el formato de su '
-            'sensor. Mirando por ella, la cámara va en la mano: arrastra '
-            'para mirar, W A S D Q E o la rueda para moverla (dos dedos en '
-            'el iPad), y la cámara de la planta la sigue. ← y → pasan de '
-            'plano.',
-            style: AppTypography.caption(
-              palette,
-            ).copyWith(color: palette.textTertiary),
-          ),
+          if (vfCam == null)
+            Text(
+              'Desde la altura del objetivo, con su focal y el formato de su '
+              'sensor. Mirando por ella, la cámara va en la mano: arrastra '
+              'para mirar, W A S D Q E o la rueda para moverla (dos dedos en '
+              'el iPad), y la cámara de la planta la sigue. ← y → pasan de '
+              'plano.',
+              style: AppTypography.caption(
+                palette,
+              ).copyWith(color: palette.textTertiary),
+            ),
           if (_lookingCamera case final cam? when widget.onChanged != null) ...[
             Wrap(
               spacing: 6,
@@ -2917,17 +2991,19 @@ class _Plan3dViewState extends State<Plan3dView> {
               ).copyWith(color: palette.textTertiary),
             ),
           ],
-          toggle('Profundidad de campo', _dof, () {
-            setState(() => _dof = !_dof);
-            _set({'dof': _dof});
-          }),
-          Text(
-            'Con su focal, su T y la distancia de foco: lo que queda fuera '
-            'de foco se ve desenfocado, como en la cámara.',
-            style: AppTypography.caption(
-              palette,
-            ).copyWith(color: palette.textTertiary),
-          ),
+          if (vfCam == null) ...[
+            toggle('Profundidad de campo', _dof, () {
+              setState(() => _dof = !_dof);
+              _set({'dof': _dof});
+            }),
+            Text(
+              'Con su focal, su T y la distancia de foco: lo que queda fuera '
+              'de foco se ve desenfocado, como en la cámara.',
+              style: AppTypography.caption(
+                palette,
+              ).copyWith(color: palette.textTertiary),
+            ),
+          ],
         ],
       ],
       'measure': [
@@ -3312,6 +3388,10 @@ class _Plan3dViewState extends State<Plan3dView> {
         'unreal',
       ],
     };
+    // El VF (UI.13): solo lo de la cámara, la imagen y la mesa de luces.
+    final shown = vfCam != null
+        ? const ['vf', 'cameras', 'seen', 'desk']
+        : keys;
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -3319,7 +3399,7 @@ class _Plan3dViewState extends State<Plan3dView> {
         AppSpacing.md,
         AppSpacing.md,
       ),
-      children: [for (final k in keys) ...?sections[k]],
+      children: [for (final k in shown) ...?sections[k]],
     );
   }
 
@@ -4080,6 +4160,9 @@ class Plan3dScreen extends StatefulWidget {
   /// Antes de tocar una pieza: «Solo este plano» (UI.12).
   final ValueChanged<PlanElement>? beforeChange;
 
+  /// Para el ND automático del VF (UI.13).
+  final double? Function(PlanElement camera)? neededStopOf;
+
   const Plan3dScreen({
     super.key,
     required this.elements,
@@ -4110,6 +4193,7 @@ class Plan3dScreen extends StatefulWidget {
     this.onCameraStill,
     this.workspace,
     this.beforeChange,
+    this.neededStopOf,
   });
 
   /// Abre [screen] a pantalla entera.
@@ -4231,6 +4315,9 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
   /// La lista va al lado en pantallas anchas; en el iPhone, en una hoja.
   bool _showList = true;
 
+  /// Se mira por una cámara (el VF, UI.13): sin la lista de la planta.
+  bool _vf = false;
+
   /// La planta al lado del 3D (vista partida 2D | 3D).
   bool _split = false;
 
@@ -4291,7 +4378,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _cfg.name == null ? 'IRIS Stage' : 'IRIS Stage · ${_cfg.name}',
+          [_vf ? 'VF' : 'IRIS Stage', ?_cfg.name].join(' · '),
           overflow: TextOverflow.ellipsis,
         ),
         bottom: _workspace == null
@@ -4313,7 +4400,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
             ),
             onPressed: () => setState(() => _split = !_split),
           ),
-          if (outliner != null)
+          if (outliner != null && !_vf)
             IconButton(
               key: const ValueKey('stage-outliner'),
               tooltip: 'Elementos de la escena',
@@ -4332,7 +4419,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
             ),
         ],
       ),
-      body: outliner == null || !wide || !_showList
+      body: outliner == null || !wide || !_showList || _vf
           ? view
           : Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4384,6 +4471,10 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     workspace: _workspace,
     onWorkspace: _setWorkspace,
     beforeChange: _cfg.beforeChange,
+    neededStopOf: _cfg.neededStopOf,
+    onLookThrough: (vf) {
+      if (mounted && vf != _vf) setState(() => _vf = vf);
+    },
   );
 }
 

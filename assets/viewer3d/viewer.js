@@ -910,9 +910,20 @@
     if (!camView || fly) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    // Por la cámara (UI.13), como un dolly: dos dedos adelante y atrás y a
+    // los lados; con Mayús, arriba y abajo. La rueda del ratón, adelante.
     const f = new THREE.Vector3();
     cam.getWorldDirection(f);
-    pilotMove(f.multiplyScalar(-e.deltaY * 0.004));
+    const ahead = new THREE.Vector3(f.x, 0, f.z);
+    if (ahead.lengthSq() < 1e-6) ahead.copy(f);
+    ahead.normalize();
+    const right = new THREE.Vector3().crossVectors(ahead, UP).normalize();
+    const k = e.deltaMode === 1 ? 0.06 : 0.004;
+    const v = new THREE.Vector3();
+    if (e.shiftKey) v.addScaledVector(UP, -e.deltaY * k);
+    else v.addScaledVector(ahead, -e.deltaY * k);
+    v.addScaledVector(right, e.deltaX * k);
+    pilotMove(v);
   }, { capture: true, passive: false });
 
   // El trackpad del Mac (UI.10): dos dedos giran alrededor del punto que se
@@ -3389,30 +3400,61 @@
       uniform float near, far, gray, focus, cocScale, maxR;
       uniform bool falseColor, dof;
       varying vec2 vUv;
-      float coc(vec2 uv) {
-        float z = -perspectiveDepthToViewZ(texture2D(tDepth, uv).x, near, far);
+      float viewZ(vec2 uv) {
+        return -perspectiveDepthToViewZ(texture2D(tDepth, uv).x, near, far);
+      }
+      float cocAt(float z) {
         return clamp(cocScale * abs(z - focus) / max(z, 1e-3), 0.0, maxR);
       }
+      // Un píxel sin cuentas raras: lo que se sale del medio float (una
+      // bombilla, un cono sumado) no puede volverse negro al mezclarse.
+      vec3 clean(vec3 c) {
+        if (!(c.r == c.r) || !(c.g == c.g) || !(c.b == c.b)) return vec3(0.0);
+        return clamp(c, 0.0, 6.0e4);
+      }
+      // Lo que se ve en pantalla de un píxel: con su curva y su exposición,
+      // igual que sin desenfoque. El desenfoque mezcla esto, así la
+      // exposición no cambia al encenderlo (UI.13).
+      vec3 shown(vec3 c) {
+        c = clean(c);
+        #if defined( TONE_MAPPING )
+        c = toneMapping(c);
+        #endif
+        return clamp(c, 0.0, 1.0);
+      }
+      vec3 look(vec2 uv) {
+        vec3 c = texture2D(tColor, uv).rgb;
+        return falseColor ? clean(c) : shown(c);
+      }
+      // Ruido por píxel para girar el patrón: sin anillos.
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
-        vec4 c = texture2D(tColor, vUv);
+        vec3 c = look(vUv);
         if (dof) {
-          float r0 = coc(vUv);
-          if (r0 > 0.6) {
-            vec3 sum = c.rgb; float ws = 1.0;
-            for (int i = 0; i < 48; i++) {
+          float zc = viewZ(vUv);
+          float r0 = cocAt(zc);
+          if (r0 > 0.5) {
+            // Disco de diafragma, muestreado en espiral (64 puntos). Lo de
+            // detrás solo entra si también está desenfocado hasta aquí;
+            // lo de delante, si su propio disco llega.
+            vec3 sum = c; float ws = 1.0;
+            float spin = hash(gl_FragCoord.xy) * 6.2832;
+            for (int i = 0; i < 64; i++) {
               float fi = float(i);
-              float r = sqrt((fi + 0.5) / 48.0) * r0;
-              float a = fi * 2.39996;
+              float r = sqrt((fi + 0.5) / 64.0) * r0;
+              float a = fi * 2.39996 + spin;
               vec2 uv = vUv + vec2(cos(a), sin(a)) * r * texel;
-              // Lo enfocado de delante no se emborrona con el fondo.
-              float w = coc(uv) >= r * 0.7 ? 1.0 : 0.1;
-              sum += texture2D(tColor, uv).rgb * w; ws += w;
+              float zs = viewZ(uv);
+              float rs = cocAt(zs);
+              float reach = zs < zc ? rs : min(rs, r0);
+              float w = smoothstep(r - 1.5, r + 0.5, reach);
+              sum += look(uv) * w; ws += w;
             }
-            c.rgb = sum / ws;
+            c = sum / ws;
           }
         }
         if (falseColor) {
-          float y = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+          float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
           float s = log2(max(y, 1e-6) / gray);
           float g = clamp(pow(clamp(y / (gray * 6.0), 0.0, 1.0), 0.6), 0.0, 1.0) * 0.85;
           vec3 f = vec3(g);
@@ -3426,8 +3468,8 @@
           #include <colorspace_fragment>
           return;
         }
-        gl_FragColor = vec4(c.rgb, 1.0);
-        #include <tonemapping_fragment>
+        // Ya lleva su curva: aquí solo se pasa a sRGB.
+        gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
     depthTest: false,
@@ -3472,6 +3514,8 @@
     u.falseColor.value = fc;
     u.dof.value = cocScale > 0;
     u.cocScale.value = cocScale;
+    // Hasta un 2,5 % del alto del marco: un fondo bien desenfocado.
+    u.maxR.value = Math.max(10, Math.min(48, rt.height * 0.025));
     u.focus.value = focus;
     renderer.render(fx.scene, fx.cam);
   }
@@ -3479,6 +3523,18 @@
   // Pinta la escena: directo, o pasando por la imagen si hay falso color o
   // desenfoque.
   function renderMain(w, h) {
+    // Por la cámara se ve como en su visor: sin conos de luz ni los de las
+    // otras cámaras (UI.13).
+    const hidden = camView && cam === camP ? cones.filter((o) => o.visible) : [];
+    hidden.forEach((o) => (o.visible = false));
+    try {
+      renderScene(w, h);
+    } finally {
+      hidden.forEach((o) => (o.visible = true));
+    }
+  }
+
+  function renderScene(w, h) {
     const cocScale = dofScale();
     if (!falseColor && cocScale <= 0) {
       renderer.render(scene, cam);
@@ -3870,6 +3926,14 @@
     // El pellizco del trackpad, desde la app (UI.10): en el Mac, Flutter se
     // queda el gesto y lo manda aquí con su factor (k < 1 acerca).
     pinch(k) {
+      if (camView && !fly && Number.isFinite(k) && k > 0) {
+        // Por la cámara, el pellizco avanza o retrocede: el encuadre (la
+        // óptica) no cambia.
+        const f = new THREE.Vector3();
+        cam.getWorldDirection(f);
+        pilotMove(f.multiplyScalar((1 - k) * 4));
+        return;
+      }
       if (camView || fly || !controls.enabled) return;
       hostPinchAt = performance.now();
       pinchZoom(k);

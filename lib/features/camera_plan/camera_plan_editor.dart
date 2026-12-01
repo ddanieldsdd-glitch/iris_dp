@@ -86,6 +86,7 @@ import 'light/plan_grip.dart';
 import 'set_environment.dart';
 import 'plan_equipment.dart';
 import 'light/light_scene.dart';
+import 'camera_aim.dart';
 import 'light/meter.dart';
 import 'plan_light_color_control.dart';
 import 'plan_light_controls.dart';
@@ -3762,6 +3763,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
       liveSelected: () => _selected,
       onCameraStill: widget.shotId == null ? null : _saveCameraStill,
       beforeChange: _beforeChangeFrom3d,
+      neededStopOf: _neededStopOf,
       outliner: (changed) => PlanOutliner(
         elements: _elements,
         selected: _selected,
@@ -3933,6 +3935,29 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
     if (hung.isNotEmpty || seated.isNotEmpty) {
       await _persistMany([...hung, ...seated]);
     }
+    // IRIS Stage a pantalla entera toma la exposición nueva (T, ND).
+    if (mounted) Plan3dStageLink.instance.refresh(this);
+  }
+
+  /// El diafragma que pide la luz donde enfoca [cam], sin ND (UI.13): el
+  /// ND automático del VF sale de ahí.
+  double? _neededStopOf(PlanElement cam) {
+    final focus = CameraAim.focusM(cam, _elements, _metersPerUnit);
+    final rad = cam.rotation * math.pi / 180;
+    final point =
+        cam.position +
+        Offset(math.sin(rad), -math.cos(rad)) * (focus / _metersPerUnit);
+    final base = identical(cam, _meterCamera)
+        ? _exposure
+        : CameraExposure.settingsOf(cam);
+    final reading = MeterReading.at(
+      _lightScene,
+      point,
+      camera: cam,
+      exposure: base.copyWith(ndStops: 0),
+      targetStop: CameraExposure.stopOf(cam),
+    );
+    return reading.lux <= 0 ? null : reading.stop;
   }
 
   /// Antes de tocar una luz desde IRIS Stage o la mesa (UI.12): con «Solo
