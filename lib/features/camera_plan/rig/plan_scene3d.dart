@@ -856,6 +856,24 @@ class PlanScene3d {
   static String idOf(PlanElement el, int index) =>
       LightOverrides.uidOf(el) ?? 'n$index';
 
+  /// La pose de un actor o una cámara para la animación del visor (UI.14):
+  /// dónde está y hacia dónde mira, como en la escena.
+  static Map<String, Object> poseOf(
+    PlanElement posed,
+    String id,
+    double metersPerUnit,
+  ) => {
+    'id': id,
+    'at': [
+      _r(posed.position.dx * metersPerUnit),
+      _r(-posed.position.dy * metersPerUnit),
+    ],
+    'dir': [
+      _r(math.sin(posed.rotation * math.pi / 180)),
+      _r(math.cos(posed.rotation * math.pi / 180)),
+    ],
+  };
+
   // ── Del 3D a la planta ──────────────────────────────────────────────────
 
   /// Un desplazamiento del 3D (metros, y al revés que el lienzo) en

@@ -70,6 +70,10 @@ class Plan3dNav {
   final Plan3dJump? prevScene;
   final Plan3dJump? nextScene;
 
+  /// Todo el guion con planos, en orden: cada escena con sus planos, para
+  /// saltar a cualquiera desde el VF sin volver a la planta.
+  final List<({String scene, String place, List<Plan3dJump> shots})> script;
+
   const Plan3dNav({
     required this.title,
     required this.shots,
@@ -77,6 +81,7 @@ class Plan3dNav {
     this.scenes = const [],
     this.prevScene,
     this.nextScene,
+    this.script = const [],
   });
 
   /// La tira para [target] con los [elements] que tiene el 3D. Nula fuera de
@@ -196,6 +201,23 @@ class Plan3dNav {
       shots: list,
       prevScene: prevScene,
       nextScene: nextScene,
+      script: [
+        for (final (sc, _) in ordered)
+          (
+            scene: 'Esc ${sc.label}',
+            place: sc.locationPureName,
+            shots: [
+              for (final shot in data.shotsOfScene(sc.id))
+                Plan3dJump(
+                  PlanTarget.shot(shot.id, data.shotLabel(shot)),
+                  'P${shot.number}',
+                  current:
+                      target.scope == FloorPlanScope.shot &&
+                      shot.id == target.id,
+                ),
+            ],
+          ),
+      ],
       sets: [
         for (final s in sets)
           Plan3dJump(

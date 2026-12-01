@@ -170,6 +170,8 @@
       ['FCL', camView.lensMm ? fix(camView.lensMm, 1) + 'mm' : '—'],
       ['', q.name || '', '#e8963f'],
       boxW > 300 ? ['FOCO', camView.focusM ? fix(camView.focusM, 1) + ' m' : '—'] : null,
+      // Si no caben todas las luces de verdad, cuántas se ven así.
+      litInfo.lit < litInfo.on ? ['LUZ', litInfo.lit + '/' + litInfo.on, '#f2b33d'] : null,
       ['', aspectText(camView.aspect)],
     ].filter(Boolean), px);
     for (const [row, top] of [[hudTop, true], [hudBottom, false]]) {
@@ -980,11 +982,32 @@
     const right = new THREE.Vector3().crossVectors(ahead, UP).normalize();
     const k = e.deltaMode === 1 ? 0.06 : 0.004;
     const v = new THREE.Vector3();
+    if (walkKey(e)) {
+      // Cmd (Alt en Windows) + dos dedos: andar hacia donde van los dedos.
+      const g = fingers(e);
+      v.addScaledVector(ahead, g.up * k).addScaledVector(right, g.right * k);
+      pilotMove(v);
+      return;
+    }
     if (e.shiftKey) v.addScaledVector(UP, -e.deltaY * k);
     else v.addScaledVector(ahead, -e.deltaY * k);
     v.addScaledVector(right, e.deltaX * k);
     pilotMove(v);
   }, { capture: true, passive: false });
+
+  // Cmd + dos dedos en el Mac, Alt + dos dedos en Windows (allí Ctrl +
+  // rueda es el pellizco): andar por el set.
+  function walkKey(e) {
+    return (e.metaKey || e.altKey) && !e.ctrlKey;
+  }
+  // Hacia dónde se mueven los dedos (arriba y a la derecha, positivos), con
+  // el desplazamiento natural del Mac o sin él.
+  function fingers(e) {
+    const natural = e.webkitDirectionInvertedFromDevice === true;
+    return natural
+      ? { up: e.deltaY, right: -e.deltaX }
+      : { up: -e.deltaY, right: e.deltaX };
+  }
 
   // El trackpad del Mac (UI.10): dos dedos giran alrededor del punto que se
   // mira, con Mayús desplazan, y el pellizco acerca. La rueda del ratón
@@ -1039,12 +1062,27 @@
   }
   const orbitSpin = new THREE.Spherical();
   renderer.domElement.addEventListener('wheel', (e) => {
-    if (camView || fly || !controls.enabled || !isTrackpad(e)) return;
+    if (camView || fly || !controls.enabled) return;
+    if (!isTrackpad(e) && !walkKey(e)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     const target = controls.target;
     const offset = cam.position.clone().sub(target);
-    if (e.ctrlKey) {
+    if (walkKey(e)) {
+      // Cmd (Alt) + dos dedos: andar a ras de suelo hacia donde van los
+      // dedos, sin girar la vista (la vista y lo que mira, juntos).
+      const f = new THREE.Vector3();
+      cam.getWorldDirection(f);
+      const ahead = new THREE.Vector3(f.x, 0, f.z);
+      if (ahead.lengthSq() < 1e-6) ahead.set(0, 0, -1);
+      ahead.normalize();
+      const side = new THREE.Vector3().crossVectors(ahead, UP).normalize();
+      const k = (e.deltaMode === 1 ? 15 : 1) * clamp(offset.length() * 0.0015, 0.004, 0.05);
+      const g = fingers(e);
+      const move = ahead.multiplyScalar(g.up * k).add(side.multiplyScalar(g.right * k));
+      cam.position.add(move);
+      target.add(move);
+    } else if (e.ctrlKey) {
       // Pellizco (en Chrome llega como rueda con Ctrl): hacia fuera acerca.
       pinchZoom(Math.exp(e.deltaY * 0.01));
     } else if (e.shiftKey) {
@@ -2681,12 +2719,18 @@
       const keys = on.filter(i => !practical(fixtures[i]))
         .sort((x, y) => cd(fixtures[y]) - cd(fixtures[x]));
       const lamps = on.filter(i => practical(fixtures[i]));
+      // Mirando por una cámara (el VF), antes que nada lo que alumbra o se
+      // ve en su encuadre: un foco que da al sujeto o una farola en plano.
+      const inFrame = frameTest(sc);
+      for (const i of keys) if (inFrame(fixtures[i]) && chosen.size < maxLights) chosen.add(i);
+      for (const i of lamps) if (inFrame(fixtures[i]) && chosen.size < maxLights) chosen.add(i);
       for (const i of keys) if (chosen.size < maxLights) chosen.add(i);
       const room = maxLights - chosen.size;
       if (room > 0) {
         const st = Math.max(1, lamps.length / room);
         for (let k = 0; k < lamps.length && chosen.size < maxLights; k += st) chosen.add(lamps[Math.floor(k)]);
       }
+      litInfo = { lit: chosen.size, on: on.length };
     }
     // Con un escaneo se ensaya la luz sobre la localización: los primeros
     // focos dan sombra (F6.12.4). Son caras, así que solo unos pocos.
@@ -2845,6 +2889,7 @@
       const legs = tripodOf(cz - (q.z0 || 0));
       legs.quaternion.copy(g.quaternion).invert();
       g.add(legs);
+      g.userData.legs = legs;
       // Lo que ve, como un cono fino de líneas (sale con «Conos de luz»).
       const view = viewConeOf((q.hfovDeg || 40) * Math.PI / 180, camAspect(q));
       view.visible = showCones;
@@ -3003,16 +3048,46 @@
       else leaveCamera();
     }
     if (keep) highlight(keep);
-    post({ type: 'loaded', fixtures: fixtures.length, lit });
-    frames = lit > MIN_LIGHTS ? { n: 0, sum: 0, last: 0 } : null;
+    post({ type: 'loaded', fixtures: fixtures.length, lit, on: litInfo.on });
+    // Se mide si se puede bajar (hay más de lo mínimo) o subir (faltan).
+    frames = lit > MIN_LIGHTS || (lightBudget < lightCap && litInfo.lit < litInfo.on) ? { n: 0, sum: 0, last: 0 } : null;
+  }
+
+  // Las luces reales que caben y las encendidas en la última carga.
+  let litInfo = { lit: 0, on: 0 };
+
+  // ¿Cuenta este foco para lo que ve la cámara por la que se mira? Alumbra
+  // el sujeto (el punto de foco) o está dentro del campo. Sin VF, nada.
+  function frameTest(sc) {
+    const q = camView && (sc.cameras || []).find((k) => k.id === camView.id);
+    if (!q) return () => false;
+    const tilt = (q.tiltDeg || 0) * Math.PI / 180;
+    const cz = (q.z0 || 0) + (q.z || 1.5);
+    const cp = V(q.at[0], q.at[1], cz);
+    const ahead = V(q.at[0] + q.dir[0] * Math.cos(tilt), q.at[1] + q.dir[1] * Math.cos(tilt), cz + Math.sin(tilt)).sub(cp).normalize();
+    const subject = cp.clone().addScaledVector(ahead, Math.max(1, q.focusM || 3));
+    const field = ((q.hfovDeg || 40) / 2 + 12) * Math.PI / 180;
+    return (f) => {
+      const p = V(f.pos[0], f.pos[1], f.pos[2]);
+      const beam = V(f.aim[0], f.aim[1], f.aim[2]).sub(p).normalize();
+      const toSubject = subject.clone().sub(p);
+      const reach = (f.beamDeg || 360) >= 180 ? Math.PI : clamp(f.beamDeg / 2 + 15, 5, 90) * Math.PI / 180;
+      const lights = toSubject.length() < 30 && toSubject.normalize().angleTo(beam) < reach;
+      const seen = p.clone().sub(cp).normalize().angleTo(ahead) < field;
+      return lights || seen;
+    };
   }
 
   function setView(v, instant) {
     if (typeof v === 'string' && v.startsWith('cam:')) {
       viewFromCamera(v.slice(4));
+      // Si no caben todas las luces, se eligen otra vez para este encuadre.
+      if (lastScene && litInfo.lit < litInfo.on) load(lastScene);
       return;
     }
+    const wasCam = !!camView;
     leaveCamera();
+    if (wasCam && lastScene && litInfo.lit < litInfo.on) load(lastScene);
     const R = radius * 1.25, c = center;
     let to;
     if (v === 'top') to = new THREE.Vector3(c.x, c.y + R * 1.3, c.z + 0.001);
@@ -3060,6 +3135,38 @@
   // La propia cámara no se ve cuando se mira por ella.
   function hideOwnCamera(id) {
     for (const o of picks) if (o.userData.cam) o.visible = o.userData.id !== id;
+  }
+
+  // La animación de las marcas (UI.14): actores y cámaras en su pose de
+  // cada momento, sin rehacer la escena. Mirando por una cámara que se
+  // mueve, el VF va con ella.
+  function setPoses(list) {
+    for (const p of list || []) {
+      const g = picks.find((o) => o.userData.id === p.id);
+      if (!g) continue;
+      if (g.userData.cam) {
+        const q = lastScene && (lastScene.cameras || []).find((k) => k.id === p.id);
+        if (!q) continue;
+        const cz = (q.z0 || 0) + (q.z || 1.5);
+        const tilt = (q.tiltDeg || 0) * Math.PI / 180;
+        const pos = V(p.at[0], p.at[1], cz);
+        const aim = V(p.at[0] + p.dir[0] * Math.cos(tilt), p.at[1] + p.dir[1] * Math.cos(tilt), cz + Math.sin(tilt));
+        g.position.copy(pos);
+        g.lookAt(aim);
+        if (g.userData.legs) g.userData.legs.quaternion.copy(g.quaternion).invert();
+        if (camView && camView.id === p.id && !look && !fly) {
+          cam.position.copy(pos);
+          controls.target.copy(V(p.at[0] + p.dir[0] * 5 * Math.cos(tilt), p.at[1] + p.dir[1] * 5 * Math.cos(tilt), cz + 5 * Math.sin(tilt)));
+          controls.update();
+        }
+      } else {
+        const at = V(p.at[0], p.at[1], g.position.y);
+        g.position.x = at.x;
+        g.position.z = at.z;
+        const f = g.children[0];
+        if (f && p.dir) f.rotation.y = Math.atan2(p.dir[0], -p.dir[1]);
+      }
+    }
   }
 
   function viewFromCamera(id) {
@@ -3424,21 +3531,35 @@
   // Con más luces de las de siempre, comprueba que el equipo llega: si tras
   // estabilizarse va por debajo de 25 fps, quita un tercio y redibuja.
   let frames = null;
+  // El tope con el que ya fue lento: al subir no se vuelve a él.
+  let slowAt = 0;
+  // Sin pintar (el visor secundario mientras no está a la vista).
+  let paused = false;
   function watchFrames(now) {
     const dt = now - frames.last;
     frames.last = now;
-    if (document.hidden) return;
-    // Los primeros cuadros compilan shaders; un salto enorme es que la vista
-    // ha estado oculta. Con cuadros muy lentos se decide antes de los 40.
-    if (++frames.n <= 5 || dt > 2000) return;
+    if (document.hidden || paused) return;
+    // Los primeros cuadros compilan shaders (también el desenfoque); un
+    // salto grande es una recarga o una pausa, no el ritmo del visor.
+    if (++frames.n <= 20 || dt > 250) return;
     frames.sum += dt;
     frames.used = (frames.used || 0) + 1;
-    if (frames.used < 40 && frames.sum < 1500) return;
-    const slow = frames.sum / frames.used > 40;
+    if (frames.used < 60) return;
+    const avg = frames.sum / frames.used;
     frames = null;
-    if (slow && lightBudget > MIN_LIGHTS) {
+    if (avg > 40 && lightBudget > MIN_LIGHTS) {
+      // Por debajo de 25 fps: menos luces reales.
+      slowAt = lightBudget;
       lightBudget = Math.max(MIN_LIGHTS, Math.ceil(lightBudget * 0.66));
       if (lastScene) load(lastScene);
+    } else if (avg < 22 && lightBudget < lightCap && litInfo.lit < litInfo.on) {
+      // Holgado (más de 45 fps) y faltan luces: se recuperan (antes el
+      // tope solo bajaba y las luces se iban apagando).
+      const up = Math.min(lightCap, Math.ceil(lightBudget * 1.5), slowAt ? slowAt - 1 : lightCap);
+      if (up > lightBudget) {
+        lightBudget = up;
+        if (lastScene) load(lastScene);
+      }
     }
   }
 
@@ -3636,6 +3757,7 @@
 
   function loop(now) {
     requestAnimationFrame(loop);
+    if (paused) return;
     if (frames && now) watchFrames(now);
     if (anim) anim(now || performance.now());
     stepRecording(now || performance.now());
@@ -4009,6 +4131,10 @@
   }
 
   window.iris = {
+    // La animación de las marcas (UI.14): [{id, at:[x,y], dir:[x,y]}].
+    pose(list) {
+      setPoses(list);
+    },
     // El pellizco del trackpad, desde la app (UI.10): en el Mac, Flutter se
     // queda el gesto y lo manda aquí con su factor (k < 1 acerca).
     pinch(k) {
@@ -4104,6 +4230,12 @@
       if ('tone' in o) { tone = o.tone in toneOf ? o.tone : 'linear'; applyTone(); }
       if ('falseColor' in o) { falseColor = !!o.falseColor; legend.style.display = falseColor ? 'flex' : 'none'; }
       if ('dof' in o) dofOn = !!o.dof;
+      if ('paused' in o && paused !== !!o.paused) {
+        paused = !!o.paused;
+        // Con el otro visor parado o andando cambia lo que da de sí la GPU.
+        slowAt = 0;
+        if (!paused && frames) frames = { n: 0, sum: 0, last: 0 };
+      }
       if ('measure' in o) {
         measuring = !!o.measure;
         if (!measuring) clearMeasure();

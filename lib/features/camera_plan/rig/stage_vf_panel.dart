@@ -406,7 +406,8 @@ class StageVfPanel extends StatelessWidget {
         ),
         Text(
           'Arrastra para mirar. Dos dedos (o W A S D) la mueven; con '
-          'Mayús, sube y baja; el pellizco avanza. ← → pasan de plano.',
+          'Mayús, sube y baja; con Cmd (Alt en Windows), anda hacia donde '
+          'van los dedos; el pellizco avanza. ← → pasan de plano.',
           style: caption,
         ),
       ],

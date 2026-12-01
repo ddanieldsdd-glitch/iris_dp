@@ -244,6 +244,14 @@ void main() {
     expect(there.prevScene?.target.id, p1.id);
     expect(there.nextScene, isNull);
 
+    // El guion entero, para saltar desde el VF: las dos escenas, en orden,
+    // con el plano abierto marcado.
+    expect(there.script.map((e) => e.scene), [nav.script.first.scene, 'Esc 7']);
+    expect(
+      there.script.last.shots.where((s) => s.current).single.target.id,
+      q1,
+    );
+
     // Desde el set, la siguiente es su primera escena.
     final fromSet = Plan3dNav.of(
       data,

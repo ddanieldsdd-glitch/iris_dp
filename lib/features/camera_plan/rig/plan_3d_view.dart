@@ -60,6 +60,7 @@ import '../plan_data.dart';
 import '../plan_target.dart';
 import '../floor_plan_scope.dart';
 import 'stage_vf_panel.dart';
+import '../../iris_stage/studio/stage_rail.dart';
 import 'plan_3d_edit.dart';
 import 'plan_3d_shots.dart';
 import 'plan_transform.dart';
@@ -561,13 +562,70 @@ class _Plan3dViewState extends State<Plan3dView> {
     );
   }
 
+  /// La lista de escenas y planos del guion; tocar uno lo abre aquí mismo
+  /// (en el VF, mirando por su cámara).
+  Future<void> _pickFromScript(
+    List<({String scene, String place, List<Plan3dJump> shots})> script,
+  ) async {
+    final palette = context.palette;
+    final picked = await showModalBottomSheet<PlanTarget>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheet) => SizedBox(
+        height: MediaQuery.sizeOf(sheet).height * 0.7,
+        child: ListView(
+          key: const ValueKey('script-list'),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          children: [
+            Text('Escenas y planos', style: AppTypography.titleMedium(palette)),
+            const SizedBox(height: AppSpacing.sm),
+            for (final sc in script) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 4),
+                child: Text(
+                  [sc.scene, if (sc.place.isNotEmpty) sc.place].join(' · '),
+                  style: AppTypography.label(palette),
+                ),
+              ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final shot in sc.shots)
+                    ChoiceChip(
+                      key: ValueKey('script-${shot.target.id}'),
+                      label: Text(shot.label),
+                      selected: shot.current,
+                      onSelected: (_) => Navigator.of(sheet).pop(shot.target),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) widget.onNavigate?.call(picked);
+  }
+
   /// La derecha de la tira (UI.12): la exposición del plano, «Mover
   /// cámara» y, en un plano, «Solo este plano».
   List<Widget> _stripTrailing(AppPalette palette, PlanTarget target) {
     final narrow = MediaQuery.sizeOf(context).width < 700;
     final ev = _ev100;
     final stop = _stopNow;
+    final script = _nav?.script ?? const [];
     return [
+      // Todo el guion: ir a cualquier escena o plano sin salir de IRIS
+      // Stage (ni del VF).
+      if (script.isNotEmpty && widget.onNavigate != null)
+        IconButton(
+          key: const ValueKey('strip3d-scenes'),
+          tooltip: 'Escenas y planos',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => _pickFromScript(script),
+          icon: const Icon(Icons.format_list_numbered, size: 20),
+        ),
       if (ev != null && !narrow)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -824,6 +882,7 @@ class _Plan3dViewState extends State<Plan3dView> {
 
   @override
   void dispose() {
+    _coveredBy?.removeStatusListener(_onCovered);
     widget.lookRequests?.removeListener(_onLookRequest);
     widget.scanRequests?.removeListener(_onScanRequest);
     _fromUnreal?.cancel();
@@ -1242,6 +1301,7 @@ class _Plan3dViewState extends State<Plan3dView> {
           'tone': _tone,
           'falseColor': _falseColor,
           'dof': _dof,
+          'paused': _paused == true,
           'nav':
               AppPrefs.instance.get(
                 PlanPrefs.unrealNav,
@@ -1324,7 +1384,9 @@ class _Plan3dViewState extends State<Plan3dView> {
         _schedule();
         unawaited(_sendCalco());
       case 'loaded':
-        final lit = message['lit'], total = message['fixtures'];
+        final lit = message['lit'];
+        // Las encendidas (antes contaba también las apagadas).
+        final total = message['on'] ?? message['fixtures'];
         if (mounted && total is num && lit is num) {
           // Solo en el visor principal y con la luz de los focos: en la
           // maqueta o por la cámara no dice nada útil (UI.10).
@@ -2293,6 +2355,29 @@ class _Plan3dViewState extends State<Plan3dView> {
     }
   }
 
+  /// Tapado por otra pantalla (IRIS Stage a pantalla entera encima del
+  /// estudio): no pinta, para no quitarle GPU (ni luces) al de delante.
+  /// Un menú o una hoja encima no cuentan: solo otra página entera.
+  bool? _paused;
+  Animation<double>? _coveredBy;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final covered = ModalRoute.of(context)?.secondaryAnimation;
+    if (!identical(covered, _coveredBy)) {
+      _coveredBy?.removeStatusListener(_onCovered);
+      _coveredBy = covered?..addStatusListener(_onCovered);
+    }
+  }
+
+  void _onCovered(AnimationStatus status) {
+    final hidden = status == AnimationStatus.completed;
+    if (hidden == _paused || !mounted) return;
+    _paused = hidden;
+    if (_ready) _set({'paused': hidden});
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -2949,7 +3034,9 @@ class _Plan3dViewState extends State<Plan3dView> {
         ),
         Text(
           'Arrastra para girar, pellizca o rueda para acercar, dos dedos '
-          'para desplazar. El cubo de la esquina también cambia la vista.',
+          'para girar y, con Mayús, desplazar. Cmd (Alt en Windows) y dos '
+          'dedos: andar por el set. El cubo de la esquina también cambia la '
+          'vista.',
           style: AppTypography.caption(
             palette,
           ).copyWith(color: palette.textTertiary),
@@ -4366,6 +4453,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     Plan3dStageLink.instance
       ..removeListener(_onSource)
       .._open = false
+      .._waiting = false
       .._owner = null
       .._source = null;
     super.dispose();
@@ -4401,6 +4489,13 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
   /// La planta al lado del 3D (vista partida 2D | 3D).
   bool _split = false;
 
+  /// Lo que ocupa la planta en la vista partida.
+  double _splitAt = 0.5;
+
+  /// El visor es siempre el mismo: entrar en el VF, partir la pantalla o
+  /// esconder la lista no lo rehace (antes se perdía y volvía a «Iso»).
+  final _viewKey = GlobalKey(debugLabel: 'stage-3d');
+
   void _select(PlanElement? el) {
     setState(() => _selected = el);
     _cfg.onSelect?.call(el);
@@ -4435,26 +4530,53 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     final projectId = _cfg.projectId;
     final palette = context.palette;
     final view3d = _view();
-    final view = !_split
-        ? view3d
-        : Flex(
-            direction: wide ? Axis.horizontal : Axis.vertical,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
+    // Siempre la misma forma (Flex con el 3D al final): lo que se pone o
+    // se quita va delante y el 3D no cambia de sitio.
+    final axis = wide ? Axis.horizontal : Axis.vertical;
+    final save = _cfg.onChanged;
+    final view = LayoutBuilder(
+      builder: (context, c) {
+        final span = wide ? c.maxWidth : c.maxHeight;
+        return Flex(
+          direction: axis,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_split) ...[
+              SizedBox(
+                width: wide ? span * _splitAt : null,
+                height: wide ? null : span * _splitAt,
                 child: StagePlanPane(
                   elements: _cfg.liveElements?.call() ?? _cfg.elements,
                   selected: _selected,
                   metersPerUnit: _cfg.metersPerUnit,
                   onSelect: _select,
+                  onBeforeEdit: _cfg.beforeChange,
+                  onChanged: save == null
+                      ? null
+                      : (el) async {
+                          if (Plan3dStageLink.instance.waiting) return;
+                          await save(el);
+                          if (mounted) setState(() {});
+                        },
                 ),
               ),
-              wide
-                  ? VerticalDivider(width: 1, color: palette.divider)
-                  : Divider(height: 1, color: palette.divider),
-              Expanded(child: view3d),
+              // El divisor se arrastra (UI.14): más planta o más 3D.
+              StageSplitHandle(
+                axis: wide ? Axis.horizontal : Axis.vertical,
+                onDrag: (d) => setState(
+                  () => _splitAt = (_splitAt + d / math.max(span, 1)).clamp(
+                    0.2,
+                    0.8,
+                  ),
+                ),
+              ),
             ],
-          );
+            Expanded(child: view3d),
+          ],
+        );
+      },
+    );
+    final showList = outliner != null && wide && _showList && !_vf;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -4499,20 +4621,21 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
             ),
         ],
       ),
-      body: outliner == null || !wide || !_showList || _vf
-          ? view
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(width: 280, child: outliner(_refresh)),
-                VerticalDivider(width: 1, color: palette.divider),
-                Expanded(child: view),
-              ],
-            ),
+      body: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showList) ...[
+            SizedBox(width: 280, child: outliner(_refresh)),
+            VerticalDivider(width: 1, color: palette.divider),
+          ],
+          Expanded(child: view),
+        ],
+      ),
     );
   }
 
   Widget _view() => Plan3dView(
+    key: _viewKey,
     elements: _cfg.liveElements?.call() ?? _cfg.elements,
     metersPerUnit: _cfg.metersPerUnit,
     name: _cfg.name,
@@ -4520,6 +4643,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     onAdd: _cfg.onAdd == null
         ? null
         : (el) async {
+            if (Plan3dStageLink.instance.waiting) return;
             await _cfg.onAdd!(el);
             if (mounted) setState(() {});
           },
@@ -4528,6 +4652,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     onChanged: _cfg.onChanged == null
         ? null
         : (el) async {
+            if (Plan3dStageLink.instance.waiting) return;
             await _cfg.onChanged!(el);
             // La escena se rehace con lo guardado.
             if (mounted) setState(() {});
@@ -4574,10 +4699,16 @@ class Plan3dStageLink extends ChangeNotifier {
   /// Hay un 3D a pantalla entera abierto.
   bool get isOpen => _open;
 
+  /// La planta que lo alimentaba se ha ido y la nueva aún no ha llegado (se
+  /// está cargando otro plano): no se guarda nada con la vieja.
+  bool get waiting => _waiting;
+  bool _waiting = false;
+
   /// La planta de [owner] pasa a alimentar el 3D abierto.
   void attach(Object owner, Plan3dScreen Function() source) {
     _owner = owner;
     _source = source;
+    _waiting = false;
     notifyListeners();
   }
 
@@ -4591,6 +4722,7 @@ class Plan3dStageLink extends ChangeNotifier {
     if (identical(owner, _owner)) {
       _owner = null;
       _source = null;
+      _waiting = _open;
     }
   }
 }
