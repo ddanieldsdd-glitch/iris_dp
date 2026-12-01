@@ -172,6 +172,9 @@
       boxW > 300 ? ['FOCO', camView.focusM ? fix(camView.focusM, 1) + ' m' : '—'] : null,
       // Si no caben todas las luces de verdad, cuántas se ven así.
       litInfo.lit < litInfo.on ? ['LUZ', litInfo.lit + '/' + litInfo.on, '#f2b33d'] : null,
+      // La lente no cubre el modo de sensor.
+      coverage ? ['', coverage.porthole ? 'PORTHOLE' : 'VIÑETEO', '#f2b33d'] : null,
+      q.sensorMode && boxW > 420 ? ['', q.sensorMode] : null,
       ['', aspectText(camView.aspect)],
     ].filter(Boolean), px);
     for (const [row, top] of [[hudTop, true], [hudBottom, false]]) {
@@ -188,6 +191,12 @@
   const calco = document.createElement('img');
   calco.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5;display:none;pointer-events:none';
   frame.appendChild(calco);
+  // El círculo de imagen de la lente sobre el sensor (UI.14): si no lo
+  // cubre, las esquinas (o todo el borde, en portholing) van a negro.
+  const vignette = document.createElement('div');
+  vignette.style.cssText = 'position:absolute;inset:0;pointer-events:none;display:none';
+  frame.appendChild(vignette);
+  let coverage = null;
   frame.appendChild(frameLabel);
   frame.appendChild(hudTop);
   frame.appendChild(hudBottom);
@@ -3289,6 +3298,19 @@
       }
       g.putImageData(img, 0, 0);
     }
+    // El mismo viñeteado de la lente que en el VF.
+    const circle = lensCircle(q, W, H);
+    if (circle) {
+      g.save();
+      g.translate(W / 2, H / 2);
+      g.scale(circle.rx / circle.ry, 1);
+      const grad = g.createRadialGradient(0, 0, 0, 0, 0, circle.ry);
+      for (const [at, a] of VIGNETTE_STOPS) grad.addColorStop(at, 'rgba(0,0,0,' + a + ')');
+      g.fillStyle = grad;
+      const sx = circle.ry / circle.rx;
+      g.fillRect(-W / 2 * sx, -H / 2, W * sx, H);
+      g.restore();
+    }
     if (rt) rt.dispose();
     hide.forEach((o) => (o.visible = true));
     return JSON.stringify({ png: out.toDataURL('image/png').split(',')[1], w: out.width, h: out.height });
@@ -3299,6 +3321,25 @@
     while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); }
     return r;
   }
+
+  // La elipse del círculo de imagen en un marco de boxW × boxH píxeles
+  // (con el squeeze, se estira a lo ancho). Nula si cubre o no se sabe.
+  function lensCircle(q, boxW, boxH) {
+    const ic = q && q.imageCircleMm, sw = q && q.sensorMm, sh = q && q.sensorHeightMm;
+    if (!ic || !sw || !sh) return null;
+    const s = q.squeeze || 1;
+    const aspect = boxW / boxH;
+    // Lo que se ve del sensor en vertical, en mm (el marco va recortado si
+    // el formato se sale de 1:1–3:1).
+    const hp = sw * s / sh >= aspect ? sh : sw * s / aspect;
+    const k = boxH / hp;
+    const rx = ic / 2 * k * s, ry = ic / 2 * k;
+    const out = (boxW / 2 / rx) ** 2 + (boxH / 2 / ry) ** 2;
+    if (out <= 1 / (0.98 * 0.98)) return null;
+    // Portholing: el círculo ni llega al lado corto.
+    return { rx, ry, porthole: rx < boxW / 2 && ry < boxH / 2 };
+  }
+  const VIGNETTE_STOPS = [[0.86, 0], [0.97, 0.6], [1, 1]];
 
   function placeFrame() {
     if (!camView) { frame.style.display = 'none'; return; }
@@ -3316,6 +3357,14 @@
     frame.style.width = boxW + 'px';
     frame.style.height = boxH + 'px';
     frameLabel.textContent = camView.label;
+    coverage = lensCircle(camView.data, boxW, boxH);
+    if (coverage) {
+      const stops = VIGNETTE_STOPS.map(([at, a]) => 'rgba(0,0,0,' + a + ') ' + at * 100 + '%').join(',');
+      vignette.style.background = 'radial-gradient(ellipse ' + coverage.rx + 'px ' + coverage.ry + 'px at 50% 50%,' + stops + ')';
+      vignette.style.display = 'block';
+    } else {
+      vignette.style.display = 'none';
+    }
     placeHud(boxW, (h - boxH) / 2);
   }
 

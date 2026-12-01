@@ -143,6 +143,9 @@ import '../unreal_link/unreal_stage_payload.dart';
 import 'rig/rig_report.dart';
 import 'rig/plan_hall.dart';
 import 'rig/stage_vf_panel.dart';
+import 'plan_blocking.dart';
+import 'plan_lens_coverage.dart';
+import 'plan_playback_bar.dart';
 import '../../core/utils/platform_keys.dart';
 import 'light/wall_mount.dart';
 import 'light/street_lamp.dart';
@@ -650,12 +653,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
   /// equipo del proyecto que tiene enlazado (o el de su letra) o, si no, el
   /// de Ajustes de planta.
   VfIsoBase _isoBaseOf(PlanElement cam) {
-    final id = cam.externalMapping.catalogCameraId;
-    Camera? body;
-    for (final c in _gear.cameras) {
-      if (c.id == id) body = c;
-    }
-    body ??= id == null ? _gear.cameraForLetter(cam.cameraLetter) : null;
+    final body = _bodyOf(cam);
     return (
       settings: _planPrefs.iso,
       native: body?.nativeIso,
@@ -3264,6 +3262,47 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
     if (camera != null) {
       el.props['sensorWidthMm'] = camera.sensorWidthMm;
       el.props['sensorHeightMm'] = camera.sensorHeightMm;
+      if (el.props[PlanLensCoverage.modeKey] case final String mode) {
+        PlanLensCoverage.applyMode(el, camera, mode);
+      }
+    }
+  }
+
+  /// El cuerpo del equipo de [cam]: el enlazado o, si no, el de su letra.
+  Camera? _bodyOf(PlanElement cam) {
+    final id = cam.externalMapping.catalogCameraId;
+    for (final c in _gear.cameras) {
+      if (c.id == id) return c;
+    }
+    return id == null ? _gear.cameraForLetter(cam.cameraLetter) : null;
+  }
+
+  /// Los modos de sensor del cuerpo de [cam] (UI.14).
+  List<String> _sensorModesOf(PlanElement cam) {
+    final body = _bodyOf(cam);
+    return body == null ? const [] : PlanLensCoverage.modesOf(body);
+  }
+
+  /// Elige el modo de sensor [name] en [cam] y lo guarda.
+  Future<void> _setSensorMode(PlanElement cam, String name) async {
+    final body = _bodyOf(cam);
+    if (body == null) return;
+    PlanLensCoverage.applyMode(cam, body, name);
+    await _changedFrom3d(cam);
+  }
+
+  /// Las cámaras con lente del equipo pero sin su círculo (de antes de
+  /// UI.14) lo toman de su lente.
+  void _syncLensCircles() {
+    for (final el in _elements) {
+      if (el.type != ElementType.camera ||
+          PlanLensCoverage.circleOf(el) != null) {
+        continue;
+      }
+      final id = el.externalMapping.catalogLensId;
+      for (final lens in _gear.lenses) {
+        if (lens.id == id) PlanLensCoverage.applyLens(el, lens);
+      }
     }
   }
 
@@ -3796,6 +3835,8 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
       beforeChange: _beforeChangeFrom3d,
       neededStopOf: _neededStopOf,
       isoBaseOf: _isoBaseOf,
+      sensorModesOf: _sensorModesOf,
+      onSensorMode: _setSensorMode,
       outliner: (changed) => PlanOutliner(
         elements: _elements,
         selected: _selected,

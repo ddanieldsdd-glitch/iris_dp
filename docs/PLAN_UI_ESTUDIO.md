@@ -365,3 +365,32 @@ Daniel comparó las capturas de Arquitectura y de Cámara y luz. Cambios:
   - **Luz real:** cuando no caben todas las luces de verdad, primero van los focos (los más fuertes antes) y luego las prácticas y farolas repartidas. El foco rojo ya no se queda fuera del VF.
   - **Datos de cámara en el VF:** como el visor de una ARRI. Arriba van FPS, SHUTTER, IRIS, EI y ND; abajo, FCL, la cámara, el foco y el formato.
   - **VF pequeño:** «Por la cámara» lleva «VF IRIS Stage», que abre el VF grande en esa cámara. «Para el storyboard» solo sale en el VF grande.
+
+## UI.14 · IRIS Viewfinder: arreglos, control, planta viva, animación y cobertura (2026-12-01)
+- **T1 · Arreglos (2639e83):**
+  - **Entrar en el VF:** el visor ya no se rehace al entrar en el VF ni al partir la pantalla. El cuerpo tiene siempre la misma forma y el `Plan3dView` lleva un `GlobalKey`.
+  - **Luces:**
+    - Las luces reales se recuperan si va holgado.
+    - Primero se encienden las que están en el encuadre.
+    - El visor que está tapado se pausa.
+    - «LUZ n/m» sale en ámbar si faltan.
+  - **Escenas:** un botón «Escenas» abre todos los planos en orden de guion. Mientras carga la planta nueva no se guarda nada.
+- **T2 · Trackpad (2639e83):** Cmd + dos dedos en el Mac, o Alt en Windows, camina por el set, a ras de suelo.
+- **T3 · La planta junto al VF (2639e83):**
+  - zoom hasta ×6 y desplazamiento;
+  - se arrastran actores y cámaras;
+  - al tocar un foco salen sus controles (Mesa de luces);
+  - el divisor se puede arrastrar.
+- **T4 · Animación de las marcas:**
+  - **Quita «Grabar movimiento».**
+  - **Ritmo:** cámara y actores van de marca en marca a paso de persona (1,2 m/s; la cámara 1 m/s), con 0,5 s de pausa en cada marca.
+  - **Mandos y vistas:** ▶, barra de tiempo, ½×/1×/2× y «parar en cada marca», en la planta, en la planta del VF y en el 3D. El 3D mueve cámara y actores sin recargar (`iris.pose`).
+  - **Código:** `plan_blocking.dart`, `plan_playback_bar.dart`.
+- **T6 · Cobertura de la lente:**
+  - **Lo que guarda la cámara:** el círculo de imagen de su lente (el del catálogo o el típico de su formato, «estimado») y el modo de sensor. El encuadre y el ángulo usan el ancho y el alto del modo.
+  - **En el panel del VF:** «Modo de sensor» y la línea «Cubre», «Viñetea las esquinas» o «Portholing», con la regla del laboratorio de lentes.
+  - **En el visor:** el VF y la foto para el storyboard oscurecen fuera de la elipse del círculo (con el squeeze), y la barra de datos avisa con VIÑETEO o PORTHOLE.
+  - **Corrección en el laboratorio:** las anamórficas contaban su squeeze dos veces en el ángulo horizontal.
+  - **Código:** `plan_lens_coverage.dart`.
+  - **Límite:** un zoom tiene un solo círculo, así que su cobertura es aproximada.
+- **T5 · Logo de IRIS Viewfinder:** hay tres bocetos (A Visor, B Ocular, C Retícula). Falta que Daniel elija uno.

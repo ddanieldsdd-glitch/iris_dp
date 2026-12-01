@@ -294,7 +294,10 @@ extension _EditorStudio on _CameraPlanEditorState {
                             // cada fotograma: el lienzo.
                             child: RepaintBoundary(
                               child: ListenableBuilder(
-                                listenable: _canvasTick,
+                                listenable: Listenable.merge([
+                                  _canvasTick,
+                                  PlanPlayback.instance,
+                                ]),
                                 builder: (context, _) => CustomPaint(
                                   size: Size(
                                     constraints.maxWidth,
@@ -305,10 +308,11 @@ extension _EditorStudio on _CameraPlanEditorState {
                                     activeLevelM: _activeLevelM,
                                     viewPosition: _shownPosition,
                                     images: _imageDraws,
-                                    elements: _visibleElements,
-                                    inheritedElements: _showOtherCameras
-                                        ? _otherCameras
-                                        : const [],
+                                    elements: _playbackPosed(_visibleElements),
+                                    inheritedElements: [
+                                      if (_showOtherCameras) ..._otherCameras,
+                                      ..._playbackTrails(_visibleElements),
+                                    ],
                                     ambient: _lightSetup == null
                                         ? null
                                         : _effectiveAmbient,
@@ -317,7 +321,9 @@ extension _EditorStudio on _CameraPlanEditorState {
                                     rotating: _isRotating,
                                     marquee: _marquee,
                                     lightMap: _lightMap,
-                                    interacting: _dragDirty,
+                                    interacting:
+                                        _dragDirty ||
+                                        PlanPlayback.instance.playing,
                                     selectedRoom: _selectedRoom,
                                     segmentPreview:
                                         _segmentStart != null &&
@@ -440,12 +446,52 @@ extension _EditorStudio on _CameraPlanEditorState {
                       onMode: _setGizmo2d,
                     ),
                   ),
+                // La animación de las marcas (UI.14), la misma que en el 3D.
+                if (_shot != null && _positionCount > 1)
+                  Positioned(
+                    left: 8,
+                    right: 8,
+                    bottom: 8,
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: PlanPlaybackBar(
+                          compact: constraints.maxWidth < 560,
+                          elements: _elements,
+                          metersPerUnit: _metersPerUnit,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           );
         },
       ),
     );
+  }
+
+  /// Con la animación de las marcas en marcha (UI.14), actores y cámaras
+  /// en la pose de ese momento; lo demás, igual.
+  List<PlanElement> _playbackPosed(List<PlanElement> elements) {
+    final pos = PlanPlayback.instance.position;
+    if (pos == null) return elements;
+    return [
+      for (final el in elements)
+        el.type != ElementType.light && PlanBlocking.moves(el)
+            ? PlanBlocking.poseAt(el, pos)
+            : el,
+    ];
+  }
+
+  /// Mientras se anima, el recorrido y las marcas de quien se mueve se ven
+  /// en tenue, debajo.
+  List<PlanElement> _playbackTrails(List<PlanElement> elements) {
+    if (PlanPlayback.instance.position == null) return const [];
+    return [
+      for (final el in elements)
+        if (el.type != ElementType.light && PlanBlocking.moves(el)) el,
+    ];
   }
 
   /// El 3D junto a la planta.

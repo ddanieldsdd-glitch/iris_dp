@@ -24,6 +24,9 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/utils/export_file_saver.dart';
 import '../arch/arch_terrain.dart';
 import '../camera_plan_constants.dart';
+import '../plan_blocking.dart';
+import '../plan_marks.dart';
+import '../plan_playback_bar.dart';
 import '../camera_plan_element_model.dart';
 import '../light/ambient.dart';
 import '../../../core/settings/app_prefs.dart';
@@ -37,7 +40,6 @@ import '../plan_piece_controls.dart';
 import 'light_floor.dart';
 import 'plan_rig.dart';
 import 'camera_calco.dart';
-import 'camera_move.dart';
 import 'plan_3d_vertices.dart';
 import 'plan_3d_gizmo_bar.dart';
 import 'plan_dimensions.dart';
@@ -237,6 +239,10 @@ class Plan3dView extends StatefulWidget {
   /// equipo del proyecto), para el VF.
   final VfIsoBase Function(PlanElement camera)? isoBaseOf;
 
+  /// Los modos de sensor del cuerpo de la cámara y elegir uno (UI.14).
+  final List<String> Function(PlanElement camera)? sensorModesOf;
+  final Future<void> Function(PlanElement camera, String mode)? onSensorMode;
+
   /// Se entra o se sale del VF (mirar por una cámara a pantalla entera).
   final ValueChanged<bool>? onLookThrough;
 
@@ -276,6 +282,8 @@ class Plan3dView extends StatefulWidget {
     this.beforeChange,
     this.neededStopOf,
     this.isoBaseOf,
+    this.sensorModesOf,
+    this.onSensorMode,
     this.onLookThrough,
     this.showShotStrip = true,
     this.lookRequests,
@@ -493,6 +501,53 @@ class _Plan3dViewState extends State<Plan3dView> {
           _lightOf!.lightJson,
           keepUnused: true,
         );
+
+  /// Lo que se manda al visor: con la animación de las marcas en marcha,
+  /// los focos con los cambios de la marca a la que se ha llegado (UI.14).
+  /// Actores y cámaras se mueven aparte, sin rehacer la escena.
+  List<PlanElement> get _sceneElements {
+    final shown = _shown;
+    final pos = PlanPlayback.instance.position;
+    if (pos == null || pos < 1) return shown;
+    final mark = pos.floor();
+    return [
+      for (final el in shown)
+        el.type == ElementType.light && PlanBlocking.moves(el)
+            ? PlanMarks.atPosition(el, mark)
+            : el,
+    ];
+  }
+
+  /// La marca por la que va la animación, para rehacer la luz al pasarla.
+  int? _playMark;
+
+  void _onPlayback() {
+    if (!mounted) return;
+    final pos = PlanPlayback.instance.position;
+    final shown = _shown;
+    final poses = <Map<String, Object>>[];
+    for (final (i, el) in shown.indexed) {
+      if (el.type == ElementType.light || !PlanBlocking.moves(el)) continue;
+      poses.add(
+        PlanScene3d.poseOf(
+          pos == null ? el : PlanBlocking.poseAt(el, pos),
+          PlanScene3d.idOf(el, i),
+          widget.metersPerUnit,
+        ),
+      );
+    }
+    if (poses.isNotEmpty && _ready) _call('iris.pose(${jsonEncode(poses)});');
+    final mark = pos?.floor();
+    if (mark != _playMark) {
+      _playMark = mark;
+      if (shown.any(
+        (e) => e.type == ElementType.light && PlanBlocking.moves(e),
+      )) {
+        _schedule();
+      }
+    }
+    setState(() {});
+  }
 
   /// Mirar por la cámara [cameraId] de [shot], con su luz.
   void _lookShot(Plan3dShot shot, String cameraId) {
@@ -772,6 +827,7 @@ class _Plan3dViewState extends State<Plan3dView> {
   @override
   void initState() {
     super.initState();
+    PlanPlayback.instance.addListener(_onPlayback);
     _realLength.addListener(() => setState(() {}));
     if (widget.primary) {
       _fromUnreal = UnrealLink.instance.edits.listen(_applyFromUnreal);
@@ -883,6 +939,7 @@ class _Plan3dViewState extends State<Plan3dView> {
   @override
   void dispose() {
     _coveredBy?.removeStatusListener(_onCovered);
+    PlanPlayback.instance.removeListener(_onPlayback);
     widget.lookRequests?.removeListener(_onLookRequest);
     widget.scanRequests?.removeListener(_onScanRequest);
     _fromUnreal?.cancel();
@@ -903,7 +960,7 @@ class _Plan3dViewState extends State<Plan3dView> {
   }
 
   Map<String, dynamic> _buildScene() => PlanScene3d.build(
-    _shown,
+    _sceneElements,
     metersPerUnit: widget.metersPerUnit,
     exposure: _exposureNow,
     stop: _stopNow,
@@ -914,6 +971,8 @@ class _Plan3dViewState extends State<Plan3dView> {
 
   Future<void> _push() async {
     if (!mounted) return;
+    // La animación de las marcas, con las de lo que hay ahora.
+    PlanPlayback.instance.load(_shown, widget.metersPerUnit);
     final scene = _buildScene();
     // Unreal recibe la misma escena, esté o no listo el visor (siempre con
     // la exposición: la luz de trabajo es solo para el visor).
@@ -934,6 +993,9 @@ class _Plan3dViewState extends State<Plan3dView> {
     _sent = json;
     setState(() => _scene = scene);
     await web.evaluateJavascript(source: 'iris.load($json);');
+    // La escena nueva pone a cada uno en su marca 1: si se está viendo el
+    // movimiento, vuelven a donde iban.
+    if (PlanPlayback.instance.active) _onPlayback();
     // Un plano pedido desde la tira de Planos antes de que hubiera visor.
     final pending = widget.lookRequests?.value;
     if (!_lookedThrough && pending != null) {
@@ -1070,54 +1132,6 @@ class _Plan3dViewState extends State<Plan3dView> {
         'calco': {'src': src, 'opacity': CameraCalco.opacityOf(cam!)},
       })});',
     );
-  }
-
-  /// Se está grabando un movimiento de la cámara, o viendo la toma (ST.4).
-  bool _recording = false, _playing = false;
-
-  void _toggleRecording() {
-    setState(() => _recording = !_recording);
-    _set({'record': _recording});
-  }
-
-  void _playMove(PlanElement cam) {
-    final samples = CameraMove.of(cam);
-    if (samples.length < 2) return;
-    setState(() => _playing = true);
-    _call(
-      'iris.set(${jsonEncode({
-        'play': {
-          'samples': [
-            for (final s in samples) [s.t, s.x, s.y, s.h, s.yaw, s.tilt],
-          ],
-        },
-      })});',
-    );
-  }
-
-  /// La toma grabada llega del visor: queda en la cámara, con sus marcas.
-  Future<void> _applyMove(Map message) async {
-    if (mounted) setState(() => _recording = false);
-    final save = widget.onChanged;
-    final el = _byId(message['id']);
-    if (save == null || el == null) return;
-    final samples = CameraMove.parse(message['samples']);
-    final marks = CameraMove.apply(el, samples, widget.metersPerUnit);
-    if (marks == null) {
-      if (mounted) setState(() => _status = 'La toma es demasiado corta');
-      return;
-    }
-    await save(el);
-    if (!mounted) return;
-    final secs = CameraMove.durationOf(
-      el,
-    ).toStringAsFixed(1).replaceAll('.', ',');
-    setState(
-      () => _status =
-          'Toma de $secs s: ${marks == 1 ? 'una marca' : '$marks marcas'} '
-          'en el plano',
-    );
-    _schedule();
   }
 
   /// Pone (o cambia) la foto del calco de la cámara por la que se mira.
@@ -1368,10 +1382,6 @@ class _Plan3dViewState extends State<Plan3dView> {
         _applyVertex(message);
       case 'drawn':
         _drawn(message);
-      case 'camMove':
-        _applyMove(message);
-      case 'played':
-        if (mounted) setState(() => _playing = false);
       case 'brush':
         _brushAt(message);
       case 'brushEnd':
@@ -2381,6 +2391,10 @@ class _Plan3dViewState extends State<Plan3dView> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final playBar =
+        !PlanPlayback.instance.blocking.isEmpty &&
+        _drawing == null &&
+        PlanBlocking.of(_shown, widget.metersPerUnit).marks > 1;
     final viewerStack = Stack(
       children: [
         // Sin visor web (las pruebas), un hueco en su lugar.
@@ -2500,10 +2514,25 @@ class _Plan3dViewState extends State<Plan3dView> {
               ),
             ),
           ),
+        // La animación de las marcas (UI.14): ▶ y la barra de tiempo.
+        if (playBar)
+          Positioned(
+            left: AppSpacing.sm,
+            right: AppSpacing.sm,
+            bottom: AppSpacing.sm,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: PlanPlaybackBar(
+                  compact: MediaQuery.sizeOf(context).width < 700,
+                ),
+              ),
+            ),
+          ),
         if (widget.onOpenVf != null && !widget.full && _view.startsWith('cam:'))
           Positioned(
             right: AppSpacing.sm,
-            bottom: AppSpacing.sm,
+            bottom: AppSpacing.sm + (playBar ? 52 : 0),
             child: FilledButton.tonalIcon(
               key: const ValueKey('open-vf'),
               onPressed: () => widget.onOpenVf!(_view),
@@ -2517,7 +2546,7 @@ class _Plan3dViewState extends State<Plan3dView> {
             _view.startsWith('cam:'))
           Positioned(
             right: AppSpacing.sm,
-            bottom: AppSpacing.sm,
+            bottom: AppSpacing.sm + (playBar ? 52 : 0),
             child: FilledButton.tonalIcon(
               key: const ValueKey('still-for-storyboard'),
               onPressed: _stillBusy ? null : _saveStill,
@@ -2986,6 +3015,16 @@ class _Plan3dViewState extends State<Plan3dView> {
                   native: null,
                   body: null,
                 ),
+            sensorModes: widget.sensorModesOf?.call(vfCam) ?? const [],
+            onSensorMode: widget.onSensorMode == null
+                ? null
+                : (mode) async {
+                    await widget.onSensorMode!(vfCam, mode);
+                    if (mounted) {
+                      setState(() {});
+                      _schedule();
+                    }
+                  },
             dof: _dof,
             onDof: () {
               setState(() => _dof = !_dof);
@@ -3068,41 +3107,8 @@ class _Plan3dViewState extends State<Plan3dView> {
                 palette,
               ).copyWith(color: palette.textTertiary),
             ),
-          if (_lookingCamera case final cam? when widget.onChanged != null) ...[
-            Wrap(
-              spacing: 6,
-              children: [
-                FilledButton.tonalIcon(
-                  key: const ValueKey('cam-record'),
-                  icon: Icon(
-                    _recording ? Icons.stop : Icons.fiber_manual_record,
-                    size: 16,
-                    color: _recording ? null : Colors.redAccent,
-                  ),
-                  label: Text(_recording ? 'Parar' : 'Grabar movimiento'),
-                  onPressed: _playing ? null : _toggleRecording,
-                ),
-                if (CameraMove.of(cam).length > 1 && !_recording)
-                  OutlinedButton.icon(
-                    key: const ValueKey('cam-play'),
-                    icon: const Icon(Icons.play_arrow, size: 16),
-                    label: Text(
-                      'Ver la toma '
-                      '(${CameraMove.durationOf(cam).toStringAsFixed(1).replaceAll('.', ',')} s)',
-                    ),
-                    onPressed: _playing ? null : () => _playMove(cam),
-                  ),
-              ],
-            ),
-            Text(
-              'Graba lo que haces con la cámara en su visor: queda la toma '
-              'para verla otra vez y sus marcas en la planta (por dónde '
-              'pasa y hacia dónde mira).',
-              style: AppTypography.caption(
-                palette,
-              ).copyWith(color: palette.textTertiary),
-            ),
-          ],
+          // «Grabar movimiento» ya no está (UI.14): el movimiento sale de
+          // las marcas de la cámara y los actores, y se ve con ▶ abajo.
           if (_lookingCamera case final cam?
               when widget.onChanged != null && widget.projectId != null) ...[
             Wrap(
@@ -4328,6 +4334,10 @@ class Plan3dScreen extends StatefulWidget {
   /// Para el ISO del VF.
   final VfIsoBase Function(PlanElement camera)? isoBaseOf;
 
+  /// Los modos de sensor del cuerpo de la cámara y elegir uno (UI.14).
+  final List<String> Function(PlanElement camera)? sensorModesOf;
+  final Future<void> Function(PlanElement camera, String mode)? onSensorMode;
+
   const Plan3dScreen({
     super.key,
     required this.elements,
@@ -4361,6 +4371,8 @@ class Plan3dScreen extends StatefulWidget {
     this.beforeChange,
     this.neededStopOf,
     this.isoBaseOf,
+    this.sensorModesOf,
+    this.onSensorMode,
   });
 
   /// Abre [screen] a pantalla entera.
@@ -4679,6 +4691,8 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     beforeChange: _cfg.beforeChange,
     neededStopOf: _cfg.neededStopOf,
     isoBaseOf: _cfg.isoBaseOf,
+    sensorModesOf: _cfg.sensorModesOf,
+    onSensorMode: _cfg.onSensorMode,
     onLookThrough: (vf) {
       if (mounted && vf != _vf) setState(() => _vf = vf);
     },

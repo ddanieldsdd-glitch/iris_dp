@@ -10,6 +10,7 @@ import '../camera_plan_element_model.dart';
 import '../plan_segment.dart';
 import '../camera_plan_constants.dart';
 import '../camera_plan_painter.dart';
+import '../plan_blocking.dart';
 import '../plan_thumbnail.dart';
 import 'stage_light_desk.dart';
 
@@ -175,6 +176,23 @@ class _StagePlanPaneState extends State<StagePlanPane> {
         ),
       );
     }
+    return ListenableBuilder(
+      listenable: PlanPlayback.instance,
+      builder: (context, _) => _build(context, palette),
+    );
+  }
+
+  Widget _build(BuildContext context, AppPalette palette) {
+    // Con la animación de las marcas, actores y cámaras van en su pose.
+    final pos = PlanPlayback.instance.position;
+    final shown = pos == null
+        ? widget.elements
+        : [
+            for (final el in widget.elements)
+              el.type != ElementType.light && PlanBlocking.moves(el)
+                  ? PlanBlocking.poseAt(el, pos)
+                  : el,
+          ];
     return LayoutBuilder(
       builder: (context, c) {
         final size = c.biggest;
@@ -255,13 +273,22 @@ class _StagePlanPaneState extends State<StagePlanPane> {
                     key: const ValueKey('stage-plan-canvas'),
                     size: size,
                     painter: CameraPlanPainter(
-                      elements: widget.elements,
+                      elements: shown,
+                      inheritedElements: pos == null
+                          ? const []
+                          : [
+                              for (final el in widget.elements)
+                                if (el.type != ElementType.light &&
+                                    PlanBlocking.moves(el))
+                                  el,
+                            ],
                       palette: palette,
                       showGrid: false,
                       showRotationHandle: false,
                       metersPerUnit: widget.metersPerUnit,
                       selectedElement: sel,
-                      interacting: _dragging != null,
+                      interacting:
+                          _dragging != null || PlanPlayback.instance.playing,
                       scale: f.scale,
                       offset: f.offset,
                     ),

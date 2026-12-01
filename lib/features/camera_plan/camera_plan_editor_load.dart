@@ -458,6 +458,8 @@ extension _EditorLoad on _CameraPlanEditorState {
       _cast = cast;
       _roster = roster;
       _ambient = FloorPlanRepository.ambientOf(lightSetup);
+      // Las cámaras de antes de UI.14 toman el círculo de su lente.
+      _syncLensCircles();
       _setupOriginals
         ..clear()
         ..addAll(originals);

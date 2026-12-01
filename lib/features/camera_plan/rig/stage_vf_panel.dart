@@ -9,6 +9,7 @@ import '../camera_plan_element_model.dart';
 import '../light/exposure.dart';
 import '../light/meter.dart';
 import '../light/plan_light.dart';
+import '../plan_lens_coverage.dart';
 
 /// El ND de una cámara (UI.13): automático (el que pide la luz para rodar a
 /// su T), ninguno o el que se elija.
@@ -137,6 +138,11 @@ class StageVfPanel extends StatelessWidget {
   /// De dónde sale el ISO si la cámara no lleva uno.
   final VfIsoBase isoBase;
 
+  /// Los modos de sensor del cuerpo (Open Gate, 4K 16:9…) y elegir uno:
+  /// cambian el encuadre y la cobertura de la lente (UI.14).
+  final List<String> sensorModes;
+  final ValueChanged<String>? onSensorMode;
+
   final bool dof;
   final VoidCallback onDof;
 
@@ -153,6 +159,8 @@ class StageVfPanel extends StatelessWidget {
     required this.metersPerUnit,
     required this.neededStop,
     this.isoBase = (settings: 800, native: null, body: null),
+    this.sensorModes = const [],
+    this.onSensorMode,
     required this.dof,
     required this.onDof,
     required this.onPreview,
@@ -201,6 +209,7 @@ class StageVfPanel extends StatelessWidget {
     final height = CameraAim.heightM(camera);
     final iso = VfIso.of(camera, isoBase);
     final isoDefault = VfIso.defaultOf(isoBase);
+    final coverage = PlanLensCoverage.statusOf(camera);
 
     void setStop(double t, {required bool save}) {
       camera.props[CameraExposure.stopKey] = t;
@@ -237,6 +246,54 @@ class StageVfPanel extends StatelessWidget {
                 },
               ),
           ],
+        ),
+        if (sensorModes.length > 1 && onSensorMode != null) ...[
+          label('Modo de sensor'),
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              for (final (i, m) in sensorModes.indexed)
+                ChoiceChip(
+                  key: ValueKey('vf-mode-$i'),
+                  visualDensity: VisualDensity.compact,
+                  label: Text(m),
+                  selected:
+                      (camera.props[PlanLensCoverage.modeKey] ??
+                          sensorModes.first) ==
+                      m,
+                  onSelected: (_) => onSensorMode!(m),
+                ),
+            ],
+          ),
+        ],
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(
+            children: [
+              Icon(
+                switch (coverage) {
+                  PlanCoverageStatus.covers => Icons.check_circle_outline,
+                  PlanCoverageStatus.unknown => Icons.help_outline,
+                  _ => Icons.warning_amber_rounded,
+                },
+                size: 14,
+                color: switch (coverage) {
+                  PlanCoverageStatus.covers => palette.success,
+                  PlanCoverageStatus.unknown => palette.textTertiary,
+                  _ => palette.warning,
+                },
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  PlanLensCoverage.describe(camera),
+                  key: const ValueKey('vf-coverage'),
+                  style: caption,
+                ),
+              ),
+            ],
+          ),
         ),
         label(
           'Diafragma',

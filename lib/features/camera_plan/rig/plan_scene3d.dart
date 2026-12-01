@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:crypto/crypto.dart';
 
+import '../plan_lens_coverage.dart';
 import '../plan_marks.dart';
 import '../camera_plan_constants.dart';
 import '../camera_plan_element_model.dart';
@@ -528,6 +529,9 @@ class PlanScene3d {
             'sensorMm': sensorMm,
             'sensorHeightMm': ?(el.props['sensorHeightMm'] as num?)?.toDouble(),
             'squeeze': ?(el.props[kLensSqueezeKey] as num?)?.toDouble(),
+            // La cobertura de la lente (UI.14): su círculo y el modo.
+            'imageCircleMm': ?PlanLensCoverage.circleOf(el),
+            'sensorMode': ?(el.props[PlanLensCoverage.modeKey] as String?),
             'asset': ?UnrealAssetRef.of(el)?.toPayload(),
           });
         default:
