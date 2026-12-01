@@ -208,17 +208,20 @@
   // marco: los trazos de docs/branding/iris_logo.svg.
   const vfMark = document.createElement('div');
   vfMark.id = 'vf-mark';
-  vfMark.style.cssText = 'position:absolute;right:8px;display:flex;align-items:center;gap:5px;opacity:.6;pointer-events:none;color:#f1ebe3;font:500 9px ui-sans-serif,-apple-system,Helvetica,sans-serif;letter-spacing:2px';
-  vfMark.innerHTML = '<svg viewBox="-176 -60 352 120" width="40" height="14" aria-hidden="true">'
-    + '<defs><g id="vf-word"><rect x="0" y="-100" width="26" height="100"/>'
+  vfMark.style.cssText = 'position:absolute;right:8px;display:flex;align-items:center;gap:5px;opacity:.6;pointer-events:none;color:#fff;font:500 9px ui-sans-serif,-apple-system,Helvetica,sans-serif;letter-spacing:2px';
+  const vfWord = '<path d="M0-100h26V0H0Z"/>'
     + '<path fill-rule="evenodd" d="M40 0V-100H104Q128-100 128-74V-66Q128-48 110-44L132 0H104L86-40H66V0ZM66-78H98Q104-78 104-72V-68Q104-62 98-62H66Z"/>'
-    + '<rect x="146" y="-100" width="26" height="100"/>'
-    + '<path d="M276-100H212Q186-100 186-74V-62Q186-40 212-40H246Q250-40 250-36V-30Q250-26 246-26H186V0H250Q276 0 276-26V-38Q276-60 250-60H216Q212-60 212-64V-70Q212-74 216-74H276Z"/></g>'
-    + '<clipPath id="vf-lens"><ellipse rx="179" ry="50" transform="rotate(-11)"/></clipPath></defs>'
-    + '<ellipse rx="179" ry="50" transform="rotate(-11)" fill="#e8963f"/>'
-    + '<use href="#vf-word" fill="#f1ebe3" transform="skewX(-12) translate(-138,50)"/>'
-    + '<g clip-path="url(#vf-lens)"><use href="#vf-word" fill="#1a1612" transform="skewX(-12) translate(-138,50)"/></g></svg>'
-    + '<span>VIEWFINDER</span>';
+    + '<path d="M146-100h26V0H146Z"/>'
+    + '<path d="M276-100H212Q186-100 186-74V-62Q186-40 212-40H246Q250-40 250-36V-30Q250-26 246-26H186V0H250Q276 0 276-26V-38Q276-60 250-60H216Q212-60 212-64V-70Q212-74 216-74H276Z"/>';
+  vfMark.innerHTML = '<svg viewBox="-170 -70 340 140" width="36" height="15" aria-hidden="true">'
+    + '<rect x="-165" y="-65" width="330" height="130" fill="none" stroke="#fff" stroke-width="10"/>'
+    + '<g fill="#fff" transform="skewX(-12) scale(0.8) translate(-138,50)">' + vfWord + '</g></svg>'
+    + '<span>VIEWFINDER</span>'
+    + '<svg viewBox="-32 -24 64 48" width="18" height="14" aria-hidden="true">'
+    + '<ellipse rx="30" ry="22" fill="none" stroke="#fff" stroke-width="2.6"/>'
+    + '<ellipse rx="25" ry="17.5" fill="none" stroke="#fff" stroke-width="1"/>'
+    + '<g transform="scale(0.6)"><polygon points="7,0 3.5,6.06 -3.5,6.06 -7,0 -3.5,-6.06 3.5,-6.06" fill="#2997FF"/>'
+    + '<g stroke="#2997FF" stroke-width="1.6"><line x1="7" y1="0" x2="12" y2="20"/><line x1="3.5" y1="6.06" x2="-13" y2="19.4"/><line x1="-3.5" y1="6.06" x2="-23" y2="-0.5"/><line x1="-7" y1="0" x2="-12" y2="-20"/><line x1="-3.5" y1="-6.06" x2="13" y2="-19.4"/><line x1="3.5" y1="-6.06" x2="23" y2="0.5"/></g></g></svg>';
   frame.appendChild(vfMark);
   document.body.appendChild(frame);
   function setCalco(o) {

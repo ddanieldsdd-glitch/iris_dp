@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 240">
-  <!-- IRIS (2026-12-01): letras gruesas en cursiva cruzadas por la elipse ámbar
-       que las invierte, marco de encuadre con esquinas de visor y medallón con
-       el diafragma. Trazos propios, sin tipografía. -->
+  <!-- IRIS (2026-12-01): letras gruesas en cursiva entre marcos de encuadre
+       anidados, ocular y eje óptico en el azul de la app (#2997FF), y medallón
+       ovalado con el diafragma. Trazos propios, sin tipografía. -->
   <defs>
     <g id="word">
       <rect x="0" y="-100" width="26" height="100"/>
@@ -10,16 +10,21 @@
       <path d="M276 -100 H212 Q186 -100 186 -74 V-62 Q186 -40 212 -40 H246 Q250 -40 250 -36 V-30 Q250 -26 246 -26 H186 V0 H250 Q276 0 276 -26 V-38 Q276 -60 250 -60 H216 Q212 -60 212 -64 V-70 Q212 -74 216 -74 H276 Z"/>
     </g>
     <g id="dia">
-      <polygon points="7,0 3.5,6.06 -3.5,6.06 -7,0 -3.5,-6.06 3.5,-6.06" fill="#e8963f"/>
-      <g stroke="#e8963f" stroke-width="1.6"><line x1="7" y1="0" x2="12" y2="20"/><line x1="3.5" y1="6.06" x2="-13" y2="19.4"/><line x1="-3.5" y1="6.06" x2="-23" y2="-0.5"/><line x1="-7" y1="0" x2="-12" y2="-20"/><line x1="-3.5" y1="-6.06" x2="13" y2="-19.4"/><line x1="3.5" y1="-6.06" x2="23" y2="0.5"/></g>
+      <polygon points="7,0 3.5,6.06 -3.5,6.06 -7,0 -3.5,-6.06 3.5,-6.06" fill="#2997FF"/>
+      <g stroke="#2997FF" stroke-width="1.6"><line x1="7" y1="0" x2="12" y2="20"/><line x1="3.5" y1="6.06" x2="-13" y2="19.4"/><line x1="-3.5" y1="6.06" x2="-23" y2="-0.5"/><line x1="-7" y1="0" x2="-12" y2="-20"/><line x1="-3.5" y1="-6.06" x2="13" y2="-19.4"/><line x1="3.5" y1="-6.06" x2="23" y2="0.5"/></g>
     </g>
-    <clipPath id="ov"><ellipse cx="290" cy="125" rx="215" ry="60" transform="rotate(-11 290 125)"/></clipPath>
+    <g id="medal">
+      <ellipse rx="30" ry="22" fill="#000" stroke="#fff" stroke-width="2.2"/>
+      <ellipse rx="25" ry="17.5" fill="none" stroke="#fff" stroke-width="0.9"/>
+      <g transform="scale(0.6)"><use href="#dia"/></g>
+    </g>
   </defs>
-  <rect width="600" height="240" rx="18" fill="#1a1612"/>
-  <rect x="50" y="26" width="500" height="188" fill="none" stroke="#f1ebe3" stroke-width="2.5"/>
-  <g stroke="#e8963f" stroke-width="3" fill="none"><path d="M66 60 V42 H84"/><path d="M516 42 H534 V60"/><path d="M534 180 V198 H516"/><path d="M84 198 H66 V180"/></g>
-  <ellipse cx="290" cy="125" rx="215" ry="60" transform="rotate(-11 290 125)" fill="#e8963f"/>
-  <use href="#word" fill="#f1ebe3" transform="translate(290,125) skewX(-12) scale(1.2) translate(-138,50)"/>
-  <g clip-path="url(#ov)"><use href="#word" fill="#1a1612" transform="translate(290,125) skewX(-12) scale(1.2) translate(-138,50)"/></g>
-  <g transform="translate(500,74)"><ellipse rx="27" ry="20" fill="#1a1612" stroke="#f1ebe3" stroke-width="2"/><g transform="scale(0.62)"><use href="#dia"/></g></g>
+  <rect width="600" height="240" rx="18" fill="#000"/>
+  <rect x="30" y="24" width="450" height="192" fill="none" stroke="#fff" stroke-width="3.5"/>
+  <rect x="88" y="44" width="334" height="152" fill="none" stroke="#fff" stroke-width="2.5"/>
+  <rect x="205" y="54" width="100" height="132" rx="16" fill="none" stroke="#2997FF" stroke-width="2.5"/>
+  <rect x="128" y="74" width="254" height="92" fill="#000"/>
+  <line x1="52" y1="120" x2="122" y2="120" stroke="#2997FF" stroke-width="3"/>
+  <use href="#word" fill="#fff" transform="translate(260,120) skewX(-12) scale(0.8) translate(-138,50)"/>
+  <g transform="translate(530,48)"><use href="#medal"/></g>
 </svg>

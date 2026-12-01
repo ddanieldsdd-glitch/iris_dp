@@ -393,7 +393,12 @@ Daniel comparó las capturas de Arquitectura y de Cámara y luz. Cambios:
   - **Corrección en el laboratorio:** las anamórficas contaban su squeeze dos veces en el ángulo horizontal.
   - **Código:** `plan_lens_coverage.dart`.
   - **Límite:** un zoom tiene un solo círculo, así que su cobertura es aproximada.
-- **T5 · Logo de IRIS Viewfinder:** une las tres ideas de referencia en una sola marca: letras gruesas en cursiva cruzadas por la elipse ámbar que las invierte, marco de encuadre con esquinas de visor y medallón con el diafragma.
-  - **Archivo:** `docs/branding/iris_logo.svg`.
-  - **En la app:** el `IrisViewfinderMark` va en la cabecera del VF («IRIS VIEWFINDER · nombre»); en `viewer.js` va tenue en la esquina del marco; el botón pasa a llamarse «IRIS Viewfinder».
-  - **Pendiente:** si sirve como logo de toda la app.
+- **T5 · Logo de IRIS Viewfinder (v2, tras la revisión de Daniel):**
+  - **Diseño:** «IRIS» en cursiva gruesa entre marcos de encuadre anidados, con un ocular y el eje óptico en el azul de la app (#2997FF), sin elipse sobre las letras ni naranja.
+  - **Icono:** un medallón ovalado de doble aro con el diafragma.
+  - **Archivos:** `docs/branding/iris_logo.svg` e `iris_icon.svg`.
+  - **En la app:**
+    - el `IrisViewfinderMark` va en la cabecera del VF;
+    - en `viewer.js` va tenue en la esquina del marco;
+    - el botón pasa a llamarse «IRIS Viewfinder».
+  - **Pendiente:** decidir si es el logo de toda la app.
