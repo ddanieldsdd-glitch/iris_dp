@@ -102,7 +102,9 @@ class PlanScene3d {
       'name': ?name,
       // Colores por categoría: los mismos que en la planta 2D.
       'palette': PlanCategory.palette,
-      if (ambient != null && ambient.hasSun && !(environment?.isStudio ?? false))
+      if (ambient != null &&
+          ambient.hasSun &&
+          !(environment?.isStudio ?? false))
         'sun': _sun(ambient),
       'environment': ?environment?.toScene(),
       if (ambient != null && ambient.hasFog)
@@ -139,11 +141,8 @@ class PlanScene3d {
 
     // Techos de los recintos, solo si alguna luz cuelga sin altura propia.
     LightScene? lit;
-    LightScene litScene() => lit ??= LightScene.from(
-      elements,
-      metersPerUnit: mpu,
-      ambient: ambient,
-    );
+    LightScene litScene() =>
+        lit ??= LightScene.from(elements, metersPerUnit: mpu, ambient: ambient);
     double? ceilingAt(Offset p) => LightScene.ceilingAt(litScene().rooms, p);
     // La cota del terreno (AM.7) o de una colina: muebles, personas y
     // cámaras se apoyan en ella, como en la luz.
@@ -208,7 +207,16 @@ class PlanScene3d {
       if (PlanSegment.isSegment(el)) {
         if (PlanSegment.kind(el) != PlanSegment.kindWall) continue;
         walls.add({
-          ..._wall(el, uid, openings, mpu, level, xy, roofAt, joint: joints[el]),
+          ..._wall(
+            el,
+            uid,
+            openings,
+            mpu,
+            level,
+            xy,
+            roofAt,
+            joint: joints[el],
+          ),
           ...?_linked(el),
         });
         continue;
@@ -314,9 +322,7 @@ class PlanScene3d {
           for (var k = 0; k + 2 < local.length; k += 3) {
             tris
               ..addAll(
-                xy(
-                  ArchStair.toCanvas(el, Offset(local[k], local[k + 1]), mpu),
-                ),
+                xy(ArchStair.toCanvas(el, Offset(local[k], local[k + 1]), mpu)),
               )
               ..add(_r(level + local[k + 2]));
           }
@@ -354,8 +360,10 @@ class PlanScene3d {
         case RigType.sweep:
           // Barrido (AM.5): una malla por material, cada una con su
           // nombre de pieza para Unreal (`uid:material`).
-          for (final MapEntry(key: mat, value: local)
-              in ArchSweep.mesh(el, mpu).entries) {
+          for (final MapEntry(key: mat, value: local) in ArchSweep.mesh(
+            el,
+            mpu,
+          ).entries) {
             final tris = <double>[];
             for (var k = 0; k + 2 < local.length; k += 3) {
               tris
@@ -376,8 +384,10 @@ class PlanScene3d {
         case RigType.terrain:
           // Terreno (AM.7): una malla lisa por material y el agua, cada
           // una con su nombre de pieza para Unreal (`uid:material`).
-          for (final MapEntry(key: mat, value: m)
-              in ArchTerrain.mesh(el, mpu).entries) {
+          for (final MapEntry(key: mat, value: m) in ArchTerrain.mesh(
+            el,
+            mpu,
+          ).entries) {
             final tris = <double>[];
             for (var k = 0; k + 2 < m.tris.length; k += 3) {
               tris
@@ -420,8 +430,7 @@ class PlanScene3d {
         // Una pieza de rigging o de arquitectura (truss, nave, volumen…) no
         // es atrezzo, aunque su etiqueta se lea como «rectángulo».
         case ElementType.prop
-            when furniture.contains(el.propType) &&
-                RigTypeCodec.of(el) == null:
+            when furniture.contains(el.propType) && RigTypeCodec.of(el) == null:
           props.add({
             'id': uid,
             'name': el.customName ?? el.propType!.label,
@@ -491,8 +500,22 @@ class PlanScene3d {
             'rollDeg': CameraAim.rollDeg(el),
             'focusM': _r(CameraAim.focusM(el, elements, mpu)),
             // Su exposición: la misma que usa el fotómetro.
-            'iso': CameraExposure.settingsOf(el).iso,
+            // Sin ISO propio, el que expone la escena (el nativo del equipo
+            // o el de Ajustes).
+            'iso':
+                (el.props[CameraExposure.isoKey] as num?)?.toDouble() ??
+                exposure?.iso ??
+                CameraExposure.settingsOf(el).iso,
             'shutterS': CameraExposure.settingsOf(el).exposureTime,
+            // Para los datos del visor (como el de una ARRI).
+            'fps':
+                (el.props[CameraExposure.fpsKey] as num?)?.toDouble() ??
+                exposure?.fps ??
+                24,
+            'shutterDeg':
+                (el.props[CameraExposure.shutterKey] as num?)?.toDouble() ??
+                exposure?.shutterDeg ??
+                180,
             'nd': CameraExposure.settingsOf(el).ndStops,
             'tStop': CameraExposure.stopOf(el),
             'hfovDeg': _r(
@@ -533,8 +556,7 @@ class PlanScene3d {
       ]
       ..['soft'] = _softSources(elements, mpu, ambient, xy)
       ..['assets'] = [
-        for (final (i, el) in elements.indexed)
-          ?_asset(el, idOf(el, i), mpu),
+        for (final (i, el) in elements.indexed) ?_asset(el, idOf(el, i), mpu),
       ];
     out['materials'] = materialsOf(out);
     return out;
@@ -567,8 +589,7 @@ class PlanScene3d {
     return {
       'eave': _r(eave),
       'roof': roof.kind.name,
-      'roofMat':
-          (ArchMaterials.byId(roof.mat) ?? ArchSolid.material(el)).id,
+      'roofMat': (ArchMaterials.byId(roof.mat) ?? ArchSolid.material(el)).id,
       'roofTris': world(mesh.roof),
       'gableTris': world(mesh.gables),
     };
@@ -660,7 +681,11 @@ class PlanScene3d {
               el.lightType == LightType.bounce),
     );
     if (!hasCloth) return const [];
-    final scene = LightScene.from(elements, metersPerUnit: mpu, ambient: ambient);
+    final scene = LightScene.from(
+      elements,
+      metersPerUnit: mpu,
+      ambient: ambient,
+    );
     final out = <Map<String, dynamic>>[];
     final count = <String, int>{};
     for (final light in scene.lights) {
@@ -766,10 +791,7 @@ class PlanScene3d {
   /// de hacia donde mira (en un tramo, su largo), de lado y en alto; un 0
   /// deja ese eje a su tamaño. `zM`: a qué altura sobre su nivel empieza.
   /// `null` si la pieza no tiene medidas a las que ajustarse.
-  static ({List<double> sizeM, double zM})? fitOf(
-    PlanElement el,
-    double mpu,
-  ) {
+  static ({List<double> sizeM, double zM})? fitOf(PlanElement el, double mpu) {
     if (PlanOpening.isOpening(el)) {
       final sill = PlanOpening.sill(el);
       return (
@@ -803,11 +825,7 @@ class PlanScene3d {
       // Con giro 0 la pieza mira hacia arriba de la planta: su fondo va a
       // lo largo de hacia donde mira.
       return (
-        sizeM: [
-          s.height,
-          s.width,
-          ArchSolid.topM(el) - ArchSolid.bottomM(el),
-        ],
+        sizeM: [s.height, s.width, ArchSolid.topM(el) - ArchSolid.bottomM(el)],
         zM: ArchSolid.bottomM(el),
       );
     }
@@ -1044,8 +1062,9 @@ class PlanScene3d {
       'id': uid,
       'cls': PlanClass.architecture.name,
       'floorMat':
-          ArchMaterials.byId(el.props[ArchMaterials.hallFloorKey] as String?)
-              ?.id ??
+          ArchMaterials.byId(
+            el.props[ArchMaterials.hallFloorKey] as String?,
+          )?.id ??
           ArchMaterials.defaultHallFloor,
       if (ArchMaterials.byId(el.props[ArchMaterials.hallRoofKey] as String?)
           case final roof? when r.roof != HallRoof.tensile)
@@ -1088,8 +1107,7 @@ class PlanScene3d {
       for (var k = 0; k <= steps; k++) k / steps,
       if (profiled) ...PlanSegment.profileTs(el),
     }.toList()..sort();
-    final pts =
-        points ?? [for (final t in ts) PlanSegment.pointAt(el, t)];
+    final pts = points ?? [for (final t in ts) PlanSegment.pointAt(el, t)];
     final cum = <double>[0];
     for (var k = 1; k < pts.length; k++) {
       cum.add(cum.last + (pts[k] - pts[k - 1]).distance);

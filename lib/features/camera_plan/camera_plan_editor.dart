@@ -3753,10 +3753,21 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
     Plan3dScreen.push(context, _stageScreen(workspace: workspace));
   }
 
+  /// El VF de IRIS Stage a pantalla entera, mirando por la cámara que se
+  /// ve en «Por la cámara» ([view], `cam:<id>`).
+  void _openVf(String view) {
+    Plan3dStageLink.instance.attach(this, _stageScreen);
+    Plan3dScreen.push(
+      context,
+      _stageScreen(workspace: StageWorkspace.cameraLight, initialView: view),
+    );
+  }
+
   /// IRIS Stage para esta planta: lo que pinta el 3D a pantalla entera.
-  Plan3dScreen _stageScreen({StageWorkspace? workspace}) {
+  Plan3dScreen _stageScreen({StageWorkspace? workspace, String? initialView}) {
     return Plan3dScreen(
       workspace: workspace,
+      initialView: initialView,
       elements: _elements3d,
       metersPerUnit: _metersPerUnit,
       name: _planName,

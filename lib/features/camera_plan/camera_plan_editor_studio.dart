@@ -514,7 +514,9 @@ extension _EditorStudio on _CameraPlanEditorState {
       showShotStrip: false,
       lookRequests: _shotLook,
       primary: false,
-      onCameraStill: widget.shotId == null ? null : _saveCameraStill,
+      // El VF pequeño: los datos de cámara en el marco y un botón al VF
+      // grande, donde está «Para el storyboard».
+      onOpenVf: _openVf,
     );
   }
 

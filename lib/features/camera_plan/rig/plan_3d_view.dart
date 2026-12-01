@@ -180,6 +180,13 @@ class Plan3dView extends StatefulWidget {
   /// Al cargar, mirar por la cámara del plano abierto.
   final bool lookThrough;
 
+  /// Al cargar, esta vista (`cam:<id>` para mirar por esa cámara): la del
+  /// VF pequeño al abrirlo en grande.
+  final String? initialView;
+
+  /// En el VF pequeño, abrirlo en grande mirando por esa cámara.
+  final ValueChanged<String>? onOpenVf;
+
   /// La tira de planos arriba del visor. En el estudio va en su panel
   /// (UI.7).
   final bool showShotStrip;
@@ -258,6 +265,8 @@ class Plan3dView extends StatefulWidget {
     this.navTarget,
     this.onNavigate,
     this.lookThrough = false,
+    this.initialView,
+    this.onOpenVf,
     this.editing,
     this.onCameraStill,
     this.workspace,
@@ -872,6 +881,11 @@ class _Plan3dViewState extends State<Plan3dView> {
       final look = pending;
       _lookedThrough = true;
       _lookShot(look.$1, look.$2);
+    }
+    final initial = widget.initialView;
+    if (!_lookedThrough && initial != null) {
+      _lookedThrough = true;
+      _setView(initial);
     }
     if (widget.lookThrough && !_lookedThrough && _cameras.isNotEmpty) {
       _lookedThrough = true;
@@ -2401,7 +2415,21 @@ class _Plan3dViewState extends State<Plan3dView> {
               ),
             ),
           ),
-        if (widget.onCameraStill != null && _view.startsWith('cam:'))
+        if (widget.onOpenVf != null && !widget.full && _view.startsWith('cam:'))
+          Positioned(
+            right: AppSpacing.sm,
+            bottom: AppSpacing.sm,
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('open-vf'),
+              onPressed: () => widget.onOpenVf!(_view),
+              icon: const Icon(Icons.fullscreen, size: 18),
+              label: const Text('VF IRIS Stage'),
+            ),
+          ),
+        // «Para el storyboard», en el VF grande (no en el pequeño).
+        if (widget.onCameraStill != null &&
+            widget.full &&
+            _view.startsWith('cam:'))
           Positioned(
             right: AppSpacing.sm,
             bottom: AppSpacing.sm,
@@ -4185,6 +4213,9 @@ class Plan3dScreen extends StatefulWidget {
   final PlanTarget? navTarget;
   final ValueChanged<PlanTarget>? onNavigate;
   final bool lookThrough;
+
+  /// Abrir mirando por esta cámara (`cam:<id>`): el VF en grande.
+  final String? initialView;
   final Plan3dEditing Function()? editing;
 
   /// Lo que hay ahora en la planta y lo seleccionado: tras añadir, borrar o
@@ -4233,6 +4264,7 @@ class Plan3dScreen extends StatefulWidget {
     this.navTarget,
     this.onNavigate,
     this.lookThrough = false,
+    this.initialView,
     this.editing,
     this.liveElements,
     this.liveSelected,
@@ -4514,6 +4546,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     navTarget: _cfg.navTarget,
     onNavigate: _cfg.onNavigate,
     lookThrough: _cfg.lookThrough,
+    initialView: _cfg.initialView,
     editing: _cfg.editing?.call().then(_refresh),
     onCameraStill: _cfg.onCameraStill,
     workspace: _workspace,

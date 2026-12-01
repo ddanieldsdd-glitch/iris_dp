@@ -360,3 +360,8 @@ Daniel comparó las capturas de Arquitectura y de Cámara y luz. Cambios:
   - el elegido para esa cámara en la planta.
 
   «Volver a…» deja el que vale sin tocar nada. El 3D en el VF expone con la cámara por la que se mira (su ISO, obturación, fps, ND y T), y el ND Auto sigue al ISO.
+- **Tras la prueba (2026-12-01):**
+  - **Cámara 3D:** la cámara del 3D miraba al revés; `lookAt` apunta el +Z del grupo y el cuerpo se hizo hacia −Z, así que ahora se da la vuelta.
+  - **Luz real:** cuando no caben todas las luces de verdad, primero van los focos (los más fuertes antes) y luego las prácticas y farolas repartidas. El foco rojo ya no se queda fuera del VF.
+  - **Datos de cámara en el VF:** como el visor de una ARRI. Arriba van FPS, SHUTTER, IRIS, EI y ND; abajo, FCL, la cámara, el foco y el formato.
+  - **VF pequeño:** «Por la cámara» lleva «VF IRIS Stage», que abre el VF grande en esa cámara. «Para el storyboard» solo sale en el VF grande.

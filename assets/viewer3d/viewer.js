@@ -121,14 +121,74 @@
   // Marco de la cámara: lo que entra en el plano.
   const frame = document.createElement('div');
   frame.style.cssText = 'position:absolute;border:2px solid rgba(232,150,63,.9);box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none;display:none';
+  // Los datos del visor, como en el de una ARRI: arriba FPS, obturador,
+  // diafragma, EI y ND; abajo la óptica, la cámara, el foco y el formato.
+  // Fuera del marco si cabe; si no, dentro, sobre una franja oscura.
+  const hudRow = () => {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:absolute;left:0;right:0;display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:0 6px;color:#fff;white-space:nowrap;overflow:hidden;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600';
+    return d;
+  };
+  const hudTop = hudRow(), hudBottom = hudRow();
+  // El marco antiguo: solo para quien lo lea (pruebas), no se ve.
   const frameLabel = document.createElement('div');
-  frameLabel.style.cssText = 'position:absolute;left:6px;top:4px;color:#e8963f;font:600 12px -apple-system,system-ui,sans-serif';
+  frameLabel.style.display = 'none';
+  function hudFill(row, items, px) {
+    row.textContent = '';
+    for (const [k, v, color] of items) {
+      const cell = document.createElement('span');
+      if (k) {
+        const key = document.createElement('span');
+        key.textContent = k + ' ';
+        key.style.cssText = 'color:#8d939a;font-weight:500;font-size:' + Math.round(px * 0.8) + 'px';
+        cell.appendChild(key);
+      }
+      const val = document.createElement('span');
+      val.textContent = v;
+      if (color) val.style.color = color;
+      cell.appendChild(val);
+      row.appendChild(cell);
+    }
+  }
+  function placeHud(boxW, margin) {
+    if (!camView) return;
+    const q = camView.data || {};
+    const px = Math.max(9, Math.min(13, boxW / 52));
+    const rowH = px + 10;
+    const outside = margin >= rowH;
+    const fix = (n, d) => Number(n || 0).toFixed(d);
+    const t = q.tStop || 0;
+    const nd = q.nd || 0;
+    hudFill(hudTop, [
+      ['FPS', fix(q.fps || 24, 3)],
+      boxW > 300 ? ['SHUTTER', fix(q.shutterDeg || 180, 1)] : null,
+      ['IRIS', 'T ' + (t >= 10 ? Math.round(t) : fix(t, 1))],
+      ['EI', String(Math.round(q.iso || 800))],
+      ['ND', nd > 0 ? fix(nd * 0.3, 1) : '0'],
+    ].filter(Boolean), px);
+    hudFill(hudBottom, [
+      ['FCL', camView.lensMm ? fix(camView.lensMm, 1) + 'mm' : '—'],
+      ['', q.name || '', '#e8963f'],
+      boxW > 300 ? ['FOCO', camView.focusM ? fix(camView.focusM, 1) + ' m' : '—'] : null,
+      ['', aspectText(camView.aspect)],
+    ].filter(Boolean), px);
+    for (const [row, top] of [[hudTop, true], [hudBottom, false]]) {
+      row.style.fontSize = px + 'px';
+      row.style.height = rowH + 'px';
+      row.style.lineHeight = rowH + 'px';
+      row.style.background = outside ? 'transparent' : 'rgba(0,0,0,.55)';
+      row.style.top = top ? (outside ? -rowH - 2 : 0) + 'px' : '';
+      row.style.bottom = top ? '' : (outside ? -rowH - 2 : 0) + 'px';
+    }
+  }
   // El calco (ST.2): una foto de la localización en transparencia dentro
   // del marco, para encajar la cámara con ella y modelar encima.
   const calco = document.createElement('img');
   calco.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5;display:none;pointer-events:none';
   frame.appendChild(calco);
   frame.appendChild(frameLabel);
+  frame.appendChild(hudTop);
+  frame.appendChild(hudBottom);
   document.body.appendChild(frame);
   function setCalco(o) {
     if (!o || !o.src) {
@@ -2607,8 +2667,27 @@
 
     // Luces: el cuerpo, su cono y, hasta un máximo, luz de verdad.
     const fixtures = sc.fixtures || [];
-    const maxLights = lightBudget, step = Math.max(1, fixtures.length / maxLights);
-    let next = 0, lit = 0;
+    // Cuáles alumbran de verdad cuando no caben todas: primero los focos
+    // (los más fuertes antes) y, con lo que sobre, las prácticas y farolas
+    // repartidas a lo largo. Antes se cogían repartidas sin mirar cuál
+    // era, y un foco clave (el rojo de un plano) se quedaba sin luz.
+    const maxLights = lightBudget;
+    let lit = 0;
+    const chosen = new Set();
+    {
+      const practical = f => f.shape === 'lamp' || f.shape === 'practical';
+      const cd = f => (f.source && f.source.cd) || (f.watts || 0) / 10;
+      const on = clearView ? [] : fixtures.map((f, i) => i).filter(i => fixtures[i].on);
+      const keys = on.filter(i => !practical(fixtures[i]))
+        .sort((x, y) => cd(fixtures[y]) - cd(fixtures[x]));
+      const lamps = on.filter(i => practical(fixtures[i]));
+      for (const i of keys) if (chosen.size < maxLights) chosen.add(i);
+      const room = maxLights - chosen.size;
+      if (room > 0) {
+        const st = Math.max(1, lamps.length / room);
+        for (let k = 0; k < lamps.length && chosen.size < maxLights; k += st) chosen.add(lamps[Math.floor(k)]);
+      }
+    }
     // Con un escaneo se ensaya la luz sobre la localización: los primeros
     // focos dan sombra (F6.12.4). Son caras, así que solo unos pocos.
     const hasScans = (sc.scans || []).length > 0;
@@ -2630,8 +2709,8 @@
       body.userData.id = f.id; body.userData.movable = true; body.userData.dragY = p.y; body.userData.aim = a.clone(); body.userData.liftable = true; picks.push(body);
       L.fixtures.add(body);
       if (!f.on || clearView) return;
-      if (i >= next && lit < maxLights) {
-        next += step; lit++;
+      if (chosen.has(i)) {
+        lit++;
         const half = clamp((f.beamDeg || 60) / 2, 5, 80) * Math.PI / 180;
         // Lo que alumbra a todo alrededor (un tubo, una bombilla) es una luz
         // puntual, no un foco.
@@ -2749,8 +2828,13 @@
     for (const q of sc.cameras || []) {
       const g = new THREE.Group();
       // Una cámara de cine (UI.12): cuerpo, objetivo, matte box y visor,
-      // mirando hacia −Z del grupo (lookAt), con el eje óptico en el origen.
-      g.add(cameraBody());
+      // con el eje óptico en el origen. lookAt apunta el +Z de un grupo
+      // (no el −Z, que es solo en cámaras y luces): el cuerpo, hecho
+      // mirando a −Z, se da la vuelta para que el objetivo mire al plano.
+      const front = new THREE.Group();
+      front.rotation.y = Math.PI;
+      g.add(front);
+      front.add(cameraBody());
       // A su altura, con su paneo y su inclinación (F6.22.4).
       const cz = (q.z0 || 0) + (q.z || 1.5);
       const tilt = (q.tiltDeg || 0) * Math.PI / 180;
@@ -2765,7 +2849,7 @@
       const view = viewConeOf((q.hfovDeg || 40) * Math.PI / 180, camAspect(q));
       view.visible = showCones;
       cones.push(view);
-      g.add(view);
+      front.add(view);
       g.userData.id = q.id; g.userData.cam = true; g.userData.movable = true; g.userData.dragY = q.z0 || 0; g.userData.rotatable = true; g.userData.liftable = true; picks.push(g);
       L.people.add(g);
     }
@@ -2990,6 +3074,7 @@
       sensorMm: q.sensorMm || 24.89,
       roll: (q.rollDeg || 0) * Math.PI / 180,
       label: q.name + (q.lens ? ' · ' + q.lens : '') + ' · ' + aspectText(aspect),
+      data: q,
     };
     // El campo vertical que da ese horizontal en su formato: dentro del
     // marco se ve siempre lo mismo, sea cual sea el tamaño del panel.
@@ -3124,6 +3209,7 @@
     frame.style.width = boxW + 'px';
     frame.style.height = boxH + 'px';
     frameLabel.textContent = camView.label;
+    placeHud(boxW, (h - boxH) / 2);
   }
 
   function leaveCamera() {
