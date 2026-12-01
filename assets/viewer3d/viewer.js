@@ -120,7 +120,7 @@
 
   // Marco de la cámara: lo que entra en el plano.
   const frame = document.createElement('div');
-  frame.style.cssText = 'position:absolute;border:2px solid rgba(232,150,63,.9);box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none;display:none';
+  frame.style.cssText = 'position:absolute;border:2px solid rgba(232,150,63,.9);pointer-events:none;display:none';
   // Los datos del visor, como en el de una ARRI: arriba FPS, obturador,
   // diafragma, EI y ND; abajo la óptica, la cámara, el foco y el formato.
   // Fuera del marco si cabe; si no, dentro, sobre una franja oscura.
@@ -150,7 +150,7 @@
       row.appendChild(cell);
     }
   }
-  function placeHud(boxW, margin) {
+  function placeHud(boxW, margin, brandH) {
     if (!camView) return;
     const q = camView.data || {};
     const px = Math.max(9, Math.min(13, boxW / 52));
@@ -179,8 +179,23 @@
     ].filter(Boolean), px);
     // El logo, sobre la franja de abajo si los datos van dentro; en marcos
     // pequeños, fuera.
-    vfMark.style.display = boxW < 260 ? 'none' : 'flex';
-    vfMark.style.bottom = (outside ? 6 : rowH + 6) + 'px';
+    // La marca, centrada bajo la franja de datos de abajo (UI.15), en la
+    // banda que placeFrame deja libre bajo el marco.
+    vfMark.style.display = brandH > 0 ? 'flex' : 'none';
+    if (brandH > 0) {
+      const word = brandH * 0.62, label = Math.max(7, brandH * 0.2);
+      vfMark.style.top = frame.clientHeight + 2 + (outside ? rowH + 2 : 0) + brandH * 0.08 + 'px';
+      vfMark.style.bottom = '';
+      vfMark.style.opacity = '.9';
+      vfMarkLabel.style.cssText = 'font-size:' + label + 'px;letter-spacing:' + label * 0.45 + 'px;line-height:1;margin-bottom:' + brandH * 0.06 + 'px;opacity:.85';
+      const [wordSvg, lensSvg] = vfMarkRow.children;
+      wordSvg.setAttribute('width', String(word * 340 / 140));
+      wordSvg.setAttribute('height', String(word));
+      lensSvg.setAttribute('width', String(word * 0.5));
+      lensSvg.setAttribute('height', String(word * 0.5));
+      lensSvg.style.marginLeft = word * 0.06 + 'px';
+      lensSvg.style.marginTop = -word * 0.08 + 'px';
+    }
     for (const [row, top] of [[hudTop, true], [hudBottom, false]]) {
       row.style.fontSize = px + 'px';
       row.style.height = rowH + 'px';
@@ -201,27 +216,75 @@
   vignette.style.cssText = 'position:absolute;inset:0;pointer-events:none;display:none';
   frame.appendChild(vignette);
   let coverage = null;
+  // Las guías del visor (UI.15), como en una ARRI: tercios, cruceta central
+  // grande o pequeña y punto, del color que se elija. Y lo de fuera del
+  // marco, tan oscuro como se quiera.
+  const guides = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  guides.id = 'vf-guides';
+  guides.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible';
+  frame.appendChild(guides);
+  let vfGuides = { shade: 0.45, thirds: false, crossLarge: false, crossSmall: false, dot: false, crossColor: '#FFFFFF', dotColor: '#FF3B30' };
+  function setGuides(o) {
+    vfGuides = Object.assign({}, vfGuides, o || {});
+    placeFrame();
+  }
+  function drawGuides(boxW, boxH) {
+    const g = vfGuides;
+    const shade = Math.max(0, Math.min(1, Number(g.shade)));
+    frame.style.boxShadow = shade > 0 ? '0 0 0 9999px rgba(0,0,0,' + shade + ')' : 'none';
+    const cx = boxW / 2, cy = boxH / 2, m = Math.min(boxW, boxH);
+    const out = [];
+    // Cada raya, con un filo oscuro debajo para verse sobre cielo o pared.
+    const line = (x1, y1, x2, y2, color, w) => {
+      out.push('<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="rgba(0,0,0,.45)" stroke-width="' + (w + 1.5) + '"/>');
+      out.push('<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + color + '" stroke-width="' + w + '"/>');
+    };
+    if (g.thirds) {
+      for (const f of [1 / 3, 2 / 3]) {
+        line(boxW * f, 0, boxW * f, boxH, 'rgba(255,255,255,.6)', 1);
+        line(0, boxH * f, boxW, boxH * f, 'rgba(255,255,255,.6)', 1);
+      }
+    }
+    const cross = (arm, w) => {
+      line(cx - arm, cy, cx + arm, cy, g.crossColor, w);
+      line(cx, cy - arm, cx, cy + arm, g.crossColor, w);
+    };
+    if (g.crossLarge) cross(m * 0.09, 1.5);
+    if (g.crossSmall) cross(m * 0.03, 1.5);
+    if (g.dot) {
+      const r = Math.max(2, m * 0.006);
+      out.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + (r + 0.8) + '" fill="rgba(0,0,0,.45)"/>');
+      out.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + g.dotColor + '"/>');
+    }
+    guides.setAttribute('viewBox', '0 0 ' + boxW + ' ' + boxH);
+    guides.innerHTML = out.join('');
+  }
   frame.appendChild(frameLabel);
   frame.appendChild(hudTop);
   frame.appendChild(hudBottom);
-  // El logo de IRIS Viewfinder (UI.14), pequeño y tenue en la esquina del
-  // marco: los trazos de docs/branding/iris_logo.svg.
+  // El logo de IRIS Viewfinder (UI.15), pequeño y tenue, centrado abajo:
+  // IRIS, VIEWFINDER y el objetivo de la app (docs/branding/iris_logo.svg).
   const vfMark = document.createElement('div');
   vfMark.id = 'vf-mark';
-  vfMark.style.cssText = 'position:absolute;right:8px;display:flex;align-items:center;gap:5px;opacity:.6;pointer-events:none;color:#fff;font:500 9px ui-sans-serif,-apple-system,Helvetica,sans-serif;letter-spacing:2px';
+  vfMark.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;pointer-events:none;color:#fff;font-family:ui-sans-serif,-apple-system,Helvetica,sans-serif;font-weight:500;white-space:nowrap';
   const vfWord = '<path d="M0-100h26V0H0Z"/>'
     + '<path fill-rule="evenodd" d="M40 0V-100H104Q128-100 128-74V-66Q128-48 110-44L132 0H104L86-40H66V0ZM66-78H98Q104-78 104-72V-68Q104-62 98-62H66Z"/>'
     + '<path d="M146-100h26V0H146Z"/>'
     + '<path d="M276-100H212Q186-100 186-74V-62Q186-40 212-40H246Q250-40 250-36V-30Q250-26 246-26H186V0H250Q276 0 276-26V-38Q276-60 250-60H216Q212-60 212-64V-70Q212-74 216-74H276Z"/>';
-  vfMark.innerHTML = '<svg viewBox="-170 -70 340 140" width="36" height="15" aria-hidden="true">'
+  // Como la marca bajo el monitor de una ARRI (UI.15): VIEWFINDER encima,
+  // en pequeño, e IRIS en su marco con el objetivo de la app arriba a la
+  // derecha. El tamaño lo pone placeHud.
+  const vfMarkLabel = document.createElement('span');
+  vfMarkLabel.textContent = 'VIEWFINDER';
+  const vfMarkRow = document.createElement('div');
+  vfMarkRow.style.cssText = 'display:flex;align-items:flex-start';
+  vfMarkRow.innerHTML = '<svg viewBox="-170 -70 340 140" aria-hidden="true">'
     + '<rect x="-165" y="-65" width="330" height="130" fill="none" stroke="#fff" stroke-width="10"/>'
     + '<g fill="#fff" transform="skewX(-12) scale(0.8) translate(-138,50)">' + vfWord + '</g></svg>'
-    + '<span>VIEWFINDER</span>'
-    + '<svg viewBox="-32 -24 64 48" width="18" height="14" aria-hidden="true">'
-    + '<ellipse rx="30" ry="22" fill="none" stroke="#fff" stroke-width="2.6"/>'
-    + '<ellipse rx="25" ry="17.5" fill="none" stroke="#fff" stroke-width="1"/>'
-    + '<g transform="scale(0.6)"><polygon points="7,0 3.5,6.06 -3.5,6.06 -7,0 -3.5,-6.06 3.5,-6.06" fill="#2997FF"/>'
-    + '<g stroke="#2997FF" stroke-width="1.6"><line x1="7" y1="0" x2="12" y2="20"/><line x1="3.5" y1="6.06" x2="-13" y2="19.4"/><line x1="-3.5" y1="6.06" x2="-23" y2="-0.5"/><line x1="-7" y1="0" x2="-12" y2="-20"/><line x1="-3.5" y1="-6.06" x2="13" y2="-19.4"/><line x1="3.5" y1="-6.06" x2="23" y2="0.5"/></g></g></svg>';
+    + '<svg viewBox="-36 -36 72 72" aria-hidden="true">'
+    + '<circle r="34" fill="none" stroke="#E9E1D2" stroke-width="3.4"/><circle r="28.5" fill="none" stroke="#E9E1D2" stroke-opacity=".59" stroke-width="2"/><circle r="20.5" fill="none" stroke="#E9E1D2" stroke-opacity=".37" stroke-width="2"/><path d="M-23.02 -8.38A24.5 24.5 0 0 1 -3.41 -24.26" fill="none" stroke="#608CBE" stroke-width="7" stroke-linecap="round"/><circle r="7.2" fill="#181715"/><polygon points="1.13,-2.34 2.53,-0.58 2.03,1.62 0,2.6 -2.03,1.62 -2.53,-0.58 -1.13,-2.34" fill="#060605"/><g stroke="#E9E1D2" stroke-opacity=".88" stroke-width="1.8" stroke-linecap="round"><line x1="1.13" y1="-2.34" x2="6.08" y2="3.86"/><line x1="2.53" y1="-0.58" x2="0.77" y2="7.16"/><line x1="2.03" y1="1.62" x2="-5.12" y2="5.06"/><line x1="0" y1="2.6" x2="-7.15" y2="-0.84"/><line x1="-2.03" y1="1.62" x2="-3.8" y2="-6.12"/><line x1="-2.53" y1="-0.58" x2="2.41" y2="-6.78"/><line x1="-1.13" y1="-2.34" x2="6.81" y2="-2.34"/></g><circle r="7.2" fill="none" stroke="#E9E1D2" stroke-opacity=".82" stroke-width="2"/></svg>';
+  vfMark.appendChild(vfMarkLabel);
+  vfMark.appendChild(vfMarkRow);
   frame.appendChild(vfMark);
   document.body.appendChild(frame);
   function setCalco(o) {
@@ -3367,16 +3430,24 @@
   function placeFrame() {
     if (!camView) { frame.style.display = 'none'; return; }
     const { w, h } = size();
-    const boxH = Math.min(h * 0.9, (w * 0.9) / camView.aspect);
+    // La banda de la marca de IRIS bajo el marco (UI.15), como el logo
+    // bajo el monitor de una ARRI; en ventanas pequeñas, sin ella.
+    const brandH = h >= 360 && w >= 360 ? Math.round(Math.max(28, Math.min(54, h * 0.075))) : 0;
+    const availH = h - brandH;
+    const boxH = Math.min(availH * 0.9, (w * 0.9) / camView.aspect);
     // El objetivo manda (UI.10): el campo de la ventana se rehace para que
     // la altura del marco sea exactamente la del fotograma. Antes solo se
     // calculaba al entrar y, al cambiar el panel, el marco mentía.
     camP.fov = 2 * Math.atan(Math.tan(camView.vfovFrame / 2) * h / Math.max(boxH, 1)) * 180 / Math.PI;
+    // El eje de la cámara pasa por el centro del marco, que sube media
+    // banda: la imagen se corre igual.
+    if (brandH > 0) camP.setViewOffset(w, h, 0, brandH / 2, w, h);
+    else camP.clearViewOffset();
     camP.updateProjectionMatrix();
     const boxW = boxH * camView.aspect;
     frame.style.display = 'block';
     frame.style.left = (w - boxW) / 2 + 'px';
-    frame.style.top = (h - boxH) / 2 + 'px';
+    frame.style.top = (availH - boxH) / 2 + 'px';
     frame.style.width = boxW + 'px';
     frame.style.height = boxH + 'px';
     frameLabel.textContent = camView.label;
@@ -3388,7 +3459,8 @@
     } else {
       vignette.style.display = 'none';
     }
-    placeHud(boxW, (h - boxH) / 2);
+    drawGuides(boxW, boxH);
+    placeHud(boxW, (availH - boxH) / 2, brandH);
   }
 
   function leaveCamera() {
@@ -3396,6 +3468,7 @@
     camView = null;
     look = null;
     hideOwnCamera(null);
+    camP.clearViewOffset();
     camP.fov = 45;
     camP.updateProjectionMatrix();
     placeFrame();
@@ -4284,6 +4357,7 @@
       if ('vertices' in o) setVertices(o.vertices);
       if ('draw' in o) setDrawing(o.draw || null);
       if ('calco' in o) setCalco(o.calco);
+      if ('guides' in o) setGuides(o.guides);
       if ('record' in o) setRecording(!!o.record);
       if ('play' in o) setPlaying(o.play);
       if (o.finishDraw) finishDraw();

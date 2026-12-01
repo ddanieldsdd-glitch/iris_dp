@@ -2,11 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_colors.dart';
 
-/// El logo de IRIS (UI.14): «IRIS» en letras gruesas y en cursiva dentro de
-/// marcos de encuadre, y un medallón ovalado con el diafragma en el azul de
-/// la app. Trazos propios, los mismos que `docs/branding/iris_logo.svg` y el
+/// El logo de IRIS (UI.15): «IRIS» en letras gruesas y en cursiva dentro de
+/// un marco de encuadre, VIEWFINDER y el logo de la app (el objetivo de
+/// frente con el diafragma pequeño). Trazos propios, los mismos que `docs/branding/iris_logo.svg` y el
 /// VF de `viewer.js`.
 abstract final class IrisMark {
   /// La palabra, en unidades: de x 0 a 276 y de y −100 (arriba) a 0.
@@ -64,27 +63,6 @@ abstract final class IrisMark {
   /// Ancho y alto del logo (la palabra en su marco) en unidades.
   static const width = 340.0;
   static const height = 140.0;
-
-  /// El diafragma (seis láminas) de radio ~23 unidades, centrado en 0.
-  static void paintDiaphragm(Canvas canvas, Color color) {
-    final hex = Path();
-    for (var i = 0; i < 6; i++) {
-      final a = i * math.pi / 3;
-      final p = Offset(7 * math.cos(a), 7 * math.sin(a));
-      i == 0 ? hex.moveTo(p.dx, p.dy) : hex.lineTo(p.dx, p.dy);
-    }
-    canvas.drawPath(hex..close(), Paint()..color = color);
-    final blade = Paint()
-      ..color = color
-      ..strokeWidth = 1.6
-      ..style = PaintingStyle.stroke;
-    for (var i = 0; i < 6; i++) {
-      final a = i * math.pi / 3;
-      final from = Offset(7 * math.cos(a), 7 * math.sin(a));
-      final b = a + 1.33;
-      canvas.drawLine(from, Offset(23 * math.cos(b), 23 * math.sin(b)), blade);
-    }
-  }
 }
 
 /// La palabra IRIS en cursiva dentro de un marco de encuadre (UI.14).
@@ -129,43 +107,84 @@ class IrisMarkPainter extends CustomPainter {
   bool shouldRepaint(IrisMarkPainter old) => old.ink != ink;
 }
 
-/// El medallón: un óvalo de doble aro con el diafragma, el icono de IRIS.
-class IrisMedalPainter extends CustomPainter {
+/// El logo de la app (`assets/branding/iris_logo_master.png`) en trazos:
+/// el objetivo de frente, con tres aros que se apagan hacia dentro, el
+/// reflejo azul del tratamiento y un diafragma pequeño de siete láminas.
+/// En tamaños pequeños los trazos engordan para no perderse.
+class IrisLensPainter extends CustomPainter {
   final Color ink;
-  final Color accent;
 
-  const IrisMedalPainter({required this.ink, required this.accent});
+  const IrisLensPainter({this.ink = const Color(0xFFE9E1D2)});
+
+  static const reflex = Color(0xFF608CBE);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = math.min(size.width / 64, size.height / 48);
+    // Unidades: el aro de fuera tiene radio 34 en una caja de 72.
+    final s = math.min(size.width, size.height) / 72;
+    final boost = math.max(1.0, 0.9 / (0.68 * s));
     canvas
       ..save()
       ..translate(size.width / 2, size.height / 2)
       ..scale(s);
-    final ring = Paint()
-      ..color = ink
-      ..style = PaintingStyle.stroke;
+    Paint ring(double w, double alpha) => Paint()
+      ..color = ink.withValues(alpha: alpha)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * boost;
     canvas
-      ..drawOval(
-        Rect.fromCenter(center: Offset.zero, width: 60, height: 44),
-        ring..strokeWidth = 2.6,
-      )
-      ..drawOval(
-        Rect.fromCenter(center: Offset.zero, width: 50, height: 35),
-        ring..strokeWidth = 1,
-      )
-      ..scale(0.6);
-    IrisMark.paintDiaphragm(canvas, accent);
-    canvas.restore();
+      ..drawCircle(Offset.zero, 34, ring(0.68, 1))
+      ..drawCircle(Offset.zero, 28.5, ring(0.4, 0.59))
+      ..drawCircle(Offset.zero, 20.5, ring(0.4, 0.37))
+      ..drawArc(
+        Rect.fromCircle(center: Offset.zero, radius: 24.5),
+        200 * math.pi / 180,
+        62 * math.pi / 180,
+        false,
+        Paint()
+          ..color = reflex
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 1.4 * boost,
+      );
+    // El diafragma: cada lado de la abertura se alarga hasta la pupila.
+    const pr = 7.2, open = 2.6;
+    canvas.drawCircle(
+      Offset.zero,
+      pr,
+      Paint()..color = const Color(0xFF181715),
+    );
+    const rot = -math.pi / 2 + math.pi / 7;
+    final v = [
+      for (var i = 0; i < 7; i++)
+        Offset(
+          open * math.cos(rot + 2 * math.pi * i / 7),
+          open * math.sin(rot + 2 * math.pi * i / 7),
+        ),
+    ];
+    canvas.drawPath(
+      Path()..addPolygon(v, true),
+      Paint()..color = const Color(0xFF060605),
+    );
+    final blade = ring(0.36, 0.88)..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 7; i++) {
+      final a = v[i];
+      final d = v[(i + 1) % 7] - a;
+      final u = d / d.distance;
+      final bq = a.dx * u.dx + a.dy * u.dy;
+      final cq = a.distanceSquared - pr * pr;
+      final t = -bq + math.sqrt(bq * bq - cq);
+      canvas.drawLine(a, a + u * t, blade);
+    }
+    canvas
+      ..drawCircle(Offset.zero, pr, ring(0.4, 0.82))
+      ..restore();
   }
 
   @override
-  bool shouldRepaint(IrisMedalPainter old) =>
-      old.ink != ink || old.accent != accent;
+  bool shouldRepaint(IrisLensPainter old) => old.ink != ink;
 }
 
-/// «IRIS VIEWFINDER»: el logo, la palabra y el medallón, para la cabecera.
+/// «IRIS VIEWFINDER»: la palabra en su marco, VIEWFINDER y el objetivo, para la cabecera.
 class IrisViewfinderMark extends StatelessWidget {
   /// Alto del logo.
   final double height;
@@ -201,8 +220,8 @@ class IrisViewfinderMark extends StatelessWidget {
           ),
           SizedBox(width: height * 0.2),
           CustomPaint(
-            size: Size(height * 0.9, height * 0.68),
-            painter: IrisMedalPainter(ink: fg, accent: context.palette.accent),
+            size: Size.square(height * 1.1),
+            painter: const IrisLensPainter(),
           ),
         ],
       ),

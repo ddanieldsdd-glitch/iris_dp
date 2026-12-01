@@ -63,6 +63,7 @@ import '../plan_data.dart';
 import '../plan_target.dart';
 import '../floor_plan_scope.dart';
 import 'stage_vf_panel.dart';
+import 'vf_guides.dart';
 import '../../iris_stage/studio/stage_rail.dart';
 import 'plan_3d_edit.dart';
 import 'plan_3d_shots.dart';
@@ -247,6 +248,10 @@ class Plan3dView extends StatefulWidget {
   /// Se entra o se sale del VF (mirar por una cámara a pantalla entera).
   final ValueChanged<bool>? onLookThrough;
 
+  /// Mirar por una cámara lo hace otro visor, el VF (UI.15): este 3D se
+  /// queda libre y avisa de la cámara pedida (`cam:<id>`).
+  final ValueChanged<String>? onLookCamera;
+
   const Plan3dView({
     super.key,
     required this.elements,
@@ -286,6 +291,7 @@ class Plan3dView extends StatefulWidget {
     this.sensorModesOf,
     this.onSensorMode,
     this.onLookThrough,
+    this.onLookCamera,
     this.showShotStrip = true,
     this.lookRequests,
     this.scanRequests,
@@ -829,6 +835,7 @@ class _Plan3dViewState extends State<Plan3dView> {
   void initState() {
     super.initState();
     PlanPlayback.instance.addListener(_onPlayback);
+    AppPrefs.instance.addListener(_sendGuides);
     _realLength.addListener(() => setState(() {}));
     if (widget.primary) {
       _fromUnreal = UnrealLink.instance.edits.listen(_applyFromUnreal);
@@ -941,6 +948,7 @@ class _Plan3dViewState extends State<Plan3dView> {
   void dispose() {
     _coveredBy?.removeStatusListener(_onCovered);
     PlanPlayback.instance.removeListener(_onPlayback);
+    AppPrefs.instance.removeListener(_sendGuides);
     widget.lookRequests?.removeListener(_onLookRequest);
     widget.scanRequests?.removeListener(_onScanRequest);
     _fromUnreal?.cancel();
@@ -1114,6 +1122,19 @@ class _Plan3dViewState extends State<Plan3dView> {
   PlanElement? get _lookingCamera =>
       _view.startsWith('cam:') ? _byId(_view.substring(4)) : null;
 
+  /// Las guías del visor que ya tiene el 3D (UI.15).
+  String? _guidesSent;
+
+  /// Manda al visor las guías del VF si han cambiado en Ajustes.
+  void _sendGuides() {
+    if (!_ready) return;
+    final g = VfGuides.of(AppPrefs.instance).toJson();
+    final key = jsonEncode(g);
+    if (key == _guidesSent) return;
+    _guidesSent = key;
+    _set({'guides': g});
+  }
+
   /// Manda al visor el calco de la cámara por la que se mira, o lo quita.
   Future<void> _sendCalco() async {
     final cam = _lookingCamera, projectId = widget.projectId;
@@ -1277,6 +1298,11 @@ class _Plan3dViewState extends State<Plan3dView> {
   Future<void> _call(String js) async => _web?.evaluateJavascript(source: js);
 
   void _setView(String v) {
+    final route = widget.onLookCamera;
+    if (route != null && v.startsWith('cam:')) {
+      route(v);
+      return;
+    }
     if (!v.startsWith('cam:')) _dropShotLight();
     setState(() => _view = v);
     _notifyVf();
@@ -1288,6 +1314,10 @@ class _Plan3dViewState extends State<Plan3dView> {
 
   void _set(Map<String, Object> options) =>
       _call('iris.set(${jsonEncode(options)});');
+
+  /// La vista actual (`iso`, `cam:<id>`…), para las pruebas.
+  @visibleForTesting
+  String get debugView => _view;
 
   /// Lo que mandaría el visor, para las pruebas (no hay visor web).
   @visibleForTesting
@@ -1301,6 +1331,7 @@ class _Plan3dViewState extends State<Plan3dView> {
         _ready = true;
         _sent = null;
         _calcoSent = null;
+        _guidesSent = null;
         final bg = context.palette.background;
         final hex = (bg.toARGB32() & 0xFFFFFF)
             .toRadixString(16)
@@ -1325,6 +1356,7 @@ class _Plan3dViewState extends State<Plan3dView> {
               ? 'unreal'
               : 'orbit',
         });
+        _sendGuides();
         _push();
       case 'place':
         _placeAt(message);
@@ -1389,6 +1421,13 @@ class _Plan3dViewState extends State<Plan3dView> {
         _brushEnd();
       case 'view':
         final v = message['view'] as String;
+        final route = widget.onLookCamera;
+        if (route != null && v.startsWith('cam:')) {
+          // Este 3D no mira por cámaras: vuelve a su vista y lo hace el VF.
+          _call('iris.view(${jsonEncode(_view.isEmpty ? 'iso' : _view)});');
+          route(v);
+          return null;
+        }
         if (!v.startsWith('cam:')) _dropShotLight();
         if (mounted) setState(() => _view = v);
         _notifyVf();
@@ -4457,6 +4496,15 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
   @override
   void initState() {
     super.initState();
+    // Se abre mirando por una cámara: el VF, solo (el 3D sigue detrás).
+    final initial = widget.initialView;
+    if (initial != null && initial.startsWith('cam:')) {
+      _vfView = initial;
+      _vfOnly = true;
+    } else if (widget.lookThrough) {
+      _vfView = '';
+      _vfOnly = true;
+    }
     Plan3dStageLink.instance._open = true;
     Plan3dStageLink.instance.addListener(_onSource);
   }
@@ -4496,8 +4544,33 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
   /// La lista va al lado en pantallas anchas; en el iPhone, en una hoja.
   bool _showList = true;
 
-  /// Se mira por una cámara (el VF, UI.13): sin la lista de la planta.
-  bool _vf = false;
+  /// El VF (UI.15): un visor propio que mira por la cámara `cam:<id>`
+  /// (vacío: la primera), junto al 3D, que sigue libre. Nulo, cerrado.
+  String? _vfView;
+
+  /// Solo el VF, con el 3D escondido (sin cerrarlo).
+  bool _vfOnly = false;
+
+  final _vfKey = GlobalKey(debugLabel: 'stage-vf');
+
+  /// Se mira por una cámara: sin la lista de la planta.
+  bool get _vf => _vfView != null;
+
+  /// El 3D pide mirar por [view]: se abre el VF (o cambia de cámara).
+  void _openVf(String view) {
+    final vf = _vfKey.currentState;
+    if (vf is _Plan3dViewState && _vfView != null) {
+      vf._setView(view);
+      if (_vfOnly) setState(() => _vfOnly = false);
+      return;
+    }
+    setState(() => _vfView = view);
+  }
+
+  void _closeVf() => setState(() {
+    _vfView = null;
+    _vfOnly = false;
+  });
 
   /// La planta al lado del 3D (vista partida 2D | 3D).
   bool _split = false;
@@ -4584,7 +4657,21 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
                 ),
               ),
             ],
-            Expanded(child: view3d),
+            // El 3D, siempre montado: con «Solo el VF» se esconde sin
+            // perder su vista.
+            if (!(_vf && _vfOnly))
+              Expanded(child: view3d)
+            else
+              Offstage(child: SizedBox.square(dimension: 1, child: view3d)),
+            if (_vf) ...[
+              if (!_vfOnly)
+                SizedBox(
+                  width: wide ? 1 : null,
+                  height: wide ? null : 1,
+                  child: ColoredBox(color: palette.divider),
+                ),
+              Expanded(child: _vfViewer()),
+            ],
           ],
         );
       },
@@ -4601,10 +4688,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
                   ),
                   if (_cfg.name case final name?)
                     Flexible(
-                      child: Text(
-                        ' · $name',
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      child: Text(' · $name', overflow: TextOverflow.ellipsis),
                     ),
                 ],
               )
@@ -4622,6 +4706,20 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
                 ),
               ),
         actions: [
+          if (_vf) ...[
+            IconButton(
+              key: const ValueKey('stage-vf-only'),
+              tooltip: _vfOnly ? '3D y VF a la vez' : 'Solo el VF',
+              icon: Icon(_vfOnly ? Icons.view_in_ar_outlined : Icons.crop_free),
+              onPressed: () => setState(() => _vfOnly = !_vfOnly),
+            ),
+            IconButton(
+              key: const ValueKey('stage-vf-close'),
+              tooltip: 'Cerrar el VF',
+              icon: const Icon(Icons.close),
+              onPressed: _closeVf,
+            ),
+          ],
           IconButton(
             key: const ValueKey('stage-split'),
             tooltip: _split ? 'Solo el 3D' : 'Planta y 3D a la vez',
@@ -4699,8 +4797,11 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     onRoom: _cfg.onRoom,
     navTarget: _cfg.navTarget,
     onNavigate: _cfg.onNavigate,
-    lookThrough: _cfg.lookThrough,
-    initialView: _cfg.initialView,
+    // Este 3D no mira por cámaras: lo hace el VF, al lado (UI.15).
+    initialView: (_cfg.initialView ?? '').startsWith('cam:')
+        ? null
+        : _cfg.initialView,
+    onLookCamera: _openVf,
     editing: _cfg.editing?.call().then(_refresh),
     onCameraStill: _cfg.onCameraStill,
     workspace: _workspace,
@@ -4710,10 +4811,50 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     isoBaseOf: _cfg.isoBaseOf,
     sensorModesOf: _cfg.sensorModesOf,
     onSensorMode: _cfg.onSensorMode,
-    onLookThrough: (vf) {
-      if (mounted && vf != _vf) setState(() => _vf = vf);
-    },
   );
+
+  /// El VF: otro visor que mira por la cámara, con su panel, sus datos y
+  /// «Para el storyboard». Al dejar la cámara («3D libre») se cierra.
+  Widget _vfViewer() {
+    final view = _vfView;
+    return Plan3dView(
+      key: _vfKey,
+      elements: _cfg.liveElements?.call() ?? _cfg.elements,
+      metersPerUnit: _cfg.metersPerUnit,
+      name: _cfg.name,
+      ambient: _cfg.ambient,
+      selected: _selected,
+      onSelect: _select,
+      onChanged: _cfg.onChanged == null
+          ? null
+          : (el) async {
+              if (Plan3dStageLink.instance.waiting) return;
+              await _cfg.onChanged!(el);
+              if (mounted) setState(() {});
+            },
+      full: true,
+      primary: false,
+      projectId: _cfg.projectId,
+      exposure: _cfg.exposure,
+      stop: _cfg.stop,
+      environment: _cfg.environment,
+      navTarget: _cfg.navTarget,
+      onNavigate: _cfg.onNavigate,
+      lookThrough: true,
+      initialView: view == null || view.isEmpty ? null : view,
+      onCameraStill: _cfg.onCameraStill,
+      workspace: _workspace,
+      onWorkspace: _setWorkspace,
+      beforeChange: _cfg.beforeChange,
+      neededStopOf: _cfg.neededStopOf,
+      isoBaseOf: _cfg.isoBaseOf,
+      sensorModesOf: _cfg.sensorModesOf,
+      onSensorMode: _cfg.onSensorMode,
+      onLookThrough: (vf) {
+        if (!vf && mounted && _vf) _closeVf();
+      },
+    );
+  }
 }
 
 /// El 3D a pantalla entera y la planta que lo alimenta (ST.4). Al pasar de

@@ -523,7 +523,8 @@ extension _EditorStudio on _CameraPlanEditorState {
       stop: _targetStop,
       navTarget: _navTarget,
       onNavigate: _navigateFrom3d,
-      lookThrough: _lookThrough,
+      // El 3D no mira por cámaras (UI.15): eso es «Por la cámara» y el VF.
+      onLookCamera: _openVf,
       editing: _editing3d,
       onCameraStill: widget.shotId == null ? null : _saveCameraStill,
       beforeChange: _beforeChangeFrom3d,

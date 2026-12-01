@@ -6,8 +6,9 @@ import 'package:iris_dp/features/camera_plan/camera_plan_constants.dart';
 import 'package:iris_dp/features/camera_plan/camera_plan_element_model.dart';
 import 'package:iris_dp/features/camera_plan/rig/plan_3d_view.dart';
 
-/// En IRIS Stage, mirar por una cámara entra en el VF y el visor sigue
-/// siendo el mismo (antes se rehacía al quitar la lista y volvía a «Iso»).
+/// En IRIS Stage, mirar por una cámara abre el VF en su propio visor
+/// (UI.15): el 3D sigue libre y es el mismo, y el VF se puede ver solo,
+/// junto al 3D o cerrar.
 void main() {
   testWidgets('entrar en el VF, partir la pantalla y salir no rehacen el '
       'visor', (tester) async {
@@ -42,16 +43,30 @@ void main() {
     expect(find.byKey(const ValueKey('vf-title-mark')), findsOneWidget);
     expect(find.text(' · CALLE'), findsOneWidget);
     expect(find.text('lista'), findsNothing, reason: 'sin lista en el VF');
-    expect(tester.state(find.byType(Plan3dView)), same(before));
+    // Dos visores: el 3D (el mismo, sin mirar por la cámara) y el VF.
+    expect(find.byType(Plan3dView), findsNWidgets(2));
+    expect(tester.state(find.byType(Plan3dView).first), same(before));
+    expect((before as dynamic).debugView, isNot(startsWith('cam:')));
+
+    await tester.tap(find.byKey(const ValueKey('stage-vf-only')));
+    await tester.pump();
+    expect(
+      tester.state(find.byType(Plan3dView, skipOffstage: false).first),
+      same(before),
+      reason: 'el 3D se esconde, no se rehace',
+    );
 
     await tester.tap(find.byKey(const ValueKey('stage-split')));
     await tester.pump();
-    expect(tester.state(find.byType(Plan3dView)), same(before));
+    expect(
+      tester.state(find.byType(Plan3dView, skipOffstage: false).first),
+      same(before),
+    );
 
-    (before as dynamic).debugMessage({'type': 'view', 'view': 'iso'});
-    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('stage-vf-close')));
     await tester.pump();
     expect(find.text('IRIS Stage · CALLE'), findsOneWidget);
+    expect(find.byType(Plan3dView), findsOneWidget);
     expect(tester.state(find.byType(Plan3dView)), same(before));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

@@ -26,5 +26,12 @@ void main() {
     expect(find.text('VIEWFINDER'), findsOneWidget);
     expect(find.bySemanticsLabel('IRIS Viewfinder'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    // El objetivo de la app es redondo, no ovalado.
+    final medal = tester.getSize(
+      find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is IrisLensPainter,
+      ),
+    );
+    expect(medal.width, medal.height);
   });
 }

@@ -10,6 +10,7 @@ import '../light/exposure.dart';
 import '../light/meter.dart';
 import '../light/plan_light.dart';
 import '../plan_lens_coverage.dart';
+import 'vf_guides.dart';
 
 /// El ND de una cámara (UI.13): automático (el que pide la luz para rodar a
 /// su T), ninguno o el que se elija.
@@ -461,6 +462,9 @@ class StageVfPanel extends StatelessWidget {
           value: dof,
           onChanged: (_) => onDof(),
         ),
+        // El visor (UI.15): lo de fuera del marco y las guías, a gusto.
+        const VfGuidesSection(),
+        const SizedBox(height: 8),
         Text(
           'Arrastra para mirar. Dos dedos (o W A S D) la mueven; con '
           'Mayús, sube y baja; con Cmd (Alt en Windows), anda hacia donde '

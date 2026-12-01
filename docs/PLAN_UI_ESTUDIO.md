@@ -402,3 +402,23 @@ Daniel comparó las capturas de Arquitectura y de Cámara y luz. Cambios:
     - en `viewer.js` va tenue en la esquina del marco;
     - el botón pasa a llamarse «IRIS Viewfinder».
   - **Pendiente:** decidir si es el logo de toda la app.
+
+## UI.15 · Logo v3 y guías del visor (2026-12-01)
+- **Logo v3 (tras la revisión de Daniel):**
+  - **El icono:** en lugar del medallón va el logo de la app, en trazos: el objetivo de frente con su reflejo azul y el diafragma pequeño (`IrisLensPainter`).
+  - **IRIS:** las letras con el estilo de ARRI dentro de los marcos al estilo de Panavision, como hasta ahora.
+  - **Lo que se quita:** el ocular azul de detrás de las letras y la raya del eje óptico.
+  - **Lo que se queda:** la tipografía de IRIS y la de VIEWFINDER.
+  - **En el visor:** va como la marca bajo el monitor de una ARRI: centrado bajo la franja de datos de abajo, con VIEWFINDER pequeño encima e IRIS en su marco con el objetivo arriba a la derecha. El marco sube para dejarle sitio; la imagen se corre igual (`setViewOffset`), así que el eje de la cámara sigue en el centro del marco. En ventanas pequeñas no sale.
+- **Guías del visor, como en una ARRI:**
+  - **En el panel del VF, sección «Fuera del marco»:** la opacidad de lo de fuera, de 0 a 100 % (45 % de fábrica).
+  - **Guías:** tercios, cruceta grande, cruceta pequeña y punto central, cada una con un filo oscuro para que se vea sobre cualquier fondo.
+  - **Colores:** el de la cruceta y el del punto, a elegir entre blanco, rojo, verde, amarillo, azul y negro.
+  - **Dónde se guarda:** en los ajustes de la app (`vf.*`), que valen para todos los proyectos. Se mandan al 3D con `iris.set({guides})`.
+  - **Código:** `rig/vf_guides.dart`.
+- **El 3D y el VF, cada uno en su visor:**
+  - **Antes:** el 3D se convertía en el VF al mirar por una cámara, y en el estudio el panel 3D y «Por la cámara» podían acabar los dos con el marco y los datos encima.
+  - **Ahora:** el 3D no mira nunca por cámaras (`onLookCamera`). Elegir una cámara abre el VF en un visor propio, al lado del 3D, que sigue libre.
+  - **En la cabecera:** «Solo el VF» o «3D y VF a la vez», y cerrar el VF. «3D libre» dentro del VF también lo cierra.
+  - **Al llegar desde «IRIS Viewfinder» o desde un plano:** se abre el VF solo, con el 3D escondido detrás, sin cerrarse.
+  - **En el estudio:** elegir una cámara desde el panel 3D abre IRIS Viewfinder; «Por la cámara» sigue siendo el VF pequeño.
