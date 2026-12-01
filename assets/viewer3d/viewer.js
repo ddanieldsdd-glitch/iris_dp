@@ -177,6 +177,10 @@
       q.sensorMode && boxW > 420 ? ['', q.sensorMode] : null,
       ['', aspectText(camView.aspect)],
     ].filter(Boolean), px);
+    // El logo, sobre la franja de abajo si los datos van dentro; en marcos
+    // pequeños, fuera.
+    vfMark.style.display = boxW < 260 ? 'none' : 'flex';
+    vfMark.style.bottom = (outside ? 6 : rowH + 6) + 'px';
     for (const [row, top] of [[hudTop, true], [hudBottom, false]]) {
       row.style.fontSize = px + 'px';
       row.style.height = rowH + 'px';
@@ -200,6 +204,22 @@
   frame.appendChild(frameLabel);
   frame.appendChild(hudTop);
   frame.appendChild(hudBottom);
+  // El logo de IRIS Viewfinder (UI.14), pequeño y tenue en la esquina del
+  // marco: los trazos de docs/branding/iris_logo.svg.
+  const vfMark = document.createElement('div');
+  vfMark.id = 'vf-mark';
+  vfMark.style.cssText = 'position:absolute;right:8px;display:flex;align-items:center;gap:5px;opacity:.6;pointer-events:none;color:#f1ebe3;font:500 9px ui-sans-serif,-apple-system,Helvetica,sans-serif;letter-spacing:2px';
+  vfMark.innerHTML = '<svg viewBox="-176 -60 352 120" width="40" height="14" aria-hidden="true">'
+    + '<defs><g id="vf-word"><rect x="0" y="-100" width="26" height="100"/>'
+    + '<path fill-rule="evenodd" d="M40 0V-100H104Q128-100 128-74V-66Q128-48 110-44L132 0H104L86-40H66V0ZM66-78H98Q104-78 104-72V-68Q104-62 98-62H66Z"/>'
+    + '<rect x="146" y="-100" width="26" height="100"/>'
+    + '<path d="M276-100H212Q186-100 186-74V-62Q186-40 212-40H246Q250-40 250-36V-30Q250-26 246-26H186V0H250Q276 0 276-26V-38Q276-60 250-60H216Q212-60 212-64V-70Q212-74 216-74H276Z"/></g>'
+    + '<clipPath id="vf-lens"><ellipse rx="179" ry="50" transform="rotate(-11)"/></clipPath></defs>'
+    + '<ellipse rx="179" ry="50" transform="rotate(-11)" fill="#e8963f"/>'
+    + '<use href="#vf-word" fill="#f1ebe3" transform="skewX(-12) translate(-138,50)"/>'
+    + '<g clip-path="url(#vf-lens)"><use href="#vf-word" fill="#1a1612" transform="skewX(-12) translate(-138,50)"/></g></svg>'
+    + '<span>VIEWFINDER</span>';
+  frame.appendChild(vfMark);
   document.body.appendChild(frame);
   function setCalco(o) {
     if (!o || !o.src) {

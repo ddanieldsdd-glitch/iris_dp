@@ -44,6 +44,7 @@ import 'plan_3d_vertices.dart';
 import 'plan_3d_gizmo_bar.dart';
 import 'plan_dimensions.dart';
 import 'plan_scene3d.dart';
+import 'iris_viewfinder_mark.dart';
 import 'stage_plan_pane.dart';
 import '../../unreal_link/unreal_library_screen.dart';
 import '../../unreal_link/unreal_link.dart';
@@ -2537,7 +2538,7 @@ class _Plan3dViewState extends State<Plan3dView> {
               key: const ValueKey('open-vf'),
               onPressed: () => widget.onOpenVf!(_view),
               icon: const Icon(Icons.fullscreen, size: 18),
-              label: const Text('VF IRIS Stage'),
+              label: const Text('IRIS Viewfinder'),
             ),
           ),
         // «Para el storyboard», en el VF grande (no en el pequeño).
@@ -4591,10 +4592,26 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     final showList = outliner != null && wide && _showList && !_vf;
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          [_vf ? 'VF' : 'IRIS Stage', ?_cfg.name].join(' · '),
-          overflow: TextOverflow.ellipsis,
-        ),
+        title: _vf
+            ? Row(
+                children: [
+                  const IrisViewfinderMark(
+                    key: ValueKey('vf-title-mark'),
+                    height: 20,
+                  ),
+                  if (_cfg.name case final name?)
+                    Flexible(
+                      child: Text(
+                        ' · $name',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+              )
+            : Text(
+                ['IRIS Stage', ?_cfg.name].join(' · '),
+                overflow: TextOverflow.ellipsis,
+              ),
         bottom: _workspace == null
             ? null
             : PreferredSize(

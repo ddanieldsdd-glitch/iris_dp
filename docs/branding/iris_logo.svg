@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 240">
+  <!-- IRIS (2026-12-01): letras gruesas en cursiva cruzadas por la elipse ámbar
+       que las invierte, marco de encuadre con esquinas de visor y medallón con
+       el diafragma. Trazos propios, sin tipografía. -->
+  <defs>
+    <g id="word">
+      <rect x="0" y="-100" width="26" height="100"/>
+      <path fill-rule="evenodd" d="M40 0 V-100 H104 Q128 -100 128 -74 V-66 Q128 -48 110 -44 L132 0 H104 L86 -40 H66 V0 Z M66 -78 H98 Q104 -78 104 -72 V-68 Q104 -62 98 -62 H66 Z"/>
+      <rect x="146" y="-100" width="26" height="100"/>
+      <path d="M276 -100 H212 Q186 -100 186 -74 V-62 Q186 -40 212 -40 H246 Q250 -40 250 -36 V-30 Q250 -26 246 -26 H186 V0 H250 Q276 0 276 -26 V-38 Q276 -60 250 -60 H216 Q212 -60 212 -64 V-70 Q212 -74 216 -74 H276 Z"/>
+    </g>
+    <g id="dia">
+      <polygon points="7,0 3.5,6.06 -3.5,6.06 -7,0 -3.5,-6.06 3.5,-6.06" fill="#e8963f"/>
+      <g stroke="#e8963f" stroke-width="1.6"><line x1="7" y1="0" x2="12" y2="20"/><line x1="3.5" y1="6.06" x2="-13" y2="19.4"/><line x1="-3.5" y1="6.06" x2="-23" y2="-0.5"/><line x1="-7" y1="0" x2="-12" y2="-20"/><line x1="-3.5" y1="-6.06" x2="13" y2="-19.4"/><line x1="3.5" y1="-6.06" x2="23" y2="0.5"/></g>
+    </g>
+    <clipPath id="ov"><ellipse cx="290" cy="125" rx="215" ry="60" transform="rotate(-11 290 125)"/></clipPath>
+  </defs>
+  <rect width="600" height="240" rx="18" fill="#1a1612"/>
+  <rect x="50" y="26" width="500" height="188" fill="none" stroke="#f1ebe3" stroke-width="2.5"/>
+  <g stroke="#e8963f" stroke-width="3" fill="none"><path d="M66 60 V42 H84"/><path d="M516 42 H534 V60"/><path d="M534 180 V198 H516"/><path d="M84 198 H66 V180"/></g>
+  <ellipse cx="290" cy="125" rx="215" ry="60" transform="rotate(-11 290 125)" fill="#e8963f"/>
+  <use href="#word" fill="#f1ebe3" transform="translate(290,125) skewX(-12) scale(1.2) translate(-138,50)"/>
+  <g clip-path="url(#ov)"><use href="#word" fill="#1a1612" transform="translate(290,125) skewX(-12) scale(1.2) translate(-138,50)"/></g>
+  <g transform="translate(500,74)"><ellipse rx="27" ry="20" fill="#1a1612" stroke="#f1ebe3" stroke-width="2"/><g transform="scale(0.62)"><use href="#dia"/></g></g>
+</svg>

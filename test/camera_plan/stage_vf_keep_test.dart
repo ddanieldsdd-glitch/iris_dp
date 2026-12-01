@@ -39,7 +39,8 @@ void main() {
     (before as dynamic).debugMessage({'type': 'view', 'view': 'cam:c1'});
     await tester.pump();
     await tester.pump();
-    expect(find.text('VF · CALLE'), findsOneWidget);
+    expect(find.byKey(const ValueKey('vf-title-mark')), findsOneWidget);
+    expect(find.text(' · CALLE'), findsOneWidget);
     expect(find.text('lista'), findsNothing, reason: 'sin lista en el VF');
     expect(tester.state(find.byType(Plan3dView)), same(before));
 
