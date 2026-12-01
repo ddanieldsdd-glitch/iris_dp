@@ -4553,6 +4553,10 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
 
   final _vfKey = GlobalKey(debugLabel: 'stage-vf');
 
+  /// El VF ya llegó a mirar por su cámara. Hasta entonces, que diga que no
+  /// mira (al arrancar el visor) no lo cierra.
+  bool _vfLooked = false;
+
   /// Se mira por una cámara: sin la lista de la planta.
   bool get _vf => _vfView != null;
 
@@ -4570,6 +4574,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
   void _closeVf() => setState(() {
     _vfView = null;
     _vfOnly = false;
+    _vfLooked = false;
   });
 
   /// La planta al lado del 3D (vista partida 2D | 3D).
@@ -4851,7 +4856,11 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
       sensorModesOf: _cfg.sensorModesOf,
       onSensorMode: _cfg.onSensorMode,
       onLookThrough: (vf) {
-        if (!vf && mounted && _vf) _closeVf();
+        if (vf) {
+          _vfLooked = true;
+        } else if (_vfLooked && mounted && _vf) {
+          _closeVf();
+        }
       },
     );
   }

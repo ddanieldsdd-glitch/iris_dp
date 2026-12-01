@@ -71,4 +71,47 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('IRIS Viewfinder entra en el VF aunque el visor arranque en '
+      'el 3D', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.reset);
+    final cam = PlanElement(
+      id: 1,
+      type: ElementType.camera,
+      position: Offset.zero,
+      cameraLetter: 'A',
+      lens: '35mm',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: Plan3dScreen(
+          elements: [cam],
+          metersPerUnit: 0.02,
+          name: 'CALLE',
+          initialView: 'cam:c1',
+        ),
+      ),
+    );
+    await tester.pump();
+    final vf = tester.state(find.byType(Plan3dView).last);
+    // Al cargar, el visor dice que está en «iso» antes de ir a la cámara.
+    (vf as dynamic).debugMessage({'type': 'view', 'view': 'iso'});
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('vf-title-mark')), findsOneWidget);
+
+    // Ya mirando por la cámara, «3D libre» sí cierra el VF.
+    (vf as dynamic).debugMessage({'type': 'view', 'view': 'cam:c1'});
+    await tester.pump();
+    await tester.pump();
+    (vf as dynamic).debugMessage({'type': 'view', 'view': 'iso'});
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('IRIS Stage · CALLE'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
