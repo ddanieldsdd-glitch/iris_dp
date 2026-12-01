@@ -142,6 +142,7 @@ import '../unreal_link/unreal_stage_launcher.dart';
 import '../unreal_link/unreal_stage_payload.dart';
 import 'rig/rig_report.dart';
 import 'rig/plan_hall.dart';
+import 'rig/stage_vf_panel.dart';
 import '../../core/utils/platform_keys.dart';
 import 'light/wall_mount.dart';
 import 'light/street_lamp.dart';
@@ -632,7 +633,9 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
     double pick(String key, double? fromShot, double fallback) =>
         (camera?.props[key] as num?)?.toDouble() ?? fromShot ?? fallback;
     return ExposureSettings(
-      iso: pick(CameraExposure.isoKey, null, _planPrefs.iso),
+      iso: camera == null
+          ? _planPrefs.iso
+          : VfIso.of(camera, _isoBaseOf(camera)),
       shutterDeg: pick(
         CameraExposure.shutterKey,
         CameraExposure.parseStop(shot?.shutterAngle),
@@ -640,6 +643,23 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
       ),
       fps: pick(CameraExposure.fpsKey, shot?.fps?.toDouble(), _planPrefs.fps),
       ndStops: pick(CameraExposure.ndKey, null, _planPrefs.ndStops),
+    );
+  }
+
+  /// De dónde sale el ISO de [cam] si no lleva uno: el nativo del cuerpo del
+  /// equipo del proyecto que tiene enlazado (o el de su letra) o, si no, el
+  /// de Ajustes de planta.
+  VfIsoBase _isoBaseOf(PlanElement cam) {
+    final id = cam.externalMapping.catalogCameraId;
+    Camera? body;
+    for (final c in _gear.cameras) {
+      if (c.id == id) body = c;
+    }
+    body ??= id == null ? _gear.cameraForLetter(cam.cameraLetter) : null;
+    return (
+      settings: _planPrefs.iso,
+      native: body?.nativeIso,
+      body: body == null ? null : '${body.brand} ${body.model}',
     );
   }
 
@@ -3764,6 +3784,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
       onCameraStill: widget.shotId == null ? null : _saveCameraStill,
       beforeChange: _beforeChangeFrom3d,
       neededStopOf: _neededStopOf,
+      isoBaseOf: _isoBaseOf,
       outliner: (changed) => PlanOutliner(
         elements: _elements,
         selected: _selected,
@@ -3949,7 +3970,9 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
         Offset(math.sin(rad), -math.cos(rad)) * (focus / _metersPerUnit);
     final base = identical(cam, _meterCamera)
         ? _exposure
-        : CameraExposure.settingsOf(cam);
+        : CameraExposure.settingsOf(
+            cam,
+          ).copyWith(iso: VfIso.of(cam, _isoBaseOf(cam)));
     final reading = MeterReading.at(
       _lightScene,
       point,

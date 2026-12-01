@@ -77,6 +77,52 @@ abstract final class VfExposure {
             '${stops.round()} ${stops.round() == 1 ? 'stop' : 'stops'}';
 }
 
+/// De dónde sale el ISO de una cámara si no se le pone uno: [settings] es
+/// el de Ajustes de planta; [native], el nativo del cuerpo del equipo del
+/// proyecto que lleva ([body], su nombre).
+typedef VfIsoBase = ({double settings, int? native, String? body});
+
+/// El ISO de una cámara del VF: el que tiene puesto y de dónde sale.
+abstract final class VfIso {
+  /// Los ISO de cine más usados.
+  static const common = [200, 400, 640, 800, 1280, 1600, 2500, 3200];
+
+  /// El ISO con el que se rueda: el de la cámara o, si no dice, el nativo del
+  /// equipo o el de Ajustes.
+  static double of(PlanElement cam, VfIsoBase base) =>
+      (cam.props[CameraExposure.isoKey] as num?)?.toDouble() ??
+      base.native?.toDouble() ??
+      base.settings;
+
+  /// El que vale sin tocar nada: el nativo del equipo o el de Ajustes.
+  static double defaultOf(VfIsoBase base) =>
+      base.native?.toDouble() ?? base.settings;
+
+  /// «ISO nativo de la ARRI Alexa 35 (equipo del proyecto)».
+  static String sourceOf(PlanElement cam, VfIsoBase base) {
+    final own = (cam.props[CameraExposure.isoKey] as num?)?.toDouble();
+    final native = base.native?.toDouble();
+    if (native != null && (own == null || own == native)) {
+      final body = base.body ?? cam.props['cameraName'] as String?;
+      return body == null
+          ? 'Nativo de la cámara del equipo del proyecto'
+          : 'Nativo de la $body (equipo del proyecto)';
+    }
+    if (own == null) return 'El de Ajustes de planta';
+    return 'Elegido para esta cámara en la planta';
+  }
+
+  /// Pone [iso]; si es el que vale sin tocar nada, deja la cámara sin
+  /// ISO propio para que siga al equipo o a Ajustes.
+  static void set(PlanElement cam, double iso, VfIsoBase base) {
+    if (iso == defaultOf(base) && base.native == null) {
+      cam.props.remove(CameraExposure.isoKey);
+    } else {
+      cam.props[CameraExposure.isoKey] = iso;
+    }
+  }
+}
+
 /// El panel de cámara del VF de IRIS Stage (UI.13): óptica, diafragma con
 /// su ND, foco y altura de la cámara por la que se mira. Mientras se
 /// arrastra se ve en el panel; al soltar se guarda y el 3D lo enseña.
@@ -87,6 +133,9 @@ class StageVfPanel extends StatelessWidget {
 
   /// El diafragma que pide la luz en el sujeto sin ND; nulo si no llega luz.
   final double? neededStop;
+
+  /// De dónde sale el ISO si la cámara no lleva uno.
+  final VfIsoBase isoBase;
 
   final bool dof;
   final VoidCallback onDof;
@@ -103,6 +152,7 @@ class StageVfPanel extends StatelessWidget {
     required this.elements,
     required this.metersPerUnit,
     required this.neededStop,
+    this.isoBase = (settings: 800, native: null, body: null),
     required this.dof,
     required this.onDof,
     required this.onPreview,
@@ -149,6 +199,8 @@ class StageVfPanel extends StatelessWidget {
     final own = CameraAim.ownFocusM(camera);
     final focus = CameraAim.focusM(camera, elements, metersPerUnit);
     final height = CameraAim.heightM(camera);
+    final iso = VfIso.of(camera, isoBase);
+    final isoDefault = VfIso.defaultOf(isoBase);
 
     void setStop(double t, {required bool save}) {
       camera.props[CameraExposure.stopKey] = t;
@@ -197,6 +249,51 @@ class StageVfPanel extends StatelessWidget {
           divisions: kThirdStops.length - 1,
           onChanged: (v) => setStop(kThirdStops[v.round()], save: false),
           onChangeEnd: (v) => setStop(kThirdStops[v.round()], save: true),
+        ),
+        label(
+          'ISO',
+          Text('ISO ${iso.round()}', style: AppTypography.mono(palette)),
+        ),
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            for (final v in {
+              ...VfIso.common,
+              ?isoBase.native,
+              iso.round(),
+            }.toList()..sort())
+              ChoiceChip(
+                key: ValueKey('vf-iso-$v'),
+                visualDensity: VisualDensity.compact,
+                label: Text(v == isoBase.native ? '$v · nativo' : '$v'),
+                selected: iso.round() == v,
+                onSelected: (_) {
+                  VfIso.set(camera, v.toDouble(), isoBase);
+                  onSave();
+                },
+              ),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                VfIso.sourceOf(camera, isoBase),
+                key: const ValueKey('vf-iso-source'),
+                style: caption,
+              ),
+            ),
+            if (iso != isoDefault)
+              TextButton(
+                key: const ValueKey('vf-iso-reset'),
+                onPressed: () {
+                  VfIso.set(camera, isoDefault, isoBase);
+                  onSave();
+                },
+                child: Text('Volver a ${isoDefault.round()}'),
+              ),
+          ],
         ),
         label('ND', Text(VfExposure.ndLabel(nd), style: caption)),
         SegmentedButton<VfNdMode>(

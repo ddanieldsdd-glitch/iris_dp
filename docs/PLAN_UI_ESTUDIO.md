@@ -354,3 +354,9 @@ Daniel comparó las capturas de Arquitectura y de Cámara y luz. Cambios:
   - 64 muestras giradas por píxel y lo de delante se respeta;
   - radio de hasta el 2,5 % del marco.
 - **Conos:** por la cámara no se ven los conos de luz ni los de otras cámaras.
+- **ISO en el VF:** chips de ISO de cine más el nativo. Una línea dice de dónde sale:
+  - el nativo del cuerpo del equipo del proyecto (enlazado o por letra);
+  - el de Ajustes de planta;
+  - el elegido para esa cámara en la planta.
+
+  «Volver a…» deja el que vale sin tocar nada. El 3D en el VF expone con la cámara por la que se mira (su ISO, obturación, fps, ND y T), y el ND Auto sigue al ISO.

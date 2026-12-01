@@ -28,6 +28,7 @@ import '../camera_plan_element_model.dart';
 import '../light/ambient.dart';
 import '../../../core/settings/app_prefs.dart';
 import '../light/exposure.dart';
+import '../light/meter.dart';
 import '../plan_prefs.dart';
 import '../set_environment.dart';
 import '../light/plan_light.dart';
@@ -224,6 +225,10 @@ class Plan3dView extends StatefulWidget {
   /// el ND automático del VF, UI.13). Nulo si no llega luz.
   final double? Function(PlanElement camera)? neededStopOf;
 
+  /// De dónde sale el ISO de una cámara sin ISO propio (Ajustes o el
+  /// equipo del proyecto), para el VF.
+  final VfIsoBase Function(PlanElement camera)? isoBaseOf;
+
   /// Se entra o se sale del VF (mirar por una cámara a pantalla entera).
   final ValueChanged<bool>? onLookThrough;
 
@@ -260,6 +265,7 @@ class Plan3dView extends StatefulWidget {
     this.onWorkspace,
     this.beforeChange,
     this.neededStopOf,
+    this.isoBaseOf,
     this.onLookThrough,
     this.showShotStrip = true,
     this.lookRequests,
@@ -551,7 +557,7 @@ class _Plan3dViewState extends State<Plan3dView> {
   List<Widget> _stripTrailing(AppPalette palette, PlanTarget target) {
     final narrow = MediaQuery.sizeOf(context).width < 700;
     final ev = _ev100;
-    final stop = widget.stop;
+    final stop = _stopNow;
     return [
       if (ev != null && !narrow)
         Padding(
@@ -831,8 +837,8 @@ class _Plan3dViewState extends State<Plan3dView> {
   Map<String, dynamic> _buildScene() => PlanScene3d.build(
     _shown,
     metersPerUnit: widget.metersPerUnit,
-    exposure: widget.exposure,
-    stop: widget.stop,
+    exposure: _exposureNow,
+    stop: _stopNow,
     environment: widget.environment,
     name: widget.name,
     ambient: widget.ambient,
@@ -939,6 +945,34 @@ class _Plan3dViewState extends State<Plan3dView> {
       await save(cam);
       if (mounted) _schedule();
     });
+  }
+
+  /// La exposición del 3D: en el VF, la de la cámara por la que se mira
+  /// (su ISO, obturación, fotogramas y ND), como un visor de verdad; si
+  /// no, la del plano.
+  ExposureSettings? get _exposureNow {
+    final base = widget.exposure;
+    final cam = widget.full ? _lookingCamera : null;
+    if (base == null || cam == null) return base;
+    double read(String key, double fallback) =>
+        (cam.props[key] as num?)?.toDouble() ?? fallback;
+    final iso = widget.isoBaseOf == null
+        ? read(CameraExposure.isoKey, base.iso)
+        : VfIso.of(cam, widget.isoBaseOf!(cam));
+    return ExposureSettings(
+      iso: iso,
+      shutterDeg: read(CameraExposure.shutterKey, base.shutterDeg),
+      fps: read(CameraExposure.fpsKey, base.fps),
+      // El ND lo lleva la cámara (Auto, Sin o A mano): sin él, nada.
+      ndStops: read(CameraExposure.ndKey, 0),
+    );
+  }
+
+  /// El T del 3D: en el VF, el de la cámara por la que se mira.
+  double? get _stopNow {
+    final cam = widget.full ? _lookingCamera : null;
+    return (cam?.props[CameraExposure.stopKey] as num?)?.toDouble() ??
+        widget.stop;
   }
 
   PlanElement? get _lookingCamera =>
@@ -1159,6 +1193,8 @@ class _Plan3dViewState extends State<Plan3dView> {
     setState(() => _view = v);
     _notifyVf();
     _call('iris.view(${jsonEncode(v)});');
+    // Entrar o salir del VF cambia la exposición (la de esa cámara).
+    _schedule();
     unawaited(_sendCalco());
   }
 
@@ -1271,6 +1307,7 @@ class _Plan3dViewState extends State<Plan3dView> {
         if (!v.startsWith('cam:')) _dropShotLight();
         if (mounted) setState(() => _view = v);
         _notifyVf();
+        _schedule();
         unawaited(_sendCalco());
       case 'loaded':
         final lit = message['lit'], total = message['fixtures'];
@@ -2829,6 +2866,13 @@ class _Plan3dViewState extends State<Plan3dView> {
             elements: widget.elements,
             metersPerUnit: widget.metersPerUnit,
             neededStop: needed,
+            isoBase:
+                widget.isoBaseOf?.call(vfCam) ??
+                (
+                  settings: widget.exposure?.iso ?? 800,
+                  native: null,
+                  body: null,
+                ),
             dof: _dof,
             onDof: () {
               setState(() => _dof = !_dof);
@@ -4163,6 +4207,9 @@ class Plan3dScreen extends StatefulWidget {
   /// Para el ND automático del VF (UI.13).
   final double? Function(PlanElement camera)? neededStopOf;
 
+  /// Para el ISO del VF.
+  final VfIsoBase Function(PlanElement camera)? isoBaseOf;
+
   const Plan3dScreen({
     super.key,
     required this.elements,
@@ -4194,6 +4241,7 @@ class Plan3dScreen extends StatefulWidget {
     this.workspace,
     this.beforeChange,
     this.neededStopOf,
+    this.isoBaseOf,
   });
 
   /// Abre [screen] a pantalla entera.
@@ -4472,6 +4520,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     onWorkspace: _setWorkspace,
     beforeChange: _cfg.beforeChange,
     neededStopOf: _cfg.neededStopOf,
+    isoBaseOf: _cfg.isoBaseOf,
     onLookThrough: (vf) {
       if (mounted && vf != _vf) setState(() => _vf = vf);
     },

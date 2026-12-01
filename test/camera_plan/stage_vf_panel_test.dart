@@ -90,4 +90,69 @@ void main() {
     expect(cam.lens, '35mm');
     expect(tester.takeException(), isNull);
   });
+
+  test('el ISO sale del equipo del proyecto o de Ajustes, y se puede '
+      'cambiar en la cámara', () {
+    const equipo = (settings: 800.0, native: 800, body: 'ARRI Alexa 35');
+    const ajustes = (settings: 400.0, native: null, body: null);
+    final cam = camera();
+
+    expect(VfIso.of(cam, equipo), 800);
+    expect(VfIso.sourceOf(cam, equipo), contains('ARRI Alexa 35'));
+    expect(VfIso.of(cam, ajustes), 400);
+    expect(VfIso.sourceOf(cam, ajustes), 'El de Ajustes de planta');
+
+    VfIso.set(cam, 1600, equipo);
+    expect(VfIso.of(cam, equipo), 1600);
+    expect(VfIso.sourceOf(cam, equipo), contains('esta cámara'));
+
+    // Volver al de Ajustes deja la cámara sin ISO propio.
+    VfIso.set(cam, 400, ajustes);
+    expect(cam.props.containsKey(CameraExposure.isoKey), isFalse);
+  });
+
+  testWidgets('en el panel, el ISO se elige y vuelve al nativo', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 1100);
+    addTearDown(tester.view.reset);
+    final cam = camera();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: StatefulBuilder(
+              builder: (context, setState) => StageVfPanel(
+                camera: cam,
+                elements: [cam],
+                metersPerUnit: 0.02,
+                neededStop: 8,
+                isoBase: (settings: 800, native: 800, body: 'ARRI Alexa 35'),
+                dof: false,
+                onDof: () {},
+                onPreview: () => setState(() {}),
+                onSave: () => setState(() {}),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('ISO 800'), findsOneWidget);
+    expect(find.text('800 · nativo'), findsOneWidget);
+    expect(find.byKey(const ValueKey('vf-iso-reset')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('vf-iso-1600')));
+    await tester.pump();
+    expect(cam.props[CameraExposure.isoKey], 1600);
+    expect(find.text('ISO 1600'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('vf-iso-reset')));
+    await tester.pump();
+    expect(VfIso.of(cam, (settings: 800, native: 800, body: null)), 800);
+    expect(find.textContaining('Nativo de la ARRI Alexa 35'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
