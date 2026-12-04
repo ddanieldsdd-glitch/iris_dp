@@ -422,3 +422,10 @@ Daniel comparó las capturas de Arquitectura y de Cámara y luz. Cambios:
   - **En la cabecera:** «Solo el VF» o «3D y VF a la vez», y cerrar el VF. «3D libre» dentro del VF también lo cierra.
   - **Al llegar desde «IRIS Viewfinder» o desde un plano:** se abre el VF solo, con el 3D escondido detrás, sin cerrarse.
   - **En el estudio:** elegir una cámara desde el panel 3D abre IRIS Viewfinder; «Por la cámara» sigue siendo el VF pequeño.
+
+## UI.16 · Tarjetas de plano, planos en el VF y laboratorio en el visor (2026-12-04)
+
+- **Tarjeta de plano tipo fotograma** (`shot_frame_card.dart`), la misma en la tira de la planta y en la del 3D/VF. La imagen (storyboard, referencia o, si no, su planta) ocupa la tarjeta. Encima van el número («3·2»), la bombilla si el plano tiene luz propia y las cámaras («CAM A»); abajo, una franja oscura con lo que pasa (descripción o acción, `shotTitleOf`), el tipo (encuadre · óptica · movimiento) y los botones.
+- **Cambiar de plano dentro del VF.** Al llegar a otro plano el VF ya no intenta volver a la cámara del anterior (la vista inicial se usa una sola vez) y mira por la del plano nuevo. La pantalla solo cierra el VF si, medio segundo después, de verdad ya no mira por ninguna cámara.
+- **Varias cámaras del set, cada una de sus planos.** En el VF de un set, la cámara por la que se mira queda seleccionada. La tira del VF usa la misma vinculación que la planta (`PlanStripLink`): «Cámara C» la pone en un plano, «Quitar C» se la quita y «+ cámara» crea en el set una cámara nueva ya de ese plano.
+- **Marco del sensor entero en el VF.** Si el modo de sensor recorta (S35 en una LF, 4K 16:9 en Open Gate), un marco discontinuo «SENSOR» enseña lo que ve el sensor alrededor de lo que se graba. `applyMode` guarda el sensor entero (`sensorFullWidthMm`/`HeightMm`) y la resolución del modo (`sensorModePx`). La franja de datos dice el modo con su resolución y, con una anamórfica, `DSQZ 2.0×`; la imagen se ve siempre desanamorfizada. El viñeteo y el portholing siguen como en UI.14.

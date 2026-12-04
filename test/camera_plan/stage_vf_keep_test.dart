@@ -110,6 +110,9 @@ void main() {
     (vf as dynamic).debugMessage({'type': 'view', 'view': 'iso'});
     await tester.pump();
     await tester.pump();
+    // Se espera un poco por si es solo el paso a la cámara de otro plano.
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
     expect(find.text('IRIS Stage · CALLE'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

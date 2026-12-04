@@ -174,7 +174,9 @@
       litInfo.lit < litInfo.on ? ['LUZ', litInfo.lit + '/' + litInfo.on, '#f2b33d'] : null,
       // La lente no cubre el modo de sensor.
       coverage ? ['', coverage.porthole ? 'PORTHOLE' : 'VIÑETEO', '#f2b33d'] : null,
-      q.sensorMode && boxW > 420 ? ['', q.sensorMode] : null,
+      q.sensorMode && boxW > 420 ? ['', q.sensorMode + (q.modePx && boxW > 560 ? ' ' + q.modePx : '')] : null,
+      // Anamórfica: se ve desanamorfizada; el visor lo dice, como una ARRI.
+      (q.squeeze || 1) > 1.01 ? ['DSQZ', fix(q.squeeze, 1) + '×'] : null,
       ['', aspectText(camView.aspect)],
     ].filter(Boolean), px);
     // El logo, sobre la franja de abajo si los datos van dentro; en marcos
@@ -216,6 +218,17 @@
   vignette.style.cssText = 'position:absolute;inset:0;pointer-events:none;display:none';
   frame.appendChild(vignette);
   let coverage = null;
+  // El sensor entero alrededor de lo que se graba (UI.16), como las líneas
+  // de encuadre de una ARRI: si el modo recorta (4K 16:9 en Open Gate), se
+  // ve lo que el sensor ve y no se graba.
+  const gate = document.createElement('div');
+  gate.id = 'vf-gate';
+  gate.style.cssText = 'position:absolute;pointer-events:none;display:none;border:1px dashed rgba(255,255,255,.55);box-sizing:border-box';
+  const gateLabel = document.createElement('div');
+  gateLabel.style.cssText = 'position:absolute;left:4px;bottom:3px;color:rgba(255,255,255,.7);font:600 9px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;white-space:nowrap';
+  gateLabel.textContent = 'SENSOR';
+  gate.appendChild(gateLabel);
+  frame.appendChild(gate);
   // Las guías del visor (UI.15), como en una ARRI: tercios, cruceta central
   // grande o pequeña y punto, del color que se elija. Y lo de fuera del
   // marco, tan oscuro como se quiera.
@@ -3425,6 +3438,27 @@
     // Portholing: el círculo ni llega al lado corto.
     return { rx, ry, porthole: rx < boxW / 2 && ry < boxH / 2 };
   }
+  // El marco del sensor entero, con la misma escala que lensCircle: el
+  // centro del modo es el del sensor.
+  function sensorGate(q, boxW, boxH) {
+    const full = q && q.sensorFull, sw = q && q.sensorMm, sh = q && q.sensorHeightMm;
+    if (!full || !sw || !sh) return null;
+    const s = q.squeeze || 1;
+    const hp = sw * s / sh >= boxW / boxH ? sh : sw * s / (boxW / boxH);
+    const k = boxH / hp;
+    const gw = full[0] * k * s, gh = full[1] * k;
+    if (gw <= boxW + 1 && gh <= boxH + 1) return null;
+    return { w: Math.max(gw, boxW), h: Math.max(gh, boxH) };
+  }
+  function placeGate(q, boxW, boxH) {
+    const g = sensorGate(q, boxW, boxH);
+    if (!g) { gate.style.display = 'none'; return; }
+    gate.style.display = 'block';
+    gate.style.left = (boxW - g.w) / 2 - 2 + 'px';
+    gate.style.top = (boxH - g.h) / 2 - 2 + 'px';
+    gate.style.width = g.w + 'px';
+    gate.style.height = g.h + 'px';
+  }
   const VIGNETTE_STOPS = [[0.86, 0], [0.97, 0.6], [1, 1]];
 
   function placeFrame() {
@@ -3459,6 +3493,7 @@
     } else {
       vignette.style.display = 'none';
     }
+    placeGate(camView.data, boxW, boxH);
     drawGuides(boxW, boxH);
     placeHud(boxW, (availH - boxH) / 2, brandH);
   }

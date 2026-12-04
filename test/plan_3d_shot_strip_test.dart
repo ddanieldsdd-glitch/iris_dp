@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:iris_dp/core/theme/app_theme.dart';
+import 'package:iris_dp/features/camera_plan/plan_strip_link.dart';
 import 'package:iris_dp/features/camera_plan/plan_target.dart';
 import 'package:iris_dp/features/camera_plan/rig/plan_3d_shots.dart';
 import 'package:iris_dp/features/camera_plan/rig/plan_3d_view.dart';
@@ -60,12 +61,12 @@ void main() {
         ),
       ),
     );
-    expect(find.text('4·1 AB'), findsOneWidget);
+    expect(find.text('4·1'), findsOneWidget);
 
-    await tester.tap(find.text('4·1 AB'));
+    await tester.tap(find.text('4·1'));
     await tester.pump();
     expect(view, 'cam:camA');
-    await tester.tap(find.text('4·1 AB'));
+    await tester.tap(find.text('4·1'));
     await tester.pump();
     expect(view, 'cam:camB');
 
@@ -73,7 +74,7 @@ void main() {
     await tester.pump();
     expect(opened.single, const PlanTarget.shot(2, ''));
 
-    await tester.longPress(find.text('4·1 AB'));
+    await tester.longPress(find.text('4·1'));
     await tester.pump();
     expect(opened.last, const PlanTarget.shot(1, ''));
 
@@ -116,5 +117,66 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('strip3d-next-scene')));
     await tester.pump();
     expect(opened.single, const PlanTarget.shot(9, ''));
+  });
+
+  testWidgets('en un set, la cámara seleccionada se vincula desde la tarjeta '
+      '(UI.16)', (tester) async {
+    final link = PlanStripLink();
+    addTearDown(link.dispose);
+    final toggled = <int>[];
+    final added = <int>[];
+    link.attach(
+      Object(),
+      onToggle: (id) async => toggled.add(id),
+      onAddCamera: (id) async => added.add(id),
+    );
+    link.show('C', {1});
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: Scaffold(
+          body: Plan3dShotStrip(
+            nav: const Plan3dNav(
+              title: 'Set barra',
+              shots: [
+                Plan3dShot(
+                  target: PlanTarget.shot(1, 'Esc 4 · Plano 1'),
+                  tag: '4·1',
+                  letters: ['A'],
+                  cameraIds: ['camA'],
+                  open: false,
+                  title: 'Lucía entra en el bar',
+                  details: 'PM · 35mm',
+                ),
+                Plan3dShot(
+                  target: PlanTarget.shot(2, 'Esc 4 · Plano 2'),
+                  tag: '4·2',
+                  letters: [],
+                  cameraIds: [],
+                  open: false,
+                ),
+              ],
+            ),
+            view: 'cam:camA',
+            onView: (_) {},
+            onNavigate: (_) {},
+            link: link,
+          ),
+        ),
+      ),
+    );
+    // La tarjeta: número, cámaras, lo que pasa y su tipo.
+    expect(find.text('Lucía entra en el bar'), findsOneWidget);
+    expect(find.text('PM · 35mm'), findsOneWidget);
+    expect(find.text('CAM A'), findsOneWidget);
+    expect(find.text('SIN CÁMARA'), findsOneWidget);
+    // La cámara C ya va al 4·1: se puede quitar; al 4·2, poner.
+    expect(find.text('Quitar C'), findsOneWidget);
+    expect(find.text('Cámara C'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('strip3d-link-2')));
+    await tester.tap(find.byKey(const ValueKey('strip3d-add-camera-2')));
+    await tester.pump();
+    expect(toggled, [2]);
+    expect(added, [2]);
   });
 }

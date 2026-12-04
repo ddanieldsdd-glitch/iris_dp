@@ -3837,6 +3837,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
       isoBaseOf: _isoBaseOf,
       sensorModesOf: _sensorModesOf,
       onSensorMode: _setSensorMode,
+      stripLink: widget.stripLink,
       outliner: (changed) => PlanOutliner(
         elements: _elements,
         selected: _selected,

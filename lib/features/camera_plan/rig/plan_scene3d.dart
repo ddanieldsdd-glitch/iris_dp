@@ -532,6 +532,10 @@ class PlanScene3d {
             // La cobertura de la lente (UI.14): su círculo y el modo.
             'imageCircleMm': ?PlanLensCoverage.circleOf(el),
             'sensorMode': ?(el.props[PlanLensCoverage.modeKey] as String?),
+            // El sensor entero, si el modo recorta, y lo que graba (UI.16).
+            if (PlanLensCoverage.fullSensorOf(el) case (final fw, final fh))
+              'sensorFull': [_r(fw), _r(fh)],
+            'modePx': ?(el.props[PlanLensCoverage.pixelsKey] as String?),
             'asset': ?UnrealAssetRef.of(el)?.toPayload(),
           });
         default:

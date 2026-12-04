@@ -55,6 +55,32 @@ abstract final class PlanLensCoverage {
     el.props[modeKey] = mode.name;
     el.props['sensorWidthMm'] = mode.widthMm;
     el.props['sensorHeightMm'] = mode.heightMm;
+    // El sensor entero y lo que graba el modo (UI.16): en el VF se ve el
+    // marco del sensor alrededor de la grabación, como en una ARRI.
+    final ctx = SensorModeContext.fromCamera(camera, mode);
+    el.props[fullWidthKey] = ctx.fullWidthMm;
+    el.props[fullHeightKey] = ctx.fullHeightMm;
+    final px = mode.maxWidthPx, py = mode.maxHeightPx;
+    if (px != null && py != null && px > 0 && py > 0) {
+      el.props[pixelsKey] = '$px×$py';
+    } else {
+      el.props.remove(pixelsKey);
+    }
+  }
+
+  static const fullWidthKey = 'sensorFullWidthMm';
+  static const fullHeightKey = 'sensorFullHeightMm';
+  static const pixelsKey = 'sensorModePx';
+
+  /// El sensor entero (Open Gate), si el modo recorta: nulo si graba todo o
+  /// no se sabe.
+  static (double, double)? fullSensorOf(PlanElement el) {
+    final w = (el.props[fullWidthKey] as num?)?.toDouble();
+    final h = (el.props[fullHeightKey] as num?)?.toDouble();
+    final mode = sensorOf(el);
+    if (w == null || h == null || mode == null) return null;
+    final (mw, mh) = mode;
+    return w > mw + 0.05 || h > mh + 0.05 ? (w, h) : null;
   }
 
   static double? circleOf(PlanElement el) =>

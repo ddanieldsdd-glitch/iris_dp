@@ -67,6 +67,8 @@ import 'vf_guides.dart';
 import '../../iris_stage/studio/stage_rail.dart';
 import 'plan_3d_edit.dart';
 import 'plan_3d_shots.dart';
+import '../plan_strip_link.dart';
+import '../shot_frame_card.dart';
 import 'plan_transform.dart';
 import 'plan_transform_fields.dart';
 import 'scan_builder_sheet.dart';
@@ -252,6 +254,10 @@ class Plan3dView extends StatefulWidget {
   /// queda libre y avisa de la cámara pedida (`cam:<id>`).
   final ValueChanged<String>? onLookCamera;
 
+  /// La tira de planos de la planta (SV.3): con una cámara del set
+  /// seleccionada, sus tarjetas la vinculan a planos (UI.16).
+  final PlanStripLink? stripLink;
+
   const Plan3dView({
     super.key,
     required this.elements,
@@ -292,6 +298,7 @@ class Plan3dView extends StatefulWidget {
     this.onSensorMode,
     this.onLookThrough,
     this.onLookCamera,
+    this.stripLink,
     this.showShotStrip = true,
     this.lookRequests,
     this.scanRequests,
@@ -318,6 +325,7 @@ class _Plan3dViewState extends State<Plan3dView> {
 
   /// Ya se miró por la cámara del plano al abrirlo ([Plan3dView.lookThrough]).
   bool _lookedThrough = false;
+  bool _initialUsed = false;
 
   bool _stillBusy = false;
 
@@ -564,6 +572,28 @@ class _Plan3dViewState extends State<Plan3dView> {
       _schedule();
     }
     _setView('cam:$cameraId');
+  }
+
+  /// En el VF de un set, la cámara por la que se mira queda seleccionada:
+  /// así la tira de planos dice a qué planos va y deja vincularla (UI.16).
+  void _selectLookedSetCamera(String view) {
+    if (!view.startsWith('cam:') ||
+        widget.stripLink == null ||
+        widget.onSelect == null) {
+      return;
+    }
+    final id = view.substring(4);
+    for (final (i, el) in widget.elements.indexed) {
+      if (el.type != ElementType.camera || PlanScene3d.idOf(el, i) != id) {
+        continue;
+      }
+      if (el.layer == PlanLayer.light && !identical(el, _selected)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onSelect!(el);
+        });
+      }
+      return;
+    }
   }
 
   /// Deja la luz de un plano y vuelve a la del set.
@@ -1012,9 +1042,12 @@ class _Plan3dViewState extends State<Plan3dView> {
       _lookedThrough = true;
       _lookShot(look.$1, look.$2);
     }
-    final initial = widget.initialView;
+    // La vista con la que se abrió, solo la primera vez: en otro plano esa
+    // cámara ya no está y se mira por la suya.
+    final initial = _initialUsed ? null : widget.initialView;
     if (!_lookedThrough && initial != null) {
       _lookedThrough = true;
+      _initialUsed = true;
       _setView(initial);
     }
     if (widget.lookThrough && !_lookedThrough && _cameras.isNotEmpty) {
@@ -1075,6 +1108,9 @@ class _Plan3dViewState extends State<Plan3dView> {
   /// Avisa a la pantalla de si se mira por una cámara (el VF).
   void _notifyVf() {
     final vf = _view.startsWith('cam:');
+    // Al llegar a otro plano con el VF abierto, la cámara del anterior ya no
+    // está y el visor sale un momento de ella: no es que se cierre el VF.
+    if (!vf && widget.lookThrough && Plan3dStageLink.instance.waiting) return;
     if (vf == _vfSent) return;
     _vfSent = vf;
     final cb = widget.onLookThrough;
@@ -1430,6 +1466,7 @@ class _Plan3dViewState extends State<Plan3dView> {
         }
         if (!v.startsWith('cam:')) _dropShotLight();
         if (mounted) setState(() => _view = v);
+        _selectLookedSetCamera(v);
         _notifyVf();
         _schedule();
         unawaited(_sendCalco());
@@ -2647,6 +2684,9 @@ class _Plan3dViewState extends State<Plan3dView> {
               PlanDataBuilder(
                 projectId: projectId,
                 builder: (context, data) => Plan3dShotStrip(
+                  link: navTarget.scope == FloorPlanScope.lightSetup
+                      ? widget.stripLink
+                      : null,
                   nav: _nav = Plan3dNav.of(data, navTarget, widget.elements),
                   view: _view,
                   onView: _setView,
@@ -4088,6 +4128,9 @@ class Plan3dShotStrip extends StatelessWidget {
   /// «Solo este plano».
   final List<Widget> trailing;
 
+  /// En un set: la cámara seleccionada y sus planos, para vincularla.
+  final PlanStripLink? link;
+
   const Plan3dShotStrip({
     super.key,
     required this.nav,
@@ -4097,6 +4140,7 @@ class Plan3dShotStrip extends StatelessWidget {
     this.onLook,
     this.lightOf,
     this.trailing = const [],
+    this.link,
   });
 
   void _tap(Plan3dShot shot) {
@@ -4116,8 +4160,18 @@ class Plan3dShotStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final link = this.link;
+    if (link == null) return _build(context, null);
+    return ListenableBuilder(
+      listenable: link,
+      builder: (context, _) => _build(context, link),
+    );
+  }
+
+  Widget _build(BuildContext context, PlanStripLink? link) {
     final nav = this.nav;
     if (nav == null) return const SizedBox.shrink();
+    final camera = link?.camera;
     final palette = context.palette;
     final looking = view.startsWith('cam:') ? view.substring(4) : null;
     final jumps = onNavigate == null
@@ -4162,7 +4216,7 @@ class Plan3dShotStrip extends StatelessWidget {
       icon: Icon(next ? Icons.chevron_right : Icons.chevron_left),
     );
     return Container(
-      height: 52,
+      height: 84,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
       decoration: BoxDecoration(
         color: palette.surface,
@@ -4211,11 +4265,11 @@ class Plan3dShotStrip extends StatelessWidget {
                   )
                 : ListView(
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding: const EdgeInsets.symmetric(vertical: 7),
                     children: [
                       for (final shot in nav.shots)
                         Padding(
-                          padding: const EdgeInsets.only(right: 4),
+                          padding: const EdgeInsets.only(right: 6),
                           child: _ShotChip3d(
                             key: ValueKey('strip3d-${shot.target.id}'),
                             shot: shot,
@@ -4228,6 +4282,19 @@ class Plan3dShotStrip extends StatelessWidget {
                             onOpen: shot.open || onNavigate == null
                                 ? null
                                 : () => onNavigate!(shot.target),
+                            camera: camera,
+                            linked:
+                                camera != null &&
+                                link!.linked.contains(shot.target.id),
+                            onToggleLink: camera == null
+                                ? null
+                                : () => link!.toggle(shot.target.id),
+                            onAddCamera:
+                                link != null &&
+                                    link.canAddCamera &&
+                                    shot.letters.isEmpty
+                                ? () => link.addCamera(shot.target.id)
+                                : null,
                           ),
                         ),
                     ],
@@ -4250,23 +4317,29 @@ class _ShotChip3d extends StatelessWidget {
   /// Abre su planta (pulsación larga).
   final VoidCallback? onOpen;
 
+  /// La cámara del set seleccionada (su letra), si se puede vincular.
+  final String? camera;
+  final bool linked;
+  final VoidCallback? onToggleLink;
+
+  /// «+ cámara»: una cámara nueva en el set, ya de este plano.
+  final VoidCallback? onAddCamera;
+
   const _ShotChip3d({
     super.key,
     required this.shot,
     required this.active,
     required this.onTap,
     this.onOpen,
+    this.camera,
+    this.linked = false,
+    this.onToggleLink,
+    this.onAddCamera,
   });
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     final here = shot.cameraIds.isNotEmpty;
-    final color = active
-        ? palette.accent
-        : shot.open
-        ? palette.textPrimary
-        : palette.textSecondary;
     final tip = here
         ? '${shot.target.label}: ver por su cámara'
               '${shot.hasLight ? ', con su luz' : ''}'
@@ -4274,49 +4347,38 @@ class _ShotChip3d extends StatelessWidget {
         : shot.open
         ? '${shot.target.label}: aún no tiene cámara'
         : '${shot.target.label}: ver con su luz y su cámara';
-    return Tooltip(
-      message: onOpen == null || !here
+    // La misma tarjeta que en la tira de planos de la planta (UI.16).
+    return ShotFrameCard(
+      tag: shot.tag,
+      title: shot.title,
+      details: shot.details,
+      cameras: shot.letters,
+      image: shot.image?.call(),
+      selected: active || (shot.open && shot.cameraIds.isEmpty),
+      hasLight: shot.hasLight,
+      linked: linked,
+      onTap: onTap,
+      onLongPress: onOpen,
+      actions: [
+        if (onToggleLink case final toggle?)
+          ShotFrameAction(
+            key: ValueKey('strip3d-link-${shot.target.id}'),
+            label: linked ? 'Quitar $camera' : 'Cámara $camera',
+            color: linked ? context.palette.success : context.palette.accent,
+            onTap: toggle,
+          ),
+        if (onAddCamera case final add?)
+          ShotFrameAction(
+            key: ValueKey('strip3d-add-camera-${shot.target.id}'),
+            label: '+ cámara',
+            onTap: add,
+          ),
+      ],
+      tooltip: onOpen == null || !here
           ? tip
           : '$tip · mantén pulsado para abrir su planta',
-      child: Material(
-        color: active
-            ? palette.accent.withValues(alpha: 0.18)
-            : palette.surfaceElevated,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(
-            color: active || shot.open ? color : palette.border,
-            width: shot.open ? 1.5 : 1,
-          ),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: onTap,
-          onLongPress: onOpen,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.videocam_outlined, size: 14, color: color),
-                const SizedBox(width: 4),
-                Text(
-                  shot.letters.isEmpty
-                      ? shot.tag
-                      : '${shot.tag} ${shot.letters.join()}',
-                  style: AppTypography.caption(
-                    palette,
-                  ).copyWith(color: color, fontWeight: FontWeight.w600),
-                ),
-                if (shot.hasLight) ...[
-                  const SizedBox(width: 3),
-                  Icon(Icons.lightbulb_outline, size: 12, color: color),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
+      width: 124,
+      height: 70,
     );
   }
 }
@@ -4376,6 +4438,10 @@ class Plan3dScreen extends StatefulWidget {
 
   /// Los modos de sensor del cuerpo de la cámara y elegir uno (UI.14).
   final List<String> Function(PlanElement camera)? sensorModesOf;
+
+  /// La tira de planos de la planta, para vincular cámaras del set (UI.16).
+  final PlanStripLink? stripLink;
+
   final Future<void> Function(PlanElement camera, String mode)? onSensorMode;
 
   const Plan3dScreen({
@@ -4412,6 +4478,7 @@ class Plan3dScreen extends StatefulWidget {
     this.neededStopOf,
     this.isoBaseOf,
     this.sensorModesOf,
+    this.stripLink,
     this.onSensorMode,
   });
 
@@ -4816,6 +4883,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     isoBaseOf: _cfg.isoBaseOf,
     sensorModesOf: _cfg.sensorModesOf,
     onSensorMode: _cfg.onSensorMode,
+    stripLink: _cfg.stripLink,
   );
 
   /// El VF: otro visor que mira por la cámara, con su panel, sus datos y
@@ -4855,12 +4923,20 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
       isoBaseOf: _cfg.isoBaseOf,
       sensorModesOf: _cfg.sensorModesOf,
       onSensorMode: _cfg.onSensorMode,
+      stripLink: _cfg.stripLink,
       onLookThrough: (vf) {
         if (vf) {
           _vfLooked = true;
-        } else if (_vfLooked && mounted && _vf) {
-          _closeVf();
+          return;
         }
+        if (!_vfLooked) return;
+        // Se deja la cámara («3D libre»), o se pasa a la del plano nuevo: se
+        // espera un poco y solo se cierra si de verdad ya no mira por ella.
+        Timer(const Duration(milliseconds: 500), () {
+          final st = _vfKey.currentState;
+          if (!mounted || !_vf || st is! _Plan3dViewState) return;
+          if (!st._view.startsWith('cam:')) _closeVf();
+        });
       },
     );
   }

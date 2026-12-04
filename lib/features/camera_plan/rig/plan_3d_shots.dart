@@ -1,4 +1,7 @@
+import 'package:flutter/material.dart';
+
 import '../../../core/database/app_database.dart';
+import '../../../shared/rich_text/script_markup.dart';
 import '../camera_links.dart';
 import '../camera_plan_grouping.dart';
 import '../camera_plan_constants.dart';
@@ -7,6 +10,8 @@ import '../floor_plan_scope.dart';
 import '../light_overrides.dart';
 import '../plan_data.dart';
 import '../plan_target.dart';
+import '../plan_thumbnail.dart';
+import '../shot_cover.dart';
 import 'plan_scene3d.dart';
 
 /// Un plano en la tira del 3D (ED.3).
@@ -41,7 +46,17 @@ class Plan3dShot {
     required this.cameraIds,
     required this.open,
     this.lightJson,
+    this.title,
+    this.details,
+    this.image,
   });
+
+  /// Lo que pasa en el plano y su tipo, para la tarjeta (UI.16).
+  final String? title;
+  final String? details;
+
+  /// Su imagen (storyboard, referencia o su planta), para la tarjeta.
+  final Widget Function()? image;
 
   /// Tiene luz propia que enseñar.
   bool get hasLight => lightJson != null;
@@ -153,6 +168,23 @@ class Plan3dNav {
           letters: data.camerasOfShot(shot),
           cameraIds: ids.toSet().toList(),
           open: open,
+          title: shotTitleOf(shot),
+          details: [
+            if (shot.framing?.isNotEmpty == true)
+              scriptMarkupToPlain(shot.framing),
+            if (shot.lens?.isNotEmpty == true) shot.lens!,
+            if (shot.movement?.isNotEmpty == true) shot.movement!,
+          ].join(' · '),
+          image: () =>
+              shotCoverThumbnail(shot, cacheWidth: 300) ??
+              PlanThumbnail(
+                elements: [...data.lightOfShot(shot), ...data.ownOfShot(shot)],
+                inherited: data.baseOfShot(shot),
+                focus: data.zoneOf(
+                  data.set(data.scene(shot.sceneId)?.locationId),
+                ),
+                emptyIcon: Icons.videocam_outlined,
+              ),
           lightJson:
               open ||
                   target.scope != FloorPlanScope.lightSetup ||

@@ -6,6 +6,7 @@ import 'package:iris_dp/core/database/app_database.dart';
 import 'package:iris_dp/features/camera_plan/camera_plan_constants.dart';
 import 'package:iris_dp/features/camera_plan/camera_plan_element_model.dart';
 import 'package:iris_dp/features/camera_plan/plan_lens_coverage.dart';
+import 'package:iris_dp/features/camera_plan/rig/plan_scene3d.dart';
 import 'package:iris_dp/features/optics_lab/optics_calculator.dart';
 
 /// La cobertura de la lente en el VF (UI.14): la misma regla que el
@@ -104,5 +105,24 @@ void main() {
       sensorWidthMm: 28,
     );
     expect(once, closeTo(spherical25, 1e-9));
+  });
+
+  test('el modo que recorta guarda el sensor entero para el VF (UI.16)', () {
+    final el = cam();
+    PlanLensCoverage.applyMode(el, body, 'S35 3.4K');
+    expect(PlanLensCoverage.sensorOf(el), (28.25, 18.17));
+    expect(PlanLensCoverage.fullSensorOf(el), (36.7, 25.54));
+    // Open Gate graba todo: no hay marco del sensor que enseñar.
+    PlanLensCoverage.applyMode(el, body, 'LF Open Gate');
+    expect(PlanLensCoverage.fullSensorOf(el), isNull);
+  });
+
+  test('el 3D recibe el sensor entero y la resolución del modo (UI.16)', () {
+    final el = cam()..lens = '32mm';
+    PlanLensCoverage.applyMode(el, body, 'S35 3.4K');
+    final scene = PlanScene3d.build([el], metersPerUnit: 0.01);
+    final q = (scene['cameras'] as List).single as Map;
+    expect(q['sensorMode'], 'S35 3.4K');
+    expect(q['sensorFull'], [36.7, 25.54]);
   });
 }
