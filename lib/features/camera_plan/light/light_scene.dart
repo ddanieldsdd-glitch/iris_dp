@@ -2,6 +2,12 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
+import '../arch/arch_material.dart';
+import '../arch/arch_solid.dart';
+import '../arch/arch_stair.dart';
+import '../arch/arch_sweep.dart';
+import '../arch/arch_terrain.dart';
+import '../arch/wall_faces.dart';
 import '../camera_plan_constants.dart';
 import '../camera_plan_element_model.dart';
 import '../plan_marks.dart';
@@ -147,6 +153,11 @@ class LightBlocker {
   /// Elemento de la planta del que sale, si lo hay.
   final PlanElement? element;
 
+  /// Un terreno (AM.7): la cota en cada punto del lienzo, o `null` fuera
+  /// de él. Va como una loma ([domeRadius] lo abarca entero) cuya altura
+  /// no sale de la distancia al centro, sino de aquí.
+  final double? Function(Offset)? field;
+
   const LightBlocker(
     this.a,
     this.b, {
@@ -164,7 +175,8 @@ class LightBlocker {
   }) : radius = 0,
        domeRadius = null,
        stretch = 1,
-       turn = 0;
+       turn = 0,
+       field = null;
 
   const LightBlocker.circle(
     Offset centre,
@@ -176,6 +188,7 @@ class LightBlocker {
     this.stretch = 1,
     this.turn = 0,
     this.groundM = 0,
+    this.field,
   }) : a = centre,
        b = centre,
        miredShift = 0,
@@ -198,6 +211,7 @@ class LightBlocker {
           stretch: stretch,
           turn: turn,
           groundM: groundM ?? this.groundM,
+          field: field,
         )
       : LightBlocker(
           a,
@@ -233,6 +247,15 @@ class LightBlocker {
 
   /// Distancia de un punto al centro, en ese mismo espacio.
   double localDistance(Offset point) => localVector(point - a).distance;
+
+  /// Cota de una loma o de un terreno en [p] (lienzo); `null` si el
+  /// terreno no llega ahí.
+  double? groundAt(Offset p) {
+    final f = field;
+    if (f != null) return f(p);
+    final d = localDistance(p);
+    return d < (domeRadius ?? 0) ? domeHeightAt(d) : null;
+  }
 
   /// Altura de una loma a [distance] de su centro.
   double domeHeightAt(double distance) {
@@ -484,6 +507,14 @@ class LightScene {
           b.domeRadius,
           b.stretch,
           b.turn,
+          // Un terreno cambia con sus cotas, no con su caja.
+          b.field != null && b.element != null
+              ? Object.hashAll(
+                  ArchTerrain.heights(
+                    b.element!,
+                  ).map((h) => (h * 100).round()),
+                )
+              : 0,
         ),
     ]),
     Object.hashAll([
@@ -497,14 +528,21 @@ class LightScene {
   double groundAt(Offset point) => _groundOf(hills, point);
 
   static double _groundOf(List<LightBlocker> hills, Offset point) {
+    // Un terreno manda en su cota, aunque baje de cero (una playa, un
+    // foso); las lomas, por encima.
+    double? terrain;
     var ground = 0.0;
     for (final hill in hills) {
-      final distance = hill.localDistance(point);
-      if (distance < hill.domeRadius!) {
-        ground = math.max(ground, hill.domeHeightAt(distance));
+      final z = hill.groundAt(point);
+      if (z == null) continue;
+      if (hill.field != null) {
+        terrain = math.max(terrain ?? z, z);
+      } else {
+        ground = math.max(ground, z);
       }
     }
-    return ground;
+    if (terrain == null) return ground;
+    return ground > 0 ? math.max(terrain, ground) : terrain;
   }
 
   /// Altura de la cara de alguien de pie en un punto.
@@ -565,7 +603,12 @@ class LightScene {
         _build(all, metersPerUnit: metersPerUnit).walls,
         minArea: 1 / (metersPerUnit * metersPerUnit),
       ))
-        _roomWith(room, ambient?.rooms ?? const []),
+        _roomWith(
+          room,
+          ambient?.rooms ?? const [],
+          all.where(ArchSolid.isSlab).toList(),
+          metersPerUnit,
+        ),
     ];
     // Con los recintos ya se sabe qué lado de cada hueco es el de dentro.
     final built = _build(
@@ -811,16 +854,37 @@ class LightScene {
     return null;
   }
 
-  static SceneRoom _roomWith(PlanRoom room, List<RoomSetting> settings) {
+  static SceneRoom _roomWith(
+    PlanRoom room,
+    List<RoomSetting> settings, [
+    List<PlanElement> slabs = const [],
+    double metersPerUnit = 1,
+  ]) {
     RoomSetting? own;
     for (final s in settings) {
       if (room.contains(s.point)) own = s;
     }
+    // Un forjado encima le da su techo y uno a ras de suelo, su suelo
+    // (AM.2), salvo que el recinto diga otra cosa.
+    double? slabCeiling;
+    String? slabFloor;
+    final inside = room.interiorPoint;
+    for (final slab in slabs) {
+      if (!ArchSolid.contains(slab, inside, metersPerUnit)) continue;
+      final level = PlanLevel.of(slab);
+      final bottom = level + ArchSolid.bottomM(slab);
+      final top = level + ArchSolid.slabTopM(slab);
+      if (bottom > 1.8) {
+        if (slabCeiling == null || bottom < slabCeiling) slabCeiling = bottom;
+      } else if (top.abs() < 0.3) {
+        slabFloor = slab.props[ArchMaterials.key] as String?;
+      }
+    }
     return SceneRoom(
       room,
       roofed: !(own?.openSky ?? false),
-      ceilingM: own?.ceilingM ?? wallHeightM,
-      floor: SurfaceMaterial.byId(own?.floor, kFloorMaterials),
+      ceilingM: own?.ceilingM ?? slabCeiling ?? wallHeightM,
+      floor: ArchMaterials.floorSurface(own?.floor ?? slabFloor),
     );
   }
 
@@ -856,6 +920,111 @@ class LightScene {
           element: el,
         ),
       );
+    }
+  }
+
+  /// Forjado o volumen (AM.2): cada lado de su contorno tapa de su cota
+  /// de abajo a la de arriba. Una tarima o una barra tapan poco; una
+  /// entreplanta deja pasar la luz por debajo.
+  static void _addSolid(
+    List<LightBlocker> blockers,
+    PlanElement el,
+    double metersPerUnit,
+  ) {
+    final pts = ArchSolid.outline(el, metersPerUnit);
+    if (pts.length < 3) return;
+    final base = ArchSolid.bottomM(el), top = ArchSolid.topM(el);
+    if (top - base < 0.01) return;
+    for (var i = 0; i < pts.length; i++) {
+      final a = pts[i], b = pts[(i + 1) % pts.length];
+      blockers.add(
+        LightBlocker(
+          a,
+          b,
+          // Con cubierta (AM.3), cada lado hasta donde llega en su centro:
+          // los hastiales tapan más que los aleros.
+          heightM: ArchSolid.isVolume(el)
+              ? ArchSolid.topAt(el, (a + b) / 2, metersPerUnit)
+              : top,
+          baseM: base,
+          element: el,
+        ),
+      );
+    }
+  }
+
+  /// Una escalera o una rampa (AM.6): cada peldaño tapa por sus lados,
+  /// de donde arranca a su huella.
+  static void _addStair(
+    List<LightBlocker> blockers,
+    PlanElement el,
+    double metersPerUnit,
+  ) {
+    for (final step in ArchStair.steps(el)) {
+      final pts = [
+        for (final p in step.poly) ArchStair.toCanvas(el, p, metersPerUnit),
+      ];
+      for (var i = 0; i < pts.length; i++) {
+        final j = (i + 1) % pts.length;
+        final top = math.max(step.tops[i], step.tops[j]);
+        if (top - step.bottom < 0.01) continue;
+        blockers.add(
+          LightBlocker(
+            pts[i],
+            pts[j],
+            heightM: top,
+            baseM: step.bottom,
+            element: el,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Un barrido (AM.5): sus pantallas a lo largo del camino (una
+  /// barandilla deja pasar casi toda la luz; el casco de un vagón, nada) y
+  /// las piezas que se repiten y tapan (pilas, columnas, postes).
+  static void _addSweep(
+    List<LightBlocker> blockers,
+    PlanElement el,
+    double metersPerUnit,
+  ) {
+    // Como el resto, desde su suelo: la planta de un nivel ve lo suyo.
+    const level = 0.0;
+    final f = ArchSweep.frames(el, metersPerUnit);
+    for (final sc in ArchSweep.screens(el)) {
+      for (var i = 0; i + 1 < f.length; i++) {
+        blockers.add(
+          LightBlocker(
+            ArchSweep.place(f[i], sc.acrossM, metersPerUnit),
+            ArchSweep.place(f[i + 1], sc.acrossM, metersPerUnit),
+            heightM: level + sc.topM,
+            baseM: level + sc.baseM,
+            transmission: sc.transmission,
+            element: el,
+          ),
+        );
+      }
+    }
+    for (final (r, g) in ArchSweep.instances(el, metersPerUnit)) {
+      if (!r.blocks) continue;
+      final poly = ArchSweep.band(
+        g,
+        r.offsetM - r.acrossM / 2,
+        r.offsetM + r.acrossM / 2,
+        metersPerUnit,
+      );
+      for (var i = 0; i < poly.length; i++) {
+        blockers.add(
+          LightBlocker(
+            poly[i],
+            poly[(i + 1) % poly.length],
+            heightM: level + r.topM,
+            baseM: level + r.baseM,
+            element: el,
+          ),
+        );
+      }
     }
   }
 
@@ -909,6 +1078,11 @@ class LightScene {
   }
 
   // ── Qué tapa la luz ───────────────────────────────────────────────────────
+
+  /// Los dos extremos de una pared suelta de las de antes (un sello de
+  /// tamaño fijo).
+  static (Offset, Offset) legacyWallSpan(PlanElement el) =>
+      _span(el, pieceWidth);
 
   static (Offset, Offset) _span(PlanElement el, double width) {
     final rad = el.rotation * math.pi / 180;
@@ -1127,6 +1301,41 @@ class LightScene {
         case ElementType.prop:
           if (PlanPillar.isPillar(el)) {
             _addPillar(blockers, el, metersPerUnit);
+            continue;
+          }
+          if (ArchSolid.isSolid(el)) {
+            _addSolid(blockers, el, metersPerUnit);
+            continue;
+          }
+          if (ArchStair.isStair(el)) {
+            _addStair(blockers, el, metersPerUnit);
+            continue;
+          }
+          if (ArchSweep.isSweep(el)) {
+            _addSweep(blockers, el, metersPerUnit);
+            continue;
+          }
+          if (ArchTerrain.isTerrain(el)) {
+            // Terreno (AM.7): da cota al suelo y tapa por sus laderas,
+            // como una loma que lo abarca entero.
+            final rect = ArchTerrain.rect(el, metersPerUnit);
+            final hs = ArchTerrain.heights(el);
+            blockers.add(
+              LightBlocker.circle(
+                rect.center,
+                1e-3,
+                element: el,
+                heightM: math.max(0.01, hs.reduce(math.max)),
+                domeRadius: rect.size.longestSide * 0.75,
+                field: (p) =>
+                    ArchTerrain.heightAt(el, p, metersPerUnit, hs),
+              ),
+            );
+            continue;
+          }
+          // Una línea de sección (AM.6) no tapa nada.
+          if (RigTypeCodec.of(el) == RigType.section ||
+              RigTypeCodec.of(el) == RigType.recipe) {
             continue;
           }
           final radius = propSizeM(el) / metersPerUnit;
@@ -1411,6 +1620,28 @@ class LightScene {
       // El alto que se le haya puesto a la pared (CA.4); si no, el de
       // siempre, que luego sube hasta el techo del recinto.
       final ownHeight = PlanSegment.heightM(element);
+      // Un tramo macizo de la pared. Si su alto cambia a lo largo (AM.4),
+      // en trozos de medio metro, cada uno a su alto.
+      void wallRun(double from, double to) {
+        final profiled =
+            PlanSegment.isSegment(element) && PlanSegment.hasProfile(element);
+        final n = profiled
+            ? math.max(1, ((to - from) * metersPerUnit / 0.5).ceil())
+            : 1;
+        for (var k = 0; k < n; k++) {
+          final p = a + dir * (from + (to - from) * k / n);
+          final q = a + dir * (from + (to - from) * (k + 1) / n);
+          final h = profiled
+              ? PlanSegment.topAtM(
+                  element,
+                  PlanSegment.tOf(element, (p + q) / 2),
+                )!
+              : ownHeight ?? 2.5;
+          blockers.add(
+            LightBlocker(p, q, isWall: true, heightM: h, element: element),
+          );
+        }
+      }
 
       // Tramos de esta pared ocupados por huecos, en distancia desde `a`.
       final cuts = <(double, double, _Gap)>[];
@@ -1424,6 +1655,10 @@ class LightScene {
         final rel = centre - a;
         final off = (rel.dx * dir.dy - rel.dy * dir.dx).abs();
         if (off > _mountTolerance) continue;
+        // Una pared de otra planta (AM.8) no tiene ese hueco.
+        if ((PlanLevel.of(gap.element) - PlanLevel.of(element)).abs() > 0.05) {
+          continue;
+        }
         double along(Offset p) =>
             (p.dx - a.dx) * dir.dx + (p.dy - a.dy) * dir.dy;
         final la = along(oa);
@@ -1436,17 +1671,7 @@ class LightScene {
 
       var cursor = 0.0;
       for (final (from, to, gap) in cuts) {
-        if (from > cursor + 0.5) {
-          blockers.add(
-            LightBlocker(
-              a + dir * cursor,
-              a + dir * from,
-              isWall: true,
-              heightM: ownHeight ?? 2.5,
-              element: element,
-            ),
-          );
-        }
+        if (from > cursor + 0.5) wallRun(cursor, from);
         final start = a + dir * math.max(from, cursor);
         final end = a + dir * to;
         if ((end - start).distance > 1) {
@@ -1455,24 +1680,14 @@ class LightScene {
               start,
               end,
               sillM: PlanOpening.sill(gap.element),
-              headM: PlanOpening.head(gap.element),
+              headM: PlanOpening.effectiveHeadM(gap.element, metersPerUnit),
               element: gap.element,
             ),
           );
         }
         cursor = math.max(cursor, to);
       }
-      if (length > cursor + 0.5) {
-        blockers.add(
-          LightBlocker(
-            a + dir * cursor,
-            b,
-            isWall: true,
-            heightM: ownHeight ?? 2.5,
-            element: element,
-          ),
-        );
-      }
+      if (length > cursor + 0.5) wallRun(cursor, length);
     }
     return (
       blockers: blockers,
@@ -1559,6 +1774,11 @@ class LightScene {
       required bool through,
       required LightBlocker? own,
       required String label,
+      // La otra cara, si es de otro material (AM.4): la contraria a la
+      // normal `(−tangente.dy, tangente.dx)`.
+      double? keepB,
+      double? miredB,
+      String? labelB,
     }) {
       final areaM2 = lengthUnits * metersPerUnit * heightM;
       final normalA = Offset(-tangent.dy, tangent.dx);
@@ -1604,6 +1824,10 @@ class LightScene {
             : normalA * -1;
         final incident = _incident(light, centre, facing, own, z: z);
         if (incident == null) continue;
+        final faceA = facing == normalA;
+        final fKeep = faceA ? keep : (keepB ?? keep);
+        final fMired = faceA ? mired : (miredB ?? mired);
+        final fLabel = faceA ? label : (labelB ?? label);
         // Lo que recoge de un aparato es la media sobre toda la tela, no lo
         // del centro multiplicado por su superficie (F6.22.3): los bordes
         // están más lejos, de lado y fuera del centro del haz.
@@ -1628,7 +1852,7 @@ class LightScene {
               beamDeg,
               math.sqrt(flat * flat + rise * rise),
             ) *
-            keep;
+            fKeep;
         final candela = flux / spread;
         if (candela < 1) continue;
         final incoming = toLight.distance < 1e-6
@@ -1640,7 +1864,7 @@ class LightScene {
               candela: candela,
               beamDeg: beamDeg,
               sizeM: lengthUnits * metersPerUnit,
-              cct: _shift(incident.cct, mired),
+              cct: _shift(incident.cct, fMired),
               rgb: incident.rgb,
               status: light.source.status,
               lambertian: matte,
@@ -1656,7 +1880,7 @@ class LightScene {
             frontOnly: true,
             z: z,
             surface: own,
-            label: '$label ← ${light.label}',
+            label: '$fLabel ← ${light.label}',
           ),
           facing,
         );
@@ -1669,6 +1893,10 @@ class LightScene {
       final dot = toward.dx * normalA.dx + toward.dy * normalA.dy;
       if (dot.abs() < 0.05) return flush();
       final facing = dot >= 0 ? normalA : normalA * -1;
+      final faceA = facing == normalA;
+      final sKeep = faceA ? keep : (keepB ?? keep);
+      final sMired = faceA ? mired : (miredB ?? mired);
+      final sLabel = faceA ? label : (labelB ?? label);
       // El sol puede darle solo en parte (la mancha de una ventana cae
       // baja): se mira a varias alturas y a lo largo de la superficie.
       var lit = 0.0;
@@ -1693,7 +1921,7 @@ class LightScene {
       final cosElevation = 1 / math.sqrt(1 + _sunTan * _sunTan);
       final lux =
           env.condition.sunLux * sun.transmission * cosElevation * dot.abs();
-      final candela = lux * areaM2 * keep / spread;
+      final candela = lux * areaM2 * sKeep / spread;
       if (candela < 1) return flush();
       add(
         SceneLight(
@@ -1701,7 +1929,7 @@ class LightScene {
             candela: candela,
             beamDeg: beamDeg,
             sizeM: lengthUnits * metersPerUnit,
-            cct: _shift(env.condition.sunCct, sun.miredShift + mired),
+            cct: _shift(env.condition.sunCct, sun.miredShift + sMired),
             status: PhotometryStatus.estimated,
             lambertian: matte,
           ),
@@ -1714,7 +1942,7 @@ class LightScene {
           frontOnly: true,
           z: z,
           surface: own,
-          label: '$label ← Sol',
+          label: '$sLabel ← Sol',
         ),
         facing,
       );
@@ -1971,10 +2199,10 @@ class LightScene {
         final span = blocker.b - blocker.a;
         final length = span.distance;
         if (length < 20) continue;
-        final material = SurfaceMaterial.byId(
-          wall.props[materialKey] as String?,
-          kWallMaterials,
-        );
+        final material = WallFaces.surface(wall, 1);
+        final back = WallFaces.isTwoSided(wall)
+            ? WallFaces.surface(wall, -1)
+            : null;
         // La pared se reparte en paños de alrededor de dos metros (hasta
         // tres); cada uno devuelve lo suyo. Un tramo corto, como los de una
         // pared curva, es un solo paño.
@@ -1984,15 +2212,21 @@ class LightScene {
             centre: blocker.a + span * t,
             tangent: span / length,
             lengthUnits: length / panes,
-            heightM:
-                PlanSegment.heightM(wall) ??
-                (StreetProfile.isStreet(wall) ? blocker.heightM : wallHeightM),
+            heightM: PlanSegment.hasProfile(wall)
+                ? blocker.heightM
+                : PlanSegment.heightM(wall) ??
+                      (StreetProfile.isStreet(wall)
+                          ? blocker.heightM
+                          : wallHeightM),
             keep: material.reflectance,
             mired: material.miredShift,
             beamDeg: material.beamDeg,
             through: false,
             own: blocker,
             label: 'Pared ${material.name.toLowerCase()}',
+            keepB: back?.reflectance,
+            miredB: back?.miredShift,
+            labelB: back == null ? null : 'Pared ${back.name.toLowerCase()}',
           );
         }
       }
@@ -2186,7 +2420,7 @@ class LightScene {
     const steps = 32;
     for (var i = 0; i <= steps; i++) {
       final t = enter + (exit - enter) * i / steps;
-      final ground = hill.domeHeightAt(hill.localDistance(origin + dir * t));
+      final ground = hill.groundAt(origin + dir * t) ?? 0;
       final toFace = (ground + PlanLight.subjectHeightM - z) / t;
       if (toFace < horizon - 1e-6) return t;
       horizon = math.max(horizon, (ground - z) / t);
@@ -2805,8 +3039,8 @@ class LightScene {
     // apoyados en la ladera.
     for (var i = 1; i < steps; i++) {
       final t = enter + (exit - enter) * i / steps;
-      final distance = hill.localDistance(origin + dir * t);
-      if (heightAt(t) < hill.domeHeightAt(distance) - 0.02) return true;
+      final ground = hill.groundAt(origin + dir * t);
+      if (ground != null && heightAt(t) < ground - 0.02) return true;
     }
     return false;
   }

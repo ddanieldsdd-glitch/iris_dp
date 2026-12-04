@@ -38,7 +38,7 @@ abstract final class ProjectHubRouter {
           EquipmentScreen(projectId: project.id),
         ProjectHubDestinationId.storyboard =>
           StoryboardScreen(projectId: project.id),
-        ProjectHubDestinationId.lukaBridge => IrisStageScreen(
+        ProjectHubDestinationId.irisStage => IrisStageScreen(
             projectId: project.id,
             projectName: project.name,
           ),

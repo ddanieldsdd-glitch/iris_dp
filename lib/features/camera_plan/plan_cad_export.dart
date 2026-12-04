@@ -7,6 +7,12 @@ import 'package:archive/archive.dart';
 import 'package:flutter/painting.dart';
 import 'package:xml/xml.dart';
 
+import 'arch/arch_solid.dart';
+import 'arch/arch_stair.dart';
+import 'arch/arch_sweep.dart';
+import 'arch/arch_terrain.dart';
+import 'arch/plan_section.dart';
+import 'arch/wall_joints.dart';
 import 'camera_plan_constants.dart';
 import 'camera_plan_element_model.dart';
 import 'light/light_scene.dart';
@@ -127,6 +133,21 @@ class PlanCadExport {
   static const layerRigging = 'RIGGING';
   static const layerDrapes = 'TELAS';
 
+  /// Forjados y volúmenes (AM.2): su contorno.
+  static const layerSolids = 'VOLUMENES';
+
+  /// Líneas de sección (AM.6): el corte, sus flechas y su letra.
+  static const layerSections = 'SECCIONES';
+
+  /// En una sección, lo que cruza la línea de corte.
+  static const layerCut = 'CORTE';
+
+  /// Terreno (AM.7): su borde y sus curvas de nivel, con la cota.
+  static const layerTerrain = 'TERRENO';
+
+  /// La orilla del agua del terreno.
+  static const layerWater = 'AGUA';
+
   /// La planta en DXF, en metros, con el norte hacia arriba.
   static String planDxf(List<PlanElement> elements, double metersPerUnit) {
     final dxf = _Dxf({
@@ -141,11 +162,16 @@ class PlanCadExport {
       layerTruss,
       layerRigging,
       layerDrapes,
+      layerSolids,
+      layerSections,
+      layerTerrain,
+      layerWater,
     });
     // El lienzo crece hacia abajo; el CAD, hacia arriba.
     Offset m(Offset p) => Offset(p.dx * metersPerUnit, -p.dy * metersPerUnit);
     Offset dir(Offset d) => Offset(d.dx, -d.dy);
     final units = lightUnitNumbers(elements);
+    final outlines = WallJoints.of(elements, metersPerUnit);
 
     for (final el in elements) {
       if (PlanDrape.isDrape(el)) {
@@ -185,12 +211,92 @@ class PlanCadExport {
           if (PlanPillar.isRound(el)) {
             dxf.circle(layerWalls, c, r);
           } else {
+            // Girado con el elemento (AM.4).
+            final rad = el.rotation * math.pi / 180;
+            final u = Offset(math.cos(rad), math.sin(rad)) * (r / metersPerUnit);
+            final v = Offset(-math.sin(rad), math.cos(rad)) * (r / metersPerUnit);
             dxf.polyline(layerWalls, [
-              c + Offset(-r, -r),
-              c + Offset(r, -r),
-              c + Offset(r, r),
-              c + Offset(-r, r),
+              for (final k in [-u - v, u - v, u + v, -u + v])
+                m(el.position + k),
             ], closed: true);
+          }
+          continue;
+        case RigType.slab || RigType.volume:
+          dxf.polyline(layerSolids, [
+            for (final p in ArchSolid.outline(el, metersPerUnit)) m(p),
+          ], closed: true);
+          continue;
+        case RigType.stair:
+          // Escalera (AM.6): cada peldaño y la línea por la que se sube.
+          for (final step in ArchStair.steps(el)) {
+            dxf.polyline(layerSolids, [
+              for (final p in step.poly)
+                m(ArchStair.toCanvas(el, p, metersPerUnit)),
+            ], closed: true);
+          }
+          dxf.polyline(layerSolids, [
+            for (final p in ArchStair.walkLine(el))
+              m(ArchStair.toCanvas(el, p, metersPerUnit)),
+          ]);
+          continue;
+        case RigType.sweep:
+          // Barrido (AM.5): la huella de cada perfil y de cada repetición.
+          for (final poly in ArchSweep.footprints(el, metersPerUnit)) {
+            dxf.polyline(layerSolids, [for (final p in poly) m(p)], closed: true);
+          }
+          continue;
+        case RigType.terrain:
+          // Terreno (AM.7): el borde, las curvas de nivel (las de cada
+          // metro entero, con su cota) y la orilla del agua.
+          final r = ArchTerrain.rect(el, metersPerUnit);
+          dxf.polyline(layerTerrain, [
+            m(r.topLeft),
+            m(r.topRight),
+            m(r.bottomRight),
+            m(r.bottomLeft),
+          ], closed: true);
+          final labelled = <double>{};
+          for (final (a, b, z) in ArchTerrain.contours(el, metersPerUnit)) {
+            dxf.line(layerTerrain, m(a), m(b));
+            if (z == z.roundToDouble() && labelled.add(z)) {
+              dxf.text(
+                layerTerrain,
+                m((a + b) / 2),
+                '${z.toStringAsFixed(0)} m',
+                height: 0.25,
+              );
+            }
+          }
+          if (ArchTerrain.water(el) case final w?) {
+            for (final (a, b) in ArchTerrain.isoline(el, w, metersPerUnit)) {
+              dxf.line(layerWater, m(a), m(b));
+            }
+          }
+          continue;
+        // La receta (AM.8) no es una pieza: lo son las que genera.
+        case RigType.recipe:
+          continue;
+        case RigType.section:
+          // Sección (AM.6): la línea y, en cada punta, la flecha hacia
+          // donde se mira y su letra.
+          final a = PlanSection.start(el), b = PlanSection.end(el);
+          dxf.line(layerSections, m(a), m(b));
+          final look = PlanSection.look(el) * (0.6 / metersPerUnit);
+          final along = (b - a).distance == 0
+              ? Offset.zero
+              : (b - a) / (b - a).distance * (0.15 / metersPerUnit);
+          for (final p in [a, b]) {
+            final tip = p + look;
+            dxf
+              ..line(layerSections, m(p), m(tip))
+              ..line(layerSections, m(tip), m(tip - look * 0.35 + along))
+              ..line(layerSections, m(tip), m(tip - look * 0.35 - along))
+              ..text(
+                layerSections,
+                m(tip + look * 0.4),
+                PlanSection.name(el),
+                height: 0.3,
+              );
           }
           continue;
         case RigType.hall || RigType.scan:
@@ -199,10 +305,30 @@ class PlanCadExport {
           break;
       }
       if (PlanSegment.isSegment(el)) {
-        final layer = PlanSegment.kind(el) == PlanSegment.kindWall
-            ? layerWalls
-            : layerProps;
-        dxf.line(layer, m(el.position), m(PlanSegment.end(el)));
+        // Una pared, con su grosor y las esquinas unidas (AM.4).
+        if (outlines[el] case final o?) {
+          dxf.polyline(layerWalls, [for (final p in o.polygon) m(p)],
+              closed: true);
+          continue;
+        }
+        final steps = PlanSegment.curve(el) == 0 ? 1 : 12;
+        dxf.polyline(
+          PlanSegment.kind(el) == PlanSegment.kindWall
+              ? layerWalls
+              : layerProps,
+          [
+            for (var k = 0; k <= steps; k++)
+              m(PlanSegment.pointAt(el, k / steps)),
+          ],
+        );
+        continue;
+      }
+      // Una pared suelta de las de antes.
+      if (el.type == ElementType.wall &&
+          el.architectureType == ArchitectureType.wall &&
+          !PlanOpening.isOpening(el)) {
+        final (a, b) = LightScene.legacyWallSpan(el);
+        dxf.line(layerWalls, m(a), m(b));
         continue;
       }
       if (PlanOpening.isOpening(el)) {
@@ -294,6 +420,9 @@ class PlanCadExport {
       layerTruss,
       layerRigging,
       layerDrapes,
+      layerSolids,
+      layerSections,
+      layerCut,
     });
     dxf.line(
       layerWalls,
@@ -309,8 +438,21 @@ class PlanCadExport {
       ];
       final centre = Offset(item.centre, (item.bottom + item.top) / 2);
       switch (item.kind) {
+        case ElevationKind.wall || ElevationKind.opening
+            when item.profile.isNotEmpty:
+          dxf.polyline(
+            item.kind == ElevationKind.wall
+                ? (item.cut ? layerCut : layerWalls)
+                : layerOpenings,
+            [
+              for (final (x, top, _) in item.profile) Offset(x, top),
+              for (final (x, _, bottom) in item.profile.reversed)
+                Offset(x, bottom),
+            ],
+            closed: true,
+          );
         case ElevationKind.wall:
-          dxf.polyline(layerWalls, box(), closed: true);
+          dxf.polyline(item.cut ? layerCut : layerWalls, box(), closed: true);
         case ElevationKind.opening:
           dxf.polyline(layerOpenings, box(), closed: true);
         case ElevationKind.light:
@@ -360,8 +502,14 @@ class PlanCadExport {
             Offset(item.centre, 0),
           );
           dxf.text(layerText, Offset(item.to + 0.1, item.top), item.label);
+        case ElevationKind.prop when item.profile.isNotEmpty:
+          dxf.polyline(item.cut ? layerCut : layerSolids, [
+            for (final (x, top, _) in item.profile) Offset(x, top),
+            for (final (x, _, bottom) in item.profile.reversed)
+              Offset(x, bottom),
+          ], closed: true);
         case ElevationKind.prop:
-          dxf.polyline(layerProps, box(), closed: true);
+          dxf.polyline(item.cut ? layerCut : layerProps, box(), closed: true);
         case ElevationKind.truss:
           dxf.polyline(layerTruss, box(), closed: true);
         case ElevationKind.rigPoint:

@@ -6,6 +6,7 @@ import '../../core/theme/app_typography.dart';
 import '../unreal_link/unreal_asset_ref.dart';
 import 'camera_plan_element_model.dart';
 import 'plan_category.dart';
+import 'rig/stage_workspace.dart';
 
 /// La lista de elementos de la planta (F6.20 A4), como el World Outliner de
 /// Unreal: agrupada por categoría, con buscador. Cada fila dice qué es y
@@ -19,6 +20,9 @@ class PlanOutliner extends StatefulWidget {
   final ValueChanged<PlanElement> onToggleHidden;
   final VoidCallback? onClose;
 
+  /// El modo del estudio: pone delante lo suyo y pliega lo del otro (UI.9).
+  final StageWorkspace? mode;
+
   const PlanOutliner({
     super.key,
     required this.elements,
@@ -27,7 +31,45 @@ class PlanOutliner extends StatefulWidget {
     required this.onSelect,
     required this.onToggleHidden,
     this.onClose,
+    this.mode,
   });
+
+  /// El orden de los grupos: lo del modo, delante.
+  static List<PlanCategory> orderFor(StageWorkspace? mode) => switch (mode) {
+    StageWorkspace.architecture => const [
+      PlanCategory.architecture,
+      PlanCategory.scan,
+      PlanCategory.furniture,
+      PlanCategory.rig,
+      PlanCategory.other,
+      PlanCategory.people,
+      PlanCategory.grip,
+      PlanCategory.camera,
+      PlanCategory.light,
+    ],
+    StageWorkspace.cameraLight => const [
+      PlanCategory.camera,
+      PlanCategory.light,
+      PlanCategory.people,
+      PlanCategory.grip,
+      PlanCategory.rig,
+      PlanCategory.furniture,
+      PlanCategory.other,
+      PlanCategory.scan,
+      PlanCategory.architecture,
+    ],
+    null => PlanCategory.values,
+  };
+
+  /// Los grupos que empiezan plegados en cada modo.
+  static Set<PlanCategory> foldedFor(StageWorkspace? mode) => switch (mode) {
+    StageWorkspace.architecture => const {
+      PlanCategory.camera,
+      PlanCategory.light,
+    },
+    StageWorkspace.cameraLight => const {PlanCategory.architecture},
+    null => const {},
+  };
 
   /// Si [el] encaja con lo que se busca: nombre, tipo, modelo o categoría.
   static bool matches(PlanElement el, String query) {
@@ -71,15 +113,16 @@ class PlanOutliner extends StatefulWidget {
   /// Agrupa por categoría, en el orden de [PlanCategory], y por nombre.
   static List<(PlanCategory, List<PlanElement>)> group(
     Iterable<PlanElement> elements,
-    String query,
-  ) {
+    String query, {
+    StageWorkspace? mode,
+  }) {
     final by = <PlanCategory, List<PlanElement>>{};
     for (final el in elements) {
       if (!matches(el, query)) continue;
       by.putIfAbsent(PlanCategory.of(el), () => []).add(el);
     }
     return [
-      for (final c in PlanCategory.values)
+      for (final c in orderFor(mode))
         if (by[c] case final list?)
           (
             c,
@@ -99,6 +142,9 @@ class PlanOutliner extends StatefulWidget {
 class _PlanOutlinerState extends State<PlanOutliner> {
   final _query = TextEditingController();
 
+  /// Los grupos que se han abierto o plegado a mano.
+  final _toggled = <PlanCategory>{};
+
   @override
   void dispose() {
     _query.dispose();
@@ -108,7 +154,17 @@ class _PlanOutlinerState extends State<PlanOutliner> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final groups = PlanOutliner.group(widget.elements, _query.text);
+    final groups = PlanOutliner.group(
+      widget.elements,
+      _query.text,
+      mode: widget.mode,
+    );
+    final defaults = PlanOutliner.foldedFor(widget.mode);
+    // Buscando, o con algo elegido dentro, el grupo se ve abierto.
+    bool folded(PlanCategory c) =>
+        _query.text.trim().isEmpty &&
+        (defaults.contains(c) != _toggled.contains(c)) &&
+        !(widget.selected != null && PlanCategory.of(widget.selected!) == c);
     final assets = PlanOutliner.assetSummary(widget.elements);
     return Material(
       color: palette.surface,
@@ -139,17 +195,17 @@ class _PlanOutlinerState extends State<PlanOutliner> {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: Text(
-              assets.isEmpty
-                  ? 'Ninguna con asset de Unreal, Fab o Megascans'
-                  : 'Assets: $assets',
-              style: AppTypography.caption(
-                palette,
-              ).copyWith(color: palette.textTertiary),
+          // Los assets, solo si hay alguno (UI.9).
+          if (assets.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              child: Text(
+                'Assets: $assets',
+                style: AppTypography.caption(
+                  palette,
+                ).copyWith(color: palette.textTertiary),
+              ),
             ),
-          ),
           Padding(
             padding: const EdgeInsets.all(AppSpacing.sm),
             child: TextField(
@@ -173,32 +229,46 @@ class _PlanOutlinerState extends State<PlanOutliner> {
                 : ListView(
                     children: [
                       for (final (cat, list) in groups) ...[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.md,
-                            AppSpacing.sm,
-                            AppSpacing.md,
-                            AppSpacing.xs,
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: cat.color,
-                                  shape: BoxShape.circle,
+                        InkWell(
+                          key: ValueKey('outliner-group-${cat.name}'),
+                          onTap: () => setState(() {
+                            if (!_toggled.remove(cat)) _toggled.add(cat);
+                          }),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.md,
+                              AppSpacing.sm,
+                              AppSpacing.md,
+                              AppSpacing.xs,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  folded(cat)
+                                      ? Icons.chevron_right
+                                      : Icons.expand_more,
+                                  size: 16,
+                                  color: palette.textTertiary,
                                 ),
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Text(
-                                '${cat.label.toUpperCase()} · ${list.length}',
-                                style: AppTypography.label(palette),
-                              ),
-                            ],
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    color: cat.color,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.xs),
+                                Text(
+                                  '${cat.label.toUpperCase()} · ${list.length}',
+                                  style: AppTypography.label(palette),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        for (final el in list) _row(palette, cat, el),
+                        if (!folded(cat))
+                          for (final el in list) _row(palette, cat, el),
                       ],
                     ],
                   ),
@@ -239,9 +309,9 @@ class _PlanOutlinerState extends State<PlanOutliner> {
                       el.displayLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTypography.bodyMedium(palette).copyWith(
-                        color: hidden ? palette.textTertiary : null,
-                      ),
+                      style: AppTypography.bodyMedium(
+                        palette,
+                      ).copyWith(color: hidden ? palette.textTertiary : null),
                     ),
                     if (sub != null)
                       Text(
@@ -259,22 +329,22 @@ class _PlanOutlinerState extends State<PlanOutliner> {
                 Tooltip(
                   message: '${asset.source.label}: ${asset.name}',
                   child: Container(
-                  margin: const EdgeInsets.only(left: 4),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 1,
+                    margin: const EdgeInsets.only(left: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: palette.textSecondary),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      PlanOutliner.badgeOf(asset),
+                      style: AppTypography.caption(
+                        palette,
+                      ).copyWith(fontSize: 9, fontWeight: FontWeight.w800),
+                    ),
                   ),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: palette.textSecondary),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    PlanOutliner.badgeOf(asset),
-                    style: AppTypography.caption(
-                      palette,
-                    ).copyWith(fontSize: 9, fontWeight: FontWeight.w800),
-                  ),
-                ),
                 ),
               IconButton(
                 tooltip: hidden

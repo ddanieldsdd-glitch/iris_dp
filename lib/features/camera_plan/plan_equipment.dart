@@ -1,3 +1,4 @@
+import 'plan_lens_coverage.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/database/app_database.dart';
@@ -98,6 +99,10 @@ class PlanEquipment {
     el.externalMapping.catalogCameraId = camera.id;
     el.props['sensorWidthMm'] = camera.sensorWidthMm;
     el.props['sensorHeightMm'] = camera.sensorHeightMm;
+    // Con modo de sensor elegido (UI.14), el ancho y el alto son los suyos.
+    if (el.props[PlanLensCoverage.modeKey] case final String mode) {
+      PlanLensCoverage.applyMode(el, camera, mode);
+    }
     el.props['cameraName'] = '${camera.brand} ${camera.model}';
     if (camera.nativeIso != null) {
       el.props[CameraExposure.isoKey] = camera.nativeIso!.toDouble();
@@ -113,6 +118,8 @@ class PlanEquipment {
         : (lens.focalMin ?? lens.focalLength);
     el.lens = '${_trim(focal)}mm';
     el.props['lensName'] = '${lens.brand} ${lens.model}';
+    // Su círculo de imagen, para la cobertura en el VF (UI.14).
+    PlanLensCoverage.applyLens(el, lens);
     if (lens.isAnamorphic) {
       el.props[kLensSqueezeKey] = lens.squeezeRatio ?? 2.0;
     } else {

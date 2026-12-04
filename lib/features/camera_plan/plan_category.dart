@@ -32,6 +32,14 @@ enum PlanCategory {
     switch (RigTypeCodec.of(el)) {
       case RigType.scan:
         return PlanCategory.scan;
+      case RigType.slab ||
+          RigType.volume ||
+          RigType.stair ||
+          RigType.section ||
+          RigType.sweep ||
+          RigType.terrain ||
+          RigType.recipe:
+        return PlanCategory.architecture;
       case RigType.hall ||
           RigType.truss ||
           RigType.motor ||

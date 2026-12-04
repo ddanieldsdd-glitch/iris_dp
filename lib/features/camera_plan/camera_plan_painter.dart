@@ -2,9 +2,17 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
+import 'arch/arch_solid.dart';
+import 'arch/arch_stair.dart';
+import 'arch/arch_sweep.dart';
+import 'arch/arch_terrain.dart';
+import 'arch/plan_levels.dart';
+import 'arch/wall_faces.dart';
+import 'arch/wall_joints.dart';
 import 'camera_plan_constants.dart';
 import 'camera_plan_element_model.dart';
 import 'light/ambient.dart';
@@ -23,6 +31,7 @@ import 'plan_images.dart';
 import 'plan_gear_list.dart';
 import 'plan_light_map.dart';
 import 'plan_marks.dart';
+import 'plan_classes.dart';
 import 'plan_opening.dart';
 import 'plan_path_separation.dart';
 import 'plan_sun_painter.dart';
@@ -125,10 +134,18 @@ class CameraPlanPainter extends CustomPainter {
   /// con los focos, cámaras y actores en esa marca (PL.3).
   final int viewPosition;
 
+  /// El nivel que se está viendo (AM.6), por la cota de su suelo: lo de
+  /// los demás niveles se ve atenuado y no entra en la luz. `null`: todo.
+  final double? activeLevelM;
+
   /// Capas de fondo: se ven atenuadas.
   final List<PlanElement> inheritedElements;
   final double inheritedOpacity;
   final bool showGrid;
+
+  /// El asa de giro de siempre. Con el gizmo de W, E o R (UI.7) no se
+  /// pinta: lo sustituye el del centro.
+  final bool showRotationHandle;
 
   /// Zonas de los sets sobre el plano maestro.
   final List<PlanZone> zones;
@@ -171,6 +188,9 @@ class CameraPlanPainter extends CustomPainter {
   /// Rótulos de equipo en cada aparato (unidad, vatios, lúmenes, haz) y
   /// la leyenda con el total, como en una hoja de luces.
   final bool gearLabels;
+
+  /// Rótulos de las luces. En Arquitectura no se ponen (UI.9).
+  final bool lightLabels;
 
   /// Cada elemento con el color de su categoría ([PlanCategory]) debajo, y
   /// la leyenda de tipos.
@@ -235,6 +255,10 @@ class CameraPlanPainter extends CustomPainter {
   /// los aparatos sobre la planta limpia.
   final bool showBeams;
 
+  /// Lo que no se dibuja en esta vista (AR.1). Sigue dando luz y
+  /// contando para el material.
+  final Set<PlanClass> hiddenClasses;
+
   /// En un documento, cada luz lleva solo su número de [documentLightLegend]
   /// y el texto va en la leyenda de al lado, fuera de la planta.
   final bool documentLightNumbers;
@@ -255,6 +279,7 @@ class CameraPlanPainter extends CustomPainter {
     this.inheritedElements = const [],
     this.inheritedOpacity = 0.55,
     this.showGrid = true,
+    this.showRotationHandle = true,
     this.zones = const [],
     this.alsoSelected = const {},
     this.marquee,
@@ -269,6 +294,7 @@ class CameraPlanPainter extends CustomPainter {
     this.exposureMap = false,
     this.lightView = LightView.camera,
     this.gearLabels = false,
+    this.lightLabels = true,
     this.colorByType = false,
     this.showNames = false,
     this.assetView = false,
@@ -289,10 +315,12 @@ class CameraPlanPainter extends CustomPainter {
     this.documentMarks = false,
     this.documentBackdrop,
     this.showBeams = true,
+    this.hiddenClasses = const {},
     this.documentLightNumbers = false,
     this.documentDrawing,
     this.documentLightOnly = false,
     this.viewPosition = 0,
+    this.activeLevelM,
   }) : _fixedScale = scale,
        _fixedOffset = offset,
        _contents = PlanLightKey.drawing([
@@ -312,10 +340,35 @@ class CameraPlanPainter extends CustomPainter {
   /// Todo lo que entra en la luz: las capas de fondo y las de la planta.
   late final List<PlanElement> _lit = [...inheritedElements, ...elements];
 
-  /// Lo que entra en el cálculo de la luz: en la posición que se ve.
-  late final List<PlanElement> _litScene = viewPosition == 0
-      ? _lit
-      : [for (final el in _lit) PlanMarks.atPosition(el, viewPosition)];
+  /// Lo que se dibuja: sin las clases ocultas.
+  late final List<PlanElement> _shown = PlanClass.shown(
+    elements,
+    hiddenClasses,
+  );
+  late final List<PlanElement> _shownInherited = PlanClass.shown(
+    inheritedElements,
+    hiddenClasses,
+  );
+
+  /// Los niveles de la planta (AM.6).
+  late final List<PlanStorey> _storeys = PlanLevels.of(_lit);
+
+  /// Si una pieza es de otro nivel que el que se ve.
+  bool _offLevel(PlanElement el) =>
+      activeLevelM != null && !PlanLevels.isOn(el, activeLevelM!, _storeys);
+
+  /// Lo que entra en el cálculo de la luz: en la posición que se ve y,
+  /// viendo un nivel, solo lo de ese nivel (sin su propio forjado, que es
+  /// su suelo).
+  late final List<PlanElement> _litScene = [
+    for (final el in _lit)
+      if (!_offLevel(el) &&
+          !(activeLevelM != null &&
+              PlanLevels.isLevelSlab(el) &&
+              (PlanLevels.slabFloorM(el) - activeLevelM!).abs() <=
+                  PlanLevels.tolerance))
+        viewPosition == 0 ? el : PlanMarks.atPosition(el, viewPosition),
+  ];
 
   // Un pintor se crea cada vez que cambia algo; mover la vista solo lo vuelve
   // a usar. Lo que no depende de la vista se calcula una vez por pintor.
@@ -388,7 +441,7 @@ class CameraPlanPainter extends CustomPainter {
         Paint()
           ..color = const Color(0xFFFFFFFF).withValues(alpha: inheritedOpacity),
       );
-      for (final el in _paintOrder(inheritedElements)) {
+      for (final el in _paintOrder(_shownInherited)) {
         _drawElement(canvas, el, body: !PlanTerrainPainter.isTerrain(el));
       }
       canvas.restore();
@@ -403,8 +456,8 @@ class CameraPlanPainter extends CustomPainter {
       return;
     }
     for (final el in [
-      if (documentMarks) ...inheritedElements,
-      ...elements,
+      if (documentMarks) ..._shownInherited,
+      ..._shown,
     ].where(
       (e) =>
           (PlanMarks.supports(e) && !documentLightOnly) ||
@@ -426,7 +479,7 @@ class CameraPlanPainter extends CustomPainter {
       }
     }
 
-    final ordered = _paintOrder(elements);
+    final ordered = _paintOrder(_shown);
     if (colorByType) {
       for (final el in ordered) {
         _drawCategoryTint(canvas, el);
@@ -470,7 +523,7 @@ class CameraPlanPainter extends CustomPainter {
   /// recorridos, actores y lo demás, y las cámaras encima de todo, que es
   /// lo primero que se busca.
   void _paintDocumentStage(Canvas canvas) {
-    final all = [...inheritedElements, ...elements];
+    final all = [..._shownInherited, ..._shown];
     final cameras = all.where((e) => e.type == ElementType.camera).toList();
     final moving = all.where(PlanMarks.supports).toList();
     for (final el in moving) {
@@ -479,7 +532,7 @@ class CameraPlanPainter extends CustomPainter {
     for (final el in moving) {
       if (el.type == ElementType.actor) _drawDocumentStopFigures(canvas, el);
     }
-    final ordered = _paintOrder(elements);
+    final ordered = _paintOrder(_shown);
     for (final el in ordered) {
       if (el.type == ElementType.camera) continue;
       _drawElement(canvas, el, body: !PlanTerrainPainter.isTerrain(el));
@@ -498,6 +551,8 @@ class CameraPlanPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     _sheet = size;
+    _wallOutlines = null;
+    _lightLabelBoxes.clear();
     _drawCanvasBackground(canvas, size);
 
     canvas.save();
@@ -1055,13 +1110,25 @@ class CameraPlanPainter extends CustomPainter {
   static List<PlanElement> _paintOrder(List<PlanElement> elements) {
     bool isWall(PlanElement e) =>
         PlanSegment.isSegment(e) && PlanSegment.kind(e) == PlanSegment.kindWall;
-    bool isRig(PlanElement e) => RigTypeCodec.of(e) != null;
+    // Forjados y volúmenes (AM.2), debajo de todo: son el suelo de lo
+    // demás. Una entreplanta, a trazos, va con la estructura.
+    bool isGround(PlanElement e) =>
+        ArchTerrain.isTerrain(e) ||
+        (ArchSolid.isSolid(e) && !ArchSolid.isOverhead(e)) ||
+        (ArchSweep.isSweep(e) && !ArchSweep.isOverhead(e)) ||
+        ArchStair.isStair(e);
+    bool isRig(PlanElement e) => RigTypeCodec.of(e) != null && !isGround(e);
     return [
+      // El terreno (AM.7), lo primero: todo lo demás está encima.
+      ...elements.where(ArchTerrain.isTerrain),
+      ...elements.where((e) => isGround(e) && !ArchTerrain.isTerrain(e)),
       ...elements.where((e) => PlanSegment.isSegment(e) && !isWall(e)),
       ...elements.where(isWall),
       // Truss, pilares y motores, debajo de las luces que cuelgan de ellos.
       ...elements.where((e) => !PlanSegment.isSegment(e) && isRig(e)),
-      ...elements.where((e) => !PlanSegment.isSegment(e) && !isRig(e)),
+      ...elements.where(
+        (e) => !PlanSegment.isSegment(e) && !isRig(e) && !isGround(e),
+      ),
     ];
   }
 
@@ -1082,7 +1149,21 @@ class CameraPlanPainter extends CustomPainter {
       );
     }
     final preview = segmentPreview;
-    if (preview != null) {
+    if (preview != null && preview.kind.startsWith('arch-')) {
+      // Forjado o volumen (AM.2): el rectángulo de esquina a esquina, con
+      // su ancho y su fondo.
+      final r = Rect.fromPoints(preview.from, preview.to);
+      canvas.drawRect(r, Paint()..color = const Color(0x3348A0D8));
+      canvas.drawRect(
+        r,
+        Paint()
+          ..color = _CanvasColors.accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5 / scale,
+      );
+      _drawLengthLabel(canvas, r.topCenter, r.width);
+      _drawLengthLabel(canvas, r.centerLeft, r.height);
+    } else if (preview != null) {
       final ghost = PlanSegment.create(
         start: preview.from,
         end: preview.to,
@@ -1670,6 +1751,67 @@ class CameraPlanPainter extends CustomPainter {
     }
   }
 
+  /// Contornos de las paredes con sus esquinas unidas (AM.4). Se hacen una
+  /// vez por repintado.
+  Map<PlanElement, WallOutline>? _wallOutlines;
+
+  Map<PlanElement, WallOutline> get wallOutlines => _wallOutlines ??=
+      WallJoints.of(elements, metersPerUnit ?? defaultMetersPerUnit);
+
+  /// La pared a su grosor real, con las esquinas a inglete; si es muy fina
+  /// para verse, una raya.
+  void _drawWallBody(Canvas canvas, PlanElement el, Path axis) {
+    final outline = wallOutlines[el];
+    final mpu = metersPerUnit ?? defaultMetersPerUnit;
+    final thick = PlanSegment.thicknessM(el) / mpu;
+    if (outline == null || thick * scale < 2.5) {
+      canvas.drawPath(
+        axis,
+        Paint()
+          ..color = _CanvasColors.ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(thick, 2.5 / scale)
+          ..strokeCap = StrokeCap.round,
+      );
+      return;
+    }
+    final body = outline.path;
+    canvas
+      ..drawPath(body, Paint()..color = _CanvasColors.ink)
+      // Un filo del mismo color tapa la costura del inglete.
+      ..drawPath(
+        body,
+        Paint()
+          ..color = _CanvasColors.ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8 / scale,
+      );
+    // Cada cara con su material, si tiene uno distinto en cada lado.
+    final faces = WallFaces.colors(el);
+    if (faces == null) return;
+    final w = math.max(1.2 / scale, thick * 0.18);
+    for (final (line, other, color) in [
+      (outline.left, outline.right, faces.$1),
+      (outline.right, outline.left, faces.$2),
+    ]) {
+      // La raya va por dentro de la pared, pegada a su cara.
+      final inset = [
+        for (var k = 0; k < line.length; k++)
+          line[k] +
+              (other[k] - line[k]) /
+                  math.max((other[k] - line[k]).distance, 1e-6) *
+                  (w / 2),
+      ];
+      canvas.drawPath(
+        Path()..addPolygon(inset, false),
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w,
+      );
+    }
+  }
+
   void _drawSegment(
     Canvas canvas,
     PlanElement el, {
@@ -1684,14 +1826,7 @@ class CameraPlanPainter extends CustomPainter {
         case PlanSegment.kindRelief:
           PlanTerrainPainter.slope(canvas, el, scale: scale);
         default:
-          canvas.drawPath(
-            path,
-            Paint()
-              ..color = _CanvasColors.ink
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 6
-              ..strokeCap = StrokeCap.round,
-          );
+          _drawWallBody(canvas, el, path);
       }
     }
 
@@ -1741,6 +1876,11 @@ class CameraPlanPainter extends CustomPainter {
       mpu,
       color: _CanvasColors.ink,
       selected: selected || ringed,
+      asFloor:
+          activeLevelM != null &&
+          PlanLevels.isLevelSlab(el) &&
+          (PlanLevels.slabFloorM(el) - activeLevelM!).abs() <=
+              PlanLevels.tolerance,
     );
     if (!selected && !ringed) return;
     if (PlanDrape.isDrape(el)) {
@@ -1766,6 +1906,14 @@ class CameraPlanPainter extends CustomPainter {
         PlanTruss.pointAt(el, 0.5),
         PlanTruss.length(el),
       );
+      return;
+    }
+    // Un forjado o un volumen se marca con su contorno.
+    if (ArchSolid.isSolid(el) ||
+        ArchStair.isStair(el) ||
+        ArchSweep.isSweep(el) ||
+        ArchTerrain.isTerrain(el) ||
+        RigTypeCodec.of(el) == RigType.section) {
       return;
     }
     canvas.drawCircle(
@@ -2057,7 +2205,9 @@ class CameraPlanPainter extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2,
         );
-        _drawRotationHandle(canvas, camColor, rotation);
+        if (showRotationHandle) {
+          _drawRotationHandle(canvas, camColor, rotation);
+        }
         canvas.restore();
       }
       _drawPathWaypoint(
@@ -3089,11 +3239,17 @@ class CameraPlanPainter extends CustomPainter {
   }) {
     // Un foco del set que este plano no usa: en fantasma, para volver a
     // usarlo con un toque (PL.2).
-    if (!_ghosting && LightOverrides.isUnused(el)) {
+    // De otro nivel (AM.6), o un foco del set que este plano no usa: en
+    // fantasma.
+    final offLevel = _offLevel(el);
+    if (!_ghosting && (offLevel || LightOverrides.isUnused(el))) {
       _ghosting = true;
       canvas.saveLayer(
         null,
-        Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.22),
+        Paint()
+          ..color = const Color(
+            0xFFFFFFFF,
+          ).withValues(alpha: offLevel ? 0.16 : 0.22),
       );
       try {
         _drawElement(canvas, el, selected: selected, ringed: ringed, body: body);
@@ -3161,7 +3317,8 @@ class CameraPlanPainter extends CustomPainter {
       // Con una de sus posiciones seleccionada, el asa es la de esa
       // posición.
       final onMark = selectedPathIndex != null && PlanMarks.canMark(el);
-      if (!onMark &&
+      if (showRotationHandle &&
+          !onMark &&
           !isAttachedOpening(el, [...inheritedElements, ...elements])) {
         _drawRotationHandle(canvas, handleColor, el.rotation);
       }
@@ -3276,7 +3433,47 @@ class CameraPlanPainter extends CustomPainter {
     tp.paint(canvas, Offset(-tp.width / 2, yOffset));
   }
 
+  /// Dónde van ya los rótulos de luces en este fotograma (en coordenadas de
+  /// la planta): uno que choca con otro no se pinta (UI.9).
+  final List<Rect> _lightLabelBoxes = [];
+
+  /// Cuántos rótulos de luces se pintaron en el último fotograma.
+  @visibleForTesting
+  int get debugLightLabels => _lightLabelBoxes.length;
+
+  /// Pinta [text] debajo de la luz si no pisa otro rótulo de luz.
+  void _drawLightLabelBelow(
+    Canvas canvas,
+    PlanElement el,
+    String text, {
+    required double maxWidth,
+    bool force = false,
+  }) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: const TextStyle(color: _CanvasColors.inkSecondary, fontSize: 10),
+      ),
+      textDirection: TextDirection.ltr,
+      textAlign: TextAlign.center,
+    )..layout(maxWidth: maxWidth);
+    const yOffset = 20.0;
+    // Fuera de un documento las figuras van a escala 1: el rótulo mide lo
+    // que se pinta.
+    final box = Rect.fromLTWH(
+      el.position.dx - tp.width / 2,
+      el.position.dy + yOffset,
+      tp.width,
+      tp.height,
+    );
+    if (!force && _lightLabelBoxes.any((b) => b.overlaps(box))) return;
+    _lightLabelBoxes.add(box);
+    tp.paint(canvas, Offset(-tp.width / 2, yOffset));
+  }
+
   void _drawLightLabel(Canvas canvas, PlanElement el) {
+    if (!lightLabels) return;
+    final picked = identical(el, selectedElement);
     final base =
         el.customName ??
         (el.props['name'] as String?) ??
@@ -3290,8 +3487,10 @@ class CameraPlanPainter extends CustomPainter {
         : light.modifiers.map((m) => m.name).join(' + ');
     final unit = _units[el];
     if (gearLabels && unit != null && beam != null && light != null) {
-      _drawLabelBelow(
+      _drawLightLabelBelow(
         canvas,
+        el,
+        force: picked,
         [
           'U$unit · $base',
           '${formatWatts(light.watts)} · ${formatLumens(light.lumens)}',
@@ -3305,18 +3504,18 @@ class CameraPlanPainter extends CustomPainter {
           if (PlanLight.isOverhead(el))
             'techo · ${PlanLight.heightOf(el).toStringAsFixed(1)} m',
         ].join('\n'),
-        _CanvasColors.inkSecondary,
-        yOffset: 20,
         maxWidth: 130,
       );
       return;
     }
-    _drawLabelBelow(
+    // El nombre; el color, la intensidad y los filtros, al seleccionarla.
+    final lines = _lightLabelLines(el);
+    _drawLightLabelBelow(
       canvas,
-      _lightLabelLines(el).join('\n'),
-      _CanvasColors.inkSecondary,
-      yOffset: 20,
+      el,
+      (picked ? lines : lines.take(1)).join('\n'),
       maxWidth: 110,
+      force: picked,
     );
   }
 
@@ -3926,22 +4125,37 @@ class CameraPlanPainter extends CustomPainter {
     }
   }
 
+  /// Medio grosor, en el lienzo, de la pared en la que está el hueco.
+  double _hostHalfThickness(PlanElement opening) {
+    final mpu = metersPerUnit ?? defaultMetersPerUnit;
+    var best = 0.0, bestD = 14.0;
+    for (final w in wallOutlines.keys) {
+      final d = PlanSegment.distanceTo(w, opening.position);
+      if (d < bestD) {
+        bestD = d;
+        best = PlanSegment.thicknessM(w) / 2 / mpu;
+      }
+    }
+    return best;
+  }
+
   /// Puerta, ventana o abertura: abre su hueco en la pared y dibuja lo que
   /// hay en él. Se pinta en coordenadas del elemento (ya trasladado y
   /// girado): la pared va a lo largo del eje x.
   void _drawOpening(Canvas canvas, PlanElement el) {
     final half = PlanOpening.width(el) / 2;
-    // El hueco: se borra la pared que haya debajo.
+    // El hueco: se borra la pared que haya debajo, a todo su grosor.
+    final depth = math.max(5.0, _hostHalfThickness(el) + 1);
     canvas.drawRect(
-      Rect.fromLTRB(-half, -5, half, 5),
+      Rect.fromLTRB(-half, -depth, half, depth),
       Paint()..color = _CanvasColors.background,
     );
     final jamb = Paint()
       ..color = _CanvasColors.ink
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(-half, -5), Offset(-half, 5), jamb);
-    canvas.drawLine(Offset(half, -5), Offset(half, 5), jamb);
+    canvas.drawLine(Offset(-half, -depth), Offset(-half, depth), jamb);
+    canvas.drawLine(Offset(half, -depth), Offset(half, depth), jamb);
 
     if (PlanOpening.isWindow(el)) {
       // Cerrada, el cristal; abierta, el hueco limpio y sus hojas.
@@ -4560,10 +4774,12 @@ class CameraPlanPainter extends CustomPainter {
       old._contents != _contents ||
       old.elements != elements ||
       old.viewPosition != viewPosition ||
+      old.activeLevelM != activeLevelM ||
       old.images != images ||
       old.inheritedElements != inheritedElements ||
       old.inheritedOpacity != inheritedOpacity ||
       old.showBeams != showBeams ||
+      !setEquals(old.hiddenClasses, hiddenClasses) ||
       old.interacting != interacting ||
       old.showGrid != showGrid ||
       old.zones != zones ||
@@ -4582,6 +4798,7 @@ class CameraPlanPainter extends CustomPainter {
       old.exposureMap != exposureMap ||
       old.lightView != lightView ||
       old.gearLabels != gearLabels ||
+      old.lightLabels != lightLabels ||
       old.colorByType != colorByType ||
       old.showNames != showNames ||
       old.assetView != assetView ||

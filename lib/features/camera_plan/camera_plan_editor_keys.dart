@@ -60,7 +60,8 @@ extension _EditorKeys on _CameraPlanEditorState {
   }
 
   void _selectAll() {
-    final all = _visibleElements.toList();
+    // Lo que el modo deja coger (UI.2).
+    final all = _visibleElements.where(_picks).toList();
     if (all.isEmpty) return;
     _update(() {
       _selectedPathIndex = null;
@@ -143,7 +144,7 @@ extension _EditorKeys on _CameraPlanEditorState {
         PopupMenuItem(
           value: 'delete',
           enabled: has,
-          child: const Text('Eliminar   ⌫'),
+          child: const Text('Borrar   ⌫'),
         ),
       ],
     );
@@ -183,10 +184,13 @@ extension _EditorKeys on _CameraPlanEditorState {
         '${modKey}C / ${modKey}X / ${modKey}V (pega bajo el cursor)',
       ),
       ('Duplicar', '${modKey}D'),
-      ('Eliminar', '⌫'),
+      ('Borrar', '⌫'),
       ('Mover 1 cm / 10 cm', 'Flechas / ⇧ + flechas'),
-      ('Girar 15°', 'R / ⇧R (al arrastrar el asa, ⇧ va de 15 en 15)'),
-      ('Herramientas', 'V mover · W pared · M medir · Esc soltar'),
+      ('Girar 15°', '[ / ] (al arrastrar el aro, ⇧ va de 15 en 15)'),
+      ('Gizmo', 'Q seleccionar · W mover · E girar · R medidas y escala'),
+      ('Herramientas', '⇧W pared · M medir · U usar en el plano · Esc soltar'),
+      ('Modo', '1 Arquitectura · 2 Cámara y luz'),
+      ('Posición del plano', '⌥1 a ⌥9'),
       ('Plano anterior / siguiente', '$modKey← / $modKey→'),
     ];
     final palette = context.palette;
@@ -250,13 +254,19 @@ extension _EditorKeys on _CameraPlanEditorState {
     const SingleActivator(LogicalKeyboardKey.escape): _cancel,
     const SingleActivator(LogicalKeyboardKey.keyV): () =>
         _setTool(PlanTool.select),
-    const SingleActivator(LogicalKeyboardKey.keyW): () =>
+    // Como Unreal (UI.4): Q elegir, W mover, E girar, R medidas. La pared
+    // pasa a Mayús+W y girar de 15 en 15, a [ y ].
+    const SingleActivator(LogicalKeyboardKey.keyW, shift: true): () =>
         _setTool(PlanTool.wall),
+    const SingleActivator(LogicalKeyboardKey.keyQ): () => _setGizmo2d('select'),
+    const SingleActivator(LogicalKeyboardKey.keyW): () => _setGizmo2d('move'),
+    const SingleActivator(LogicalKeyboardKey.keyE): () => _setGizmo2d('rotate'),
+    const SingleActivator(LogicalKeyboardKey.keyR): () => _setGizmo2d('scale'),
     const SingleActivator(LogicalKeyboardKey.keyM): () =>
         _setTool(PlanTool.measure),
     // Usar o dejar de usar en este plano los focos elegidos (PL.1).
     const SingleActivator(LogicalKeyboardKey.keyU): _toggleSelectedUse,
-    // 1 a 9: qué posición del plano se ve y, si el elegido la tiene, su
+    // ⌥1 a ⌥9: qué posición del plano se ve y, si el elegido la tiene, su
     // marca (PL.6).
     for (final (i, key) in const [
       LogicalKeyboardKey.digit1,
@@ -269,7 +279,12 @@ extension _EditorKeys on _CameraPlanEditorState {
       LogicalKeyboardKey.digit8,
       LogicalKeyboardKey.digit9,
     ].indexed)
-      SingleActivator(key): () => _showPosition(i),
+      SingleActivator(key, alt: true): () => _showPosition(i),
+    // 1 y 2: el modo, en todo el estudio (UI.8).
+    const SingleActivator(LogicalKeyboardKey.digit1): () =>
+        _setMode(StageWorkspace.architecture),
+    const SingleActivator(LogicalKeyboardKey.digit2): () =>
+        _setMode(StageWorkspace.cameraLight),
     for (final (meta, control) in const [(true, false), (false, true)]) ...{
       SingleActivator(
         LogicalKeyboardKey.arrowLeft,
@@ -316,8 +331,9 @@ extension _EditorKeys on _CameraPlanEditorState {
       SingleActivator(LogicalKeyboardKey.arrowDown, shift: big): () =>
           _nudge(const Offset(0, 1), big: big),
     },
-    const SingleActivator(LogicalKeyboardKey.keyR): () => _rotateSelection(15),
-    const SingleActivator(LogicalKeyboardKey.keyR, shift: true): () =>
+    const SingleActivator(LogicalKeyboardKey.bracketRight): () =>
+        _rotateSelection(15),
+    const SingleActivator(LogicalKeyboardKey.bracketLeft): () =>
         _rotateSelection(-15),
   };
 

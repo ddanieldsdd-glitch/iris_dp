@@ -3,6 +3,22 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
+import 'arch/arch_material.dart';
+import 'arch/arch_material_picker.dart';
+import 'arch/arch_roof_controls.dart';
+import 'arch/arch_solid.dart';
+import 'arch/arch_stair.dart';
+import 'arch/arch_sweep.dart';
+import 'arch/arch_terrain.dart';
+import 'arch/sweep_controls.dart';
+import 'arch/terrain_controls.dart';
+import 'arch/arch_recipe.dart';
+import 'arch/recipe_controls.dart';
+import 'arch/level_controls.dart';
+import 'arch/plan_section.dart';
+import 'arch/section_controls.dart';
+import 'arch/stair_controls.dart';
+import 'arch/wall_controls.dart';
 import 'camera_plan_constants.dart';
 import 'camera_plan_element_model.dart';
 import 'light/plan_grip.dart';
@@ -11,7 +27,9 @@ import 'light/modifiers.dart';
 import 'camera_aim.dart';
 import 'light/plan_light.dart';
 import 'light/surfaces.dart';
+import 'light_overrides.dart';
 import 'plan_marks.dart';
+import 'plan_seats.dart';
 import 'plan_opening.dart';
 import 'plan_segment.dart';
 import 'plan_street.dart';
@@ -19,6 +37,7 @@ import 'prop_box.dart';
 import 'street_controls.dart';
 import 'rig/drape_controls.dart';
 import 'rig/plan_drape.dart';
+import 'rig/plan_hall.dart';
 import 'rig/rig_controls.dart';
 import 'rig/plan_scene3d.dart';
 
@@ -68,6 +87,13 @@ class PlanPieceControls extends StatelessWidget {
       PlanOpening.isOpening(el) ||
       PlanSegment.isSegment(el) ||
       RigControls.appliesTo(el) ||
+      PlanHall.isHall(el) ||
+      ArchSolid.isSolid(el) ||
+      ArchStair.isStair(el) ||
+      PlanSection.isSection(el) ||
+      ArchSweep.isSweep(el) ||
+      ArchTerrain.isTerrain(el) ||
+      ArchRecipe.isRecipe(el) ||
       _isTerrain(el) ||
       _isGrip(el) ||
       el.type == ElementType.actor ||
@@ -420,13 +446,170 @@ class PlanPieceControls extends StatelessWidget {
                 el.props[PlanOpening.sillKey] = (v * 20).round() / 20,
           ),
         slider(
-          'Dintel (altura a la que acaba)',
+          PlanOpening.arch(el) == null
+              ? 'Dintel (altura a la que acaba)'
+              : 'Clave del arco (lo más alto)',
           '${head.toStringAsFixed(2)} m',
           current: head,
           min: 1,
           max: 6,
           onChanged: (v) =>
               el.props[PlanOpening.headKey] = (v * 20).round() / 20,
+        ),
+        // Recto o en arco (AM.4).
+        OpeningArchChips(element: el, onUpdate: onUpdate),
+      ]);
+    } else if (ArchSolid.isSolid(el)) {
+      // Forjado o volumen (AM.2): medidas, altura y material.
+      final size = ArchSolid.sizeM(el);
+      String m(double v) => '${v.toStringAsFixed(2)} m';
+      children.addAll([
+        slider(
+          'Ancho',
+          m(size.width),
+          current: size.width,
+          min: 0.2,
+          max: 60,
+          onChanged: (v) => ArchSolid.resize(
+            el,
+            Size((v * 20).round() / 20, size.height),
+          ),
+        ),
+        slider(
+          'Fondo',
+          m(size.height),
+          current: size.height,
+          min: 0.2,
+          max: 60,
+          onChanged: (v) => ArchSolid.resize(
+            el,
+            Size(size.width, (v * 20).round() / 20),
+          ),
+        ),
+        if (ArchSolid.isVolume(el))
+          slider(
+            ArchSolid.roof(el) == null ? 'Alto' : 'Alto al alero',
+            m(ArchSolid.heightM(el)),
+            current: ArchSolid.heightM(el),
+            min: 0.05,
+            max: 40,
+            onChanged: (v) =>
+                el.props[ArchSolid.heightKey] = (v * 20).round() / 20,
+          )
+        else ...[
+          slider(
+            'Cota de arriba',
+            '+${m(ArchSolid.slabTopM(el))}',
+            current: ArchSolid.slabTopM(el),
+            min: 0.05,
+            max: 30,
+            onChanged: (v) =>
+                el.props[ArchSolid.topKey] = (v * 20).round() / 20,
+          ),
+          slider(
+            'Grosor',
+            '${(ArchSolid.slabThickM(el) * 100).round()} cm',
+            current: ArchSolid.slabThickM(el),
+            min: 0.02,
+            max: 1.5,
+            onChanged: (v) =>
+                el.props[ArchSolid.thickKey] = (v * 100).round() / 100,
+          ),
+        ],
+        // Un forjado puede ser el suelo de un nivel (AM.6).
+        if (ArchSolid.isSlab(el))
+          LevelSlabControls(
+            key: ValueKey('level-${identityHashCode(el)}'),
+            element: el,
+            onUpdate: onUpdate,
+          ),
+        if (ArchSolid.isVolume(el)) ...[
+          ArchRoofControls(
+            element: el,
+            onPreview: onPreview,
+            onUpdate: onUpdate,
+          ),
+        ],
+        ArchMaterialField(
+          label: 'Material',
+          value: ArchSolid.material(el),
+          onChanged: (mat) {
+            el.props[ArchMaterials.key] = mat.id;
+            onUpdate();
+          },
+        ),
+        Text(
+          '${ArchSolid.areaM2(el).toStringAsFixed(1)} m² en planta'
+          '${ArchSolid.isOverhead(el) ? ' · por encima de la cabeza: '
+                    'la luz pasa por debajo' : ''}.',
+          style: AppTypography.caption(
+            palette,
+          ).copyWith(color: palette.textTertiary),
+        ),
+      ]);
+    } else if (ArchSweep.isSweep(el)) {
+      // Barrido (AM.5).
+      children.add(
+        SweepControls(
+          element: el,
+          metersPerUnit: metersPerUnit,
+          onPreview: onPreview,
+          onUpdate: onUpdate,
+        ),
+      );
+    } else if (ArchRecipe.isRecipe(el)) {
+      // Lugar tipo (AM.8).
+      children.add(
+        RecipeControls(element: el, onPreview: onPreview, onUpdate: onUpdate),
+      );
+    } else if (ArchTerrain.isTerrain(el)) {
+      // Terreno (AM.7).
+      children.add(
+        TerrainControls(
+          key: ValueKey('terrain-${LightOverrides.uidOf(el) ?? el.id}'),
+          element: el,
+          metersPerUnit: metersPerUnit,
+          onPreview: onPreview,
+          onUpdate: onUpdate,
+        ),
+      );
+    } else if (PlanSection.isSection(el)) {
+      // Línea de sección (AM.6).
+      children.add(
+        SectionControls(
+          element: el,
+          metersPerUnit: metersPerUnit,
+          onUpdate: onUpdate,
+        ),
+      );
+    } else if (ArchStair.isStair(el)) {
+      // Escalera o rampa (AM.6).
+      children.add(
+        StairControls(element: el, onPreview: onPreview, onUpdate: onUpdate),
+      );
+    } else if (PlanHall.isHall(el)) {
+      // Suelo y cubierta de la nave (AM.1).
+      children.addAll([
+        ArchMaterialField(
+          label: 'Suelo de la nave',
+          value: ArchMaterials.byId(
+            el.props[ArchMaterials.hallFloorKey] as String? ??
+                ArchMaterials.defaultHallFloor,
+          ),
+          onChanged: (m) {
+            el.props[ArchMaterials.hallFloorKey] = m.id;
+            onUpdate();
+          },
+        ),
+        ArchMaterialField(
+          label: 'Cubierta (si no es de lona)',
+          value: ArchMaterials.byId(
+            el.props[ArchMaterials.hallRoofKey] as String?,
+          ),
+          onChanged: (m) {
+            el.props[ArchMaterials.hallRoofKey] = m.id;
+            onUpdate();
+          },
         ),
       ]);
     } else if (RigControls.appliesTo(el)) {
@@ -459,9 +642,9 @@ class PlanPieceControls extends StatelessWidget {
       );
     } else if (PlanSegment.isSegment(el) &&
         PlanSegment.kind(el) == PlanSegment.kindWall) {
-      final material = SurfaceMaterial.byId(
+      final material = ArchMaterials.wallSurface(
+        el,
         el.props[LightScene.materialKey] as String?,
-        kWallMaterials,
       );
       final wallH = PlanSegment.heightM(el) ?? PlanScene3d.defaultWallM;
       final thick = PlanSegment.thicknessM(el);
@@ -469,7 +652,7 @@ class PlanPieceControls extends StatelessWidget {
         // Alto y grueso de la pared (CA.4): el 3D, el motor de luz y
         // Unreal la levantan así.
         slider(
-          'Altura de la pared',
+          PlanSegment.hasProfile(el) ? 'Alto al inicio' : 'Altura de la pared',
           '${wallH.toStringAsFixed(1)} m',
           current: wallH,
           min: 0.5,
@@ -486,11 +669,21 @@ class PlanPieceControls extends StatelessWidget {
           onChanged: (v) =>
               el.props[PlanSegment.thicknessKey] = (v * 100).round() / 100,
         ),
-        choice<String>(
-          'Material de la pared',
-          material.id,
-          [for (final m in kWallMaterials) (m.id, m.name)],
-          (id) => el.props[LightScene.materialKey] = id,
+        // La biblioteca de materiales (AM.1): textura, PBR y luz.
+        ArchMaterialField(
+          label: 'Material de la pared',
+          value: ArchMaterials.ofWall(el),
+          onChanged: (m) {
+            el.props[ArchMaterials.key] = m.id;
+            // Una versión anterior de IRIS sigue leyendo el de siempre.
+            final stored = ArchMaterials.storedId(m, ArchMaterials.wallLegacy);
+            if (stored != m.id) {
+              el.props[LightScene.materialKey] = stored;
+            } else {
+              el.props.remove(LightScene.materialKey);
+            }
+            onUpdate();
+          },
         ),
         Text(
           'Devuelve el ${(material.reflectance * 100).round()} % de la luz'
@@ -502,6 +695,13 @@ class PlanPieceControls extends StatelessWidget {
           style: AppTypography.caption(
             palette,
           ).copyWith(color: palette.textTertiary),
+        ),
+             const SizedBox(height: AppSpacing.sm),
+        // Hastial o pared inclinada, y la otra cara (AM.4).
+        WallProfileControls(
+          element: el,
+          onPreview: onPreview,
+          onUpdate: onUpdate,
         ),
       ]);
     } else if (PlanSegment.isSegment(el) &&
@@ -922,7 +1122,11 @@ class PlanPieceControls extends StatelessWidget {
               (PlanMarks.poseSit, 'Sentado'),
               (PlanMarks.poseLie, 'Tumbado'),
             ],
-            (pose) => el.props[PlanMarks.poseKey] = pose,
+            (pose) {
+              el.props[PlanMarks.poseKey] = pose;
+              // De pie, deja su asiento (F6.1.9b).
+              if (pose == PlanMarks.poseStand) el.props.remove(PlanSeats.seatKey);
+            },
           ),
         );
       }

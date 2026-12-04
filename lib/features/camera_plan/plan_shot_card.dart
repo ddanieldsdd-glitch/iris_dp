@@ -11,6 +11,7 @@ import '../../core/widgets/scene_meta_display.dart';
 import 'camera_plan_scene_badge.dart';
 import 'floor_plan_repository.dart';
 import 'plan_data.dart';
+import 'plan_scene_titles.dart';
 import 'plan_target.dart';
 import 'plan_thumbnail.dart';
 import 'shot_cover.dart';
@@ -232,6 +233,9 @@ class PlanSceneBlock extends StatelessWidget {
   /// Tocar la cabecera abre el tablero de la escena.
   final ValueChanged<Scene>? onScene;
 
+  /// Una sola fila (UI.12): número, nombre corto y sus esquemas de luz.
+  final bool compact;
+
   const PlanSceneBlock({
     super.key,
     required this.scene,
@@ -239,10 +243,104 @@ class PlanSceneBlock extends StatelessWidget {
     required this.onOpen,
     this.showLocation = false,
     this.onScene,
+    this.compact = false,
   });
+
+  /// La escena en una fila: se toca y abre su tablero; cada esquema, el
+  /// suyo.
+  Widget _compactRow(BuildContext context) {
+    final palette = context.palette;
+    final color = data.colors.sceneColor(scene);
+    final shots = data.shotsOfScene(scene.id);
+    final tiros = data.tirosOf(scene);
+    final unlit = tiros
+        .where((t) => t.setup == null)
+        .fold<int>(0, (n, t) => n + t.shots.length);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Material(
+        color: palette.surfaceElevated.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onScene == null ? null : () => onScene!(scene),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(color: color),
+                  ),
+                  child: Text(
+                    scene.label,
+                    style: AppTypography.caption(palette).copyWith(
+                      color: palette.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        PlanSceneTitles.short(scene),
+                        style: AppTypography.bodyMedium(palette),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        [
+                          '${shots.length} plano${shots.length == 1 ? '' : 's'}',
+                          if (unlit > 0) '$unlit sin luz',
+                        ].join(' · '),
+                        style: AppTypography.caption(palette).copyWith(
+                          color: unlit > 0
+                              ? palette.warning
+                              : palette.textTertiary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final t in tiros)
+                        if (t.setup case final setup?)
+                          ActionChip(
+                            visualDensity: VisualDensity.compact,
+                            avatar: _Swatch(color: data.setupColor(setup)),
+                            label: Text('${setup.name} · ${t.shots.length}'),
+                            onPressed: () => onOpen(
+                              PlanTarget.lightSetup(setup.id, setup.name),
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (compact) return _compactRow(context);
     final palette = context.palette;
     final color = data.colors.sceneColor(scene);
     final location = locationFromCanonical(scene.locationCanonical);

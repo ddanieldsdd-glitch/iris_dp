@@ -9,6 +9,7 @@ import '../../core/theme/app_typography.dart';
 import 'camera_plan_constants.dart';
 import 'floor_plan_json.dart';
 import 'light_setup_actions.dart';
+import 'plan_board_cards.dart';
 import 'plan_data.dart';
 import 'plan_scene_board.dart' show PlanBoardShotCard, PlanNewSetColumn;
 import 'plan_set_summary.dart';
@@ -121,79 +122,150 @@ class _PlanSiteSetsState extends ConsumerState<PlanSiteSets> {
       ).createWith(projectId: widget.projectId, siteId: site.id, sets: picked);
     }
 
+    final scenes = data.scenes
+        .where((sc) => data.siteIdOfScene(sc) == site.id)
+        .toList();
+    final shotCount = data.shotsOfScenes(scenes).length;
+    Future<void> newSet() async {
+      final created = await _newSet();
+      if (created == null) return;
+      widget.onOpen(PlanTarget.lightSetup(created.id, created.name));
+    }
+
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.lg),
       children: [
+        // La cabecera: el lugar, sus números, el plano maestro y el 3D.
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: palette.border),
+          ),
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final compact = c.maxWidth < 600;
+              return Row(
+                children: [
+                  Container(
+                    width: 6,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: data.colors.siteColor(site.id),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          site.name,
+                          style: AppTypography.titleMedium(palette),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            PlanStatChip(
+                              icon: Icons.layers_outlined,
+                              text:
+                                  '${ordered.length} '
+                                  'set${ordered.length == 1 ? '' : 's'}',
+                            ),
+                            PlanStatChip(
+                              icon: Icons.theaters_outlined,
+                              text:
+                                  '${scenes.length} '
+                                  'escena${scenes.length == 1 ? '' : 's'}',
+                            ),
+                            PlanStatChip(
+                              icon: Icons.movie_outlined,
+                              text: '$shotCount',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!compact) ...[
+                    const SizedBox(width: AppSpacing.md),
+                    PlanMasterPlanTile(
+                      site: site,
+                      data: data,
+                      onTap: () =>
+                          widget.onOpen(PlanTarget.site(site.id, site.name)),
+                    ),
+                  ],
+                  const SizedBox(width: AppSpacing.md),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PlanView3dButton(
+                        key: const ValueKey('site-3d'),
+                        label: !compact,
+                        onPressed: () => openPlanIn3d(
+                          context,
+                          projectId: widget.projectId,
+                          target: PlanTarget.site(site.id, site.name),
+                        ),
+                      ),
+                      if (widget.onMap != null) ...[
+                        const SizedBox(height: 6),
+                        TextButton.icon(
+                          onPressed: widget.onMap,
+                          icon: const Icon(Icons.map_outlined, size: 16),
+                          label: const Text('Mapa'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Container(
-              width: 4,
-              height: 22,
-              color: data.colors.siteColor(site.id),
+            Text(
+              'Sets en orden de rodaje',
+              style: AppTypography.titleMedium(palette),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(
-                site.name,
-                style: AppTypography.titleMedium(palette),
+                'Arrastra el asa para reordenar (es el orden del PDF) · '
+                'suelta planos en un set',
+                style: AppTypography.caption(
+                  palette,
+                ).copyWith(color: palette.textTertiary),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            TextButton.icon(
-              onPressed: () =>
-                  widget.onOpen(PlanTarget.site(site.id, site.name)),
-              icon: const Icon(Icons.home_work_outlined, size: 16),
-              label: const Text('Entorno'),
-            ),
-            if (widget.onMap != null)
-              TextButton.icon(
-                onPressed: widget.onMap,
-                icon: const Icon(Icons.map_outlined, size: 16),
-                label: const Text('Mapa'),
-              ),
-          ],
-        ),
-        Padding(
-          padding: const EdgeInsets.only(left: 14, top: 2),
-          child: Text(
-            'Arrastra cada plano al set con el que se rueda (Mayús o Cmd '
-            'marcan varios). Arrastra un set por su asa para cambiar el '
-            'orden de rodaje: es el del PDF.',
-            style: AppTypography.caption(
-              palette,
-            ).copyWith(color: palette.textTertiary),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.tonalIcon(
-              onPressed: () async {
-                final created = await _newSet();
-                if (created == null) return;
-                widget.onOpen(PlanTarget.lightSetup(created.id, created.name));
-              },
-              icon: const Icon(Icons.add, size: 16),
-              label: const Text('Nuevo set'),
-            ),
             if (loose.isNotEmpty)
-              OutlinedButton.icon(
+              TextButton.icon(
                 onPressed: groupSets,
                 icon: const Icon(Icons.create_new_folder_outlined, size: 16),
                 label: const Text('Agrupar sets…'),
               ),
           ],
         ),
-        const SizedBox(height: AppSpacing.md),
-        Wrap(
-          spacing: AppSpacing.md,
-          runSpacing: AppSpacing.md,
-          crossAxisAlignment: WrapCrossAlignment.start,
-          children: [
-            if (withoutSet.isNotEmpty) _withoutSetColumn(palette, withoutSet),
+        const SizedBox(height: AppSpacing.sm),
+        if (withoutSet.isNotEmpty) ...[
+          _withoutSetColumn(palette, withoutSet),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        PlanCardGrid(
+          cards: [
             for (final (i, s) in ordered.indexed)
               _SetColumn(
                 key: ValueKey('set-${s.id}'),
@@ -201,6 +273,7 @@ class _PlanSiteSetsState extends ConsumerState<PlanSiteSets> {
                 order: i + 1,
                 data: data,
                 site: site,
+                projectId: widget.projectId,
                 picked: _picked,
                 onOpen: widget.onOpen,
                 onDrop: (shots) => _move(shots, s),
@@ -212,11 +285,7 @@ class _PlanSiteSetsState extends ConsumerState<PlanSiteSets> {
               ),
             PlanNewSetColumn(
               key: const ValueKey('site-new-set'),
-              onTap: () async {
-                final created = await _newSet();
-                if (created == null) return;
-                widget.onOpen(PlanTarget.lightSetup(created.id, created.name));
-              },
+              onTap: newSet,
               onDrop: (shots) async {
                 final created = await _newSet();
                 if (created != null) await _move(shots, created);
@@ -235,7 +304,7 @@ class _PlanSiteSetsState extends ConsumerState<PlanSiteSets> {
       onAcceptWithDetails: (d) => _move(d.data, null),
       builder: (context, candidate, _) => Container(
         key: const ValueKey('site-without-set'),
-        width: PlanBoardShotCard.width + 20,
+        width: double.infinity,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: candidate.isNotEmpty
@@ -264,24 +333,27 @@ class _PlanSiteSetsState extends ConsumerState<PlanSiteSets> {
               ).copyWith(color: palette.textTertiary, fontSize: 10),
             ),
             const SizedBox(height: 8),
-            for (final shot in shots)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: PlanBoardShotCard(
-                  key: ValueKey('site-shot-${shot.id}'),
-                  shot: shot,
-                  data: data,
-                  sceneTag: true,
-                  picked: _picked.contains(shot.id),
-                  dragged: () => _dragged(shot, shots),
-                  onOpen: () => widget.onOpen(
-                    PlanTarget.shot(shot.id, data.shotLabel(shot)),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final shot in shots)
+                  PlanBoardShotCard(
+                    key: ValueKey('site-shot-${shot.id}'),
+                    shot: shot,
+                    data: data,
+                    sceneTag: true,
+                    picked: _picked.contains(shot.id),
+                    dragged: () => _dragged(shot, shots),
+                    onOpen: () => widget.onOpen(
+                      PlanTarget.shot(shot.id, data.shotLabel(shot)),
+                    ),
+                    onPick: () => setState(() {
+                      if (!_picked.remove(shot.id)) _picked.add(shot.id);
+                    }),
                   ),
-                  onPick: () => setState(() {
-                    if (!_picked.remove(shot.id)) _picked.add(shot.id);
-                  }),
-                ),
-              ),
+              ],
+            ),
           ],
         ),
       ),
@@ -393,6 +465,7 @@ class _SetColumn extends ConsumerWidget {
   final int order;
   final PlanProjectData data;
   final LocationSite site;
+  final int projectId;
   final Set<int> picked;
   final void Function(PlanTarget target) onOpen;
   final ValueChanged<List<Shot>> onDrop;
@@ -406,6 +479,7 @@ class _SetColumn extends ConsumerWidget {
     required this.order,
     required this.data,
     required this.site,
+    required this.projectId,
     required this.picked,
     required this.onOpen,
     required this.onDrop,
@@ -515,14 +589,13 @@ class _SetColumn extends ConsumerWidget {
     );
 
     Widget column(bool shotOver, bool setOver) => Container(
-      width: PlanBoardShotCard.width + 20,
       constraints: const BoxConstraints(minHeight: 150),
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: shotOver || setOver
             ? palette.accent.withValues(alpha: 0.14)
-            : color.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(10),
+            : palette.surface,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: shotOver || setOver
               ? palette.accent
@@ -613,7 +686,7 @@ class _SetColumn extends ConsumerWidget {
               key: ValueKey('set-open-${setup.id}'),
               onTap: () => onOpen(PlanTarget.lightSetup(setup.id, setup.name)),
               child: SizedBox(
-                height: 92,
+                height: 140,
                 width: double.infinity,
                 child: PlanThumbnail(
                   elements: [
@@ -628,22 +701,25 @@ class _SetColumn extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 8),
-          for (final shot in shots)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: PlanBoardShotCard(
-                key: ValueKey('site-shot-${shot.id}'),
-                shot: shot,
-                data: data,
-                sceneTag: true,
-                showCameras: true,
-                picked: picked.contains(shot.id),
-                dragged: () => dragged(shot),
-                onOpen: () =>
-                    onOpen(PlanTarget.shot(shot.id, data.shotLabel(shot))),
-                onPick: () => onPick(shot),
-              ),
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final shot in shots)
+                PlanBoardShotCard(
+                  key: ValueKey('site-shot-${shot.id}'),
+                  shot: shot,
+                  data: data,
+                  sceneTag: true,
+                  showCameras: true,
+                  picked: picked.contains(shot.id),
+                  dragged: () => dragged(shot),
+                  onOpen: () =>
+                      onOpen(PlanTarget.shot(shot.id, data.shotLabel(shot))),
+                  onPick: () => onPick(shot),
+                ),
+            ],
+          ),
           if (shots.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
@@ -654,6 +730,29 @@ class _SetColumn extends ConsumerWidget {
                 ).copyWith(color: palette.textTertiary),
               ),
             ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: () =>
+                      onOpen(PlanTarget.lightSetup(setup.id, setup.name)),
+                  icon: const Icon(Icons.map_outlined, size: 18),
+                  label: const Text('Abrir planta'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              PlanView3dButton(
+                key: ValueKey('set-3d-${setup.id}'),
+                label: false,
+                onPressed: () => openPlanIn3d(
+                  context,
+                  projectId: projectId,
+                  target: PlanTarget.lightSetup(setup.id, setup.name),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

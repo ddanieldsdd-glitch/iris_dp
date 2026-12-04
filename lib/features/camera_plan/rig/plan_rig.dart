@@ -19,6 +19,27 @@ enum RigType {
   groundSupport,
   pillar,
   scan,
+
+  /// Forjado y volumen del motor arquitectónico (AM.2, `ArchSolid`).
+  slab,
+  volume,
+
+  /// Escalera o rampa (AM.6, `ArchStair`).
+  stair,
+
+  /// Línea de sección (AM.6, `PlanSection`): no se construye, solo dice
+  /// por dónde cortar.
+  section,
+
+  /// Barrido (AM.5, `ArchSweep`): un perfil a lo largo de un camino.
+  sweep,
+
+  /// Terreno por alturas (AM.7, `ArchTerrain`), con su agua.
+  terrain,
+
+  /// Receta de lugar (AM.8, `ArchRecipe`): casa, edificio, estación,
+  /// playa… Genera piezas del motor; ella misma no se construye.
+  recipe,
 }
 
 extension RigTypeCodec on RigType {
@@ -31,6 +52,13 @@ extension RigTypeCodec on RigType {
     RigType.groundSupport => 'Ground support',
     RigType.pillar => 'Pilar',
     RigType.scan => 'Escaneo',
+    RigType.slab => 'Forjado',
+    RigType.volume => 'Volumen',
+    RigType.stair => 'Escalera',
+    RigType.section => 'Sección',
+    RigType.sweep => 'Barrido',
+    RigType.terrain => 'Terreno',
+    RigType.recipe => 'Lugar',
   };
 
   /// El tipo de estructura de un elemento, o `null` si no lo es.

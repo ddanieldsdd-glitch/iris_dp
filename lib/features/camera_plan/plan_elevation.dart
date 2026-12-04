@@ -2,6 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'arch/arch_solid.dart';
+import 'arch/arch_stair.dart';
+import 'arch/arch_sweep.dart';
+import 'arch/arch_terrain.dart';
 import 'camera_plan_constants.dart';
 import 'camera_plan_element_model.dart';
 import 'light/light_scene.dart';
@@ -33,6 +37,32 @@ extension ElevationSideLabel on ElevationSide {
     ElevationSide.front => 'desde el sur, mirando al norte',
     ElevationSide.side => 'desde el este, mirando al oeste',
   };
+}
+
+/// Una sección (AM.6): la planta cortada por una línea y vista hacia un
+/// lado. Lo que queda delante de la línea no se ve y lo que la cruza sale
+/// cortado, relleno. Se mira desde [from] hacia [to] a la derecha: lo que
+/// se ve está a la izquierda de la línea, en el lienzo.
+class ElevationCut {
+  /// Extremos de la línea en el lienzo.
+  final Offset from;
+  final Offset to;
+
+  /// La letra de la sección: «A» da «Sección A-A».
+  final String name;
+
+  const ElevationCut(this.from, this.to, {this.name = 'A'});
+
+  /// A lo largo de la línea, de [from] a [to], de largo 1.
+  Offset get along {
+    final d = to - from;
+    return d.distance < 1e-9 ? const Offset(1, 0) : d / d.distance;
+  }
+
+  /// Hacia donde se mira, de largo 1.
+  Offset get look => Offset(along.dy, -along.dx);
+
+  String get label => 'Sección $name-$name';
 }
 
 enum ElevationKind {
@@ -87,6 +117,9 @@ class ElevationItem {
   /// (`across`, `top`, `bottom`).
   final List<(double, double, double)> profile;
 
+  /// En una sección, la pieza cruza la línea de corte: se rellena.
+  final bool cut;
+
   const ElevationItem({
     required this.kind,
     required this.element,
@@ -102,6 +135,7 @@ class ElevationItem {
     this.cct = 5600,
     this.rgb,
     this.profile = const [],
+    this.cut = false,
   });
 
   double get centre => (from + to) / 2;
@@ -113,7 +147,24 @@ class PlanElevation {
   final ElevationSide side;
   final List<ElevationItem> items;
 
-  const PlanElevation(this.side, this.items);
+  /// Si es una sección, por dónde corta. `null` en un alzado.
+  final ElevationCut? cut;
+
+  const PlanElevation(this.side, this.items, [this.cut]);
+
+  /// «Alzado», «Perfil» o «Sección A-A».
+  String get title => cut?.label ?? side.label;
+
+  /// Desde dónde se mira, en palabras.
+  String get hint => cut == null ? side.hint : 'lo que hay detrás del corte';
+
+  /// Cuánto va a lo ancho de esta vista una dirección del lienzo.
+  double acrossOfDir(Offset dir) => acrossOf(dir, side, cut);
+
+  /// Cuánto se aleja del que mira una dirección del lienzo.
+  double depthOfDir(Offset dir) => cut == null
+      ? project(dir, 1, side).depth
+      : dir.dx * cut!.look.dx + dir.dy * cut!.look.dy;
 
   /// Altura de una persona de pie y del objetivo de una cámara en mano o en
   /// trípode, en metros.
@@ -137,8 +188,18 @@ class PlanElevation {
   static ({double across, double depth}) project(
     Offset p,
     double metersPerUnit,
-    ElevationSide side,
-  ) => switch (side) {
+    ElevationSide side, [
+    ElevationCut? cut,
+  ]) => cut != null
+      ? (
+          across: ((p - cut.from).dx * cut.along.dx +
+                  (p - cut.from).dy * cut.along.dy) *
+              metersPerUnit,
+          depth: ((p - cut.from).dx * cut.look.dx +
+                  (p - cut.from).dy * cut.look.dy) *
+              metersPerUnit,
+        )
+      : switch (side) {
     ElevationSide.front => (
       across: p.dx * metersPerUnit,
       depth: -p.dy * metersPerUnit,
@@ -150,10 +211,80 @@ class PlanElevation {
   };
 
   /// Una dirección de la planta en la vista: cuánto va a lo ancho.
-  static double acrossOf(Offset dir, ElevationSide side) => switch (side) {
-    ElevationSide.front => dir.dx,
-    ElevationSide.side => -dir.dy,
-  };
+  static double acrossOf(
+    Offset dir,
+    ElevationSide side, [
+    ElevationCut? cut,
+  ]) => cut != null
+      ? dir.dx * cut.along.dx + dir.dy * cut.along.dy
+      : switch (side) {
+          ElevationSide.front => dir.dx,
+          ElevationSide.side => -dir.dy,
+        };
+
+  /// Lo que queda detrás de la línea de corte de un contorno cerrado, en
+  /// el lienzo: el corte de Sutherland–Hodgman por un semiplano.
+  static List<Offset> clipBehind(List<Offset> poly, ElevationCut cut) {
+    double d(Offset p) =>
+        (p - cut.from).dx * cut.look.dx + (p - cut.from).dy * cut.look.dy;
+    final out = <Offset>[];
+    for (var i = 0; i < poly.length; i++) {
+      final a = poly[i], b = poly[(i + 1) % poly.length];
+      final da = d(a), db = d(b);
+      if (da >= 0) out.add(a);
+      if ((da >= 0) != (db >= 0)) {
+        out.add(Offset.lerp(a, b, da / (da - db))!);
+      }
+    }
+    return out;
+  }
+
+  /// Lo más alto de un volumen con cubierta a lo ancho de la vista: la
+  /// malla de su cubierta proyectada y, en cada franja, lo más alto.
+  static List<(double, double, double)> _roofSilhouette(
+    PlanElement el,
+    double mpu,
+    ({double across, double depth}) Function(Offset) at,
+    double from,
+    double to,
+    double level,
+    double bottom, {
+    ElevationCut? cut,
+  }) {
+    final roof = ArchSolid.roof(el);
+    if (roof == null || to - from < 0.01) return const [];
+    const bins = 32;
+    final eave = level + ArchSolid.heightM(el);
+    final top = List<double?>.filled(bins + 1, null);
+    final mesh = roof.mesh(ArchSolid.outlineM(el), stepM: 0.2).roof;
+    for (var i = 0; i + 2 < mesh.length; i += 3) {
+      final p = at(
+        ArchSolid.toCanvas(el, Offset(mesh[i], mesh[i + 1]), mpu),
+      );
+      if (cut != null && p.depth < 0) continue;
+      final k = ((p.across - from) / (to - from) * bins).round().clamp(0, bins);
+      top[k] = math.max(top[k] ?? eave, eave + mesh[i + 2]);
+    }
+    // Las casillas sin ningún punto de la malla, entre sus vecinas.
+    for (var k = 0; k <= bins; k++) {
+      if (top[k] != null) continue;
+      var a = k - 1, b = k + 1;
+      while (a >= 0 && top[a] == null) {
+        a--;
+      }
+      while (b <= bins && top[b] == null) {
+        b++;
+      }
+      final ya = a >= 0 ? top[a] : null, yb = b <= bins ? top[b] : null;
+      top[k] = ya != null && yb != null
+          ? ya + (yb - ya) * (k - a) / (b - a)
+          : ya ?? yb ?? eave;
+    }
+    return [
+      for (var k = 0; k <= bins; k++)
+        (from + (to - from) * k / bins, top[k]!, bottom),
+    ];
+  }
 
   factory PlanElevation.of(
     List<PlanElement> elements, {
@@ -163,11 +294,30 @@ class PlanElevation {
     /// La planta vista por la luz, si ya está hecha. Si no, se hace sin
     /// rebotes: aquí solo hacen falta los recintos y sus techos.
     LightScene? scene,
+
+    /// Si se da, es una sección por esa línea (AM.6) y no un alzado.
+    ElevationCut? cut,
   }) {
     final mpu = metersPerUnit;
     scene ??= LightScene.from(elements, metersPerUnit: mpu, wallBounce: false);
     final items = <ElevationItem>[];
-    ({double across, double depth}) at(Offset p) => project(p, mpu, side);
+    ({double across, double depth}) at(Offset p) =>
+        project(p, mpu, side, cut);
+
+    // En una sección: lo de delante de la línea no se ve.
+    bool behind(Offset p) => cut == null || at(p).depth >= 0;
+    bool crosses(Iterable<Offset> pts) =>
+        cut != null && pts.any(behind) && !pts.every(behind);
+
+    /// Un tramo recortado a lo que queda detrás de la línea, o `null`.
+    (Offset, Offset)? clipSpan(Offset a, Offset b) {
+      if (cut == null) return (a, b);
+      final da = at(a).depth, db = at(b).depth;
+      if (da < 0 && db < 0) return null;
+      if (da >= 0 && db >= 0) return (a, b);
+      final x = Offset.lerp(a, b, da / (da - db))!;
+      return da >= 0 ? (a, x) : (x, b);
+    }
 
     final trusses = {
       for (final t in elements.where(PlanTruss.isTruss))
@@ -178,12 +328,14 @@ class PlanElevation {
         final c = PlanDrape.catenary(el, mpu);
         final profile = [
           for (var k = 0; k <= 24; k++)
+            if (behind(PlanSegment.pointAt(el, k / 24)))
             (
               at(PlanSegment.pointAt(el, k / 24)).across,
               PlanDrape.topAt(el, k / 24, c),
               PlanDrape.bottomAt(el, k / 24, c),
             ),
         ];
+        if (profile.length < 2) continue;
         final mid = at(PlanSegment.pointAt(el, 0.5));
         items.add(
           ElevationItem(
@@ -196,13 +348,19 @@ class PlanElevation {
             depth: mid.depth,
             label: 'libre ${PlanDrape.clearanceM(el, c).toStringAsFixed(2)} m',
             profile: profile,
+            cut: crosses([
+              PlanSegment.pointAt(el, 0),
+              PlanSegment.pointAt(el, 1),
+            ]),
           ),
         );
         continue;
       }
       switch (RigTypeCodec.of(el)) {
         case RigType.truss:
-          final a = at(PlanTruss.start(el)), b = at(PlanTruss.end(el));
+          final span = clipSpan(PlanTruss.start(el), PlanTruss.end(el));
+          if (span == null) continue;
+          final a = at(span.$1), b = at(span.$2);
           final half = PlanTruss.outerM(PlanTruss.sizeCm(el)) / 2;
           final low = PlanLevel.of(el) + PlanTruss.lowM(el);
           items.add(
@@ -214,10 +372,12 @@ class PlanElevation {
               bottom: low,
               top: low + PlanTruss.depthM(el),
               depth: (a.depth + b.depth) / 2,
+              cut: crosses([PlanTruss.start(el), PlanTruss.end(el)]),
             ),
           );
           continue;
         case RigType.motor || RigType.groundSupport:
+          if (!behind(el.position)) continue;
           final truss = trusses[el.props[PlanRigPoint.trussKey]];
           final top = truss == null
               ? 3.0
@@ -239,6 +399,7 @@ class PlanElevation {
           );
           continue;
         case RigType.pillar:
+          if (!behind(el.position)) continue;
           final p = at(el.position);
           final half = PlanPillar.sizeM(el) / 2;
           items.add(
@@ -253,7 +414,363 @@ class PlanElevation {
             ),
           );
           continue;
-        case RigType.hall || RigType.scan:
+        case RigType.slab || RigType.volume:
+          // Forjado o volumen (AM.2): de su cota de abajo a la de arriba,
+          // a lo ancho de su contorno visto desde este lado.
+          final outline = ArchSolid.outline(el, mpu);
+          final pts = [
+            for (final p in cut == null
+                ? outline
+                : PlanElevation.clipBehind(outline, cut))
+              at(p),
+          ];
+          if (pts.isEmpty) continue;
+          final level = PlanLevel.of(el);
+          final from = pts.map((p) => p.across).reduce(math.min);
+          final to = pts.map((p) => p.across).reduce(math.max);
+          final bottom = level + ArchSolid.bottomM(el);
+          items.add(
+            ElevationItem(
+              kind: ElevationKind.prop,
+              element: el,
+              from: from,
+              to: to,
+              bottom: bottom,
+              top: level + ArchSolid.topM(el),
+              depth: pts.map((p) => p.depth).reduce(math.min),
+              // Con cubierta (AM.3), su silueta vista desde este lado.
+              profile: _roofSilhouette(
+                el,
+                mpu,
+                at,
+                from,
+                to,
+                level,
+                bottom,
+                cut: cut,
+              ),
+              cut: crosses(outline),
+            ),
+          );
+          continue;
+        case RigType.stair:
+          // Escalera o rampa (AM.6): su silueta de peldaños vista desde
+          // este lado.
+          final level = PlanLevel.of(el);
+          final spans = <(double, double, double Function(double), double)>[];
+          var stairCut = false;
+          for (final step in ArchStair.steps(el)) {
+            final corners = [
+              for (final p in step.poly) ArchStair.toCanvas(el, p, mpu),
+            ];
+            if (!corners.any(behind)) {
+              stairCut = true;
+              continue;
+            }
+            if (crosses(corners)) stairCut = true;
+            final pts = [
+              for (final p in step.poly)
+                at(ArchStair.toCanvas(el, p, mpu)),
+            ];
+            final lo = pts.map((p) => p.across).reduce(math.min);
+            final hi = pts.map((p) => p.across).reduce(math.max);
+            final tMin = step.tops.reduce(math.min);
+            final tMax = step.tops.reduce(math.max);
+            double avgAcross(double t) {
+              final xs = [
+                for (var i = 0; i < pts.length; i++)
+                  if ((step.tops[i] - t).abs() < 1e-6) pts[i].across,
+              ];
+              return xs.reduce((a, b) => a + b) / xs.length;
+            }
+
+            final a0 = avgAcross(tMin), a1 = avgAcross(tMax);
+            spans.add((
+              lo,
+              hi,
+              (double x) => tMax - tMin < 1e-6 || (a1 - a0).abs() < 1e-6
+                  ? tMax
+                  : (tMin + (tMax - tMin) * ((x - a0) / (a1 - a0)))
+                        .clamp(tMin, tMax),
+              step.bottom,
+            ));
+          }
+          if (spans.isEmpty) continue;
+          final from = spans.map((s) => s.$1).reduce(math.min);
+          final to = spans.map((s) => s.$2).reduce(math.max);
+          final profile = <(double, double, double)>[];
+          // Las aristas de cada peldaño, a un pelo a cada lado, para que
+          // se vea escalonada y no en rampa.
+          final xs = <double>{
+            for (var k = 0; k <= 48; k++) from + (to - from) * k / 48,
+            for (final (lo, hi, _, _) in spans) ...[
+              lo + 1e-4,
+              hi - 1e-4,
+              if (lo - 1e-4 > from) lo - 1e-4,
+              if (hi + 1e-4 < to) hi + 1e-4,
+            ],
+          }.toList()..sort();
+          for (final x in xs) {
+            var top = 0.0, bottom = double.infinity;
+            for (final (lo, hi, h, b) in spans) {
+              if (x < lo - 1e-6 || x > hi + 1e-6) continue;
+              top = math.max(top, h(x));
+              bottom = math.min(bottom, b);
+            }
+            if (bottom.isInfinite) bottom = 0;
+            profile.add((x, level + top, level + bottom));
+          }
+          items.add(
+            ElevationItem(
+              kind: ElevationKind.prop,
+              element: el,
+              from: from,
+              to: to,
+              bottom: level,
+              top: level + profile.map((p) => p.$2 - level).reduce(math.max),
+              depth: spans.isEmpty ? 0 : at(el.position).depth,
+              profile: profile,
+              cut: stairCut,
+            ),
+          );
+          continue;
+        case RigType.sweep:
+          // Barrido (AM.5): la silueta de cada perfil a lo largo de su
+          // camino y cada pieza que se repite, como una caja.
+          final level = PlanLevel.of(el);
+          final f = ArchSweep.frames(el, mpu);
+          final len = f.last.s;
+          final n = math.min(400, math.max(2, (len / 0.25).ceil()));
+          final dense = [for (var k = 0; k <= n; k++) ArchSweep.frameAt(f, len * k / n)];
+          for (final part in ArchSweep.parts(el)) {
+            final pts = <(double, double, double)>[];
+            var hidden = false;
+            for (final fr in dense) {
+              final prof = part.profile;
+              for (var j = 0; j < prof.length; j++) {
+                final a = prof[j], b = prof[(j + 1) % prof.length];
+                for (var t = 0.0; t < 1; t += 0.25) {
+                  final q = Offset.lerp(a, b, t)!;
+                  final c = ArchSweep.place(fr, q.dx, mpu);
+                  if (!behind(c)) {
+                    hidden = true;
+                    continue;
+                  }
+                  final pr = at(c);
+                  pts.add((pr.across, level + q.dy, pr.depth));
+                }
+              }
+            }
+            if (pts.isEmpty) continue;
+            final from = pts.map((p) => p.$1).reduce(math.min);
+            final to = math.max(
+              from + 0.02,
+              pts.map((p) => p.$1).reduce(math.max),
+            );
+            const bins = 48;
+            final tops = List<double?>.filled(bins + 1, null);
+            final bottoms = List<double?>.filled(bins + 1, null);
+            for (final (x, z, _) in pts) {
+              final k = ((x - from) / (to - from) * bins).round().clamp(0, bins);
+              tops[k] = math.max(tops[k] ?? z, z);
+              bottoms[k] = math.min(bottoms[k] ?? z, z);
+            }
+            for (final list in [tops, bottoms]) {
+              for (var k = 0; k <= bins; k++) {
+                if (list[k] != null) continue;
+                var a = k - 1, b = k + 1;
+                while (a >= 0 && list[a] == null) {
+                  a--;
+                }
+                while (b <= bins && list[b] == null) {
+                  b++;
+                }
+                final ya = a >= 0 ? list[a] : null;
+                final yb = b <= bins ? list[b] : null;
+                list[k] = ya != null && yb != null
+                    ? ya + (yb - ya) * (k - a) / (b - a)
+                    : ya ?? yb;
+              }
+            }
+            items.add(
+              ElevationItem(
+                kind: ElevationKind.prop,
+                element: el,
+                from: from,
+                to: to,
+                bottom: level + part.bottom,
+                top: level + part.top,
+                depth: pts.map((p) => p.$3).reduce(math.min),
+                profile: [
+                  for (var k = 0; k <= bins; k++)
+                    (from + (to - from) * k / bins, tops[k]!, bottoms[k]!),
+                ],
+                cut: hidden,
+              ),
+            );
+          }
+          for (final (r, g) in ArchSweep.instances(el, mpu)) {
+            final corners = ArchSweep.band(
+              g,
+              r.offsetM - r.acrossM / 2,
+              r.offsetM + r.acrossM / 2,
+              mpu,
+            );
+            if (!corners.any(behind)) continue;
+            final pr = [for (final c in corners.where(behind)) at(c)];
+            items.add(
+              ElevationItem(
+                kind: ElevationKind.prop,
+                element: el,
+                from: pr.map((p) => p.across).reduce(math.min),
+                to: math.max(
+                  pr.map((p) => p.across).reduce(math.min) + 0.02,
+                  pr.map((p) => p.across).reduce(math.max),
+                ),
+                bottom: level + r.baseM,
+                top: level + r.topM,
+                depth: pr.map((p) => p.depth).reduce(math.min),
+                cut: crosses(corners),
+              ),
+            );
+          }
+          continue;
+        case RigType.terrain:
+          // Terreno (AM.7): la silueta de lo que se ve detrás (lo más alto
+          // a cada lado) y, en una sección, el perfil justo en el corte,
+          // relleno. El agua, una banda hasta su cota.
+          final level = PlanLevel.of(el);
+          final (lo, hi) = ArchTerrain.range(el);
+          final base = level + math.min(0.0, lo);
+          final hs = ArchTerrain.heights(el);
+          final tc = ArchTerrain.cols(el), tr = ArchTerrain.rows(el);
+          final stride = math.max(1, ((tc + 1) * (tr + 1) / 6000).ceil());
+          final pts = <(double, double, double)>[];
+          for (var k = 0; k < hs.length; k += stride) {
+            final p = ArchTerrain.vertex(el, k % (tc + 1), k ~/ (tc + 1), mpu);
+            if (!behind(p)) continue;
+            final pr = at(p);
+            pts.add((pr.across, level + hs[k], pr.depth));
+          }
+          List<(double, double, double)> binned(
+            List<(double, double)> xs,
+            double from,
+            double to,
+          ) {
+            const bins = 64;
+            final tops = List<double?>.filled(bins + 1, null);
+            for (final (x, z) in xs) {
+              final k = ((x - from) / (to - from) * bins).round().clamp(
+                0,
+                bins,
+              );
+              tops[k] = math.max(tops[k] ?? z, z);
+            }
+            for (var k = 0; k <= bins; k++) {
+              if (tops[k] != null) continue;
+              var a = k - 1, b = k + 1;
+              while (a >= 0 && tops[a] == null) {
+                a--;
+              }
+              while (b <= bins && tops[b] == null) {
+                b++;
+              }
+              final ya = a >= 0 ? tops[a] : null;
+              final yb = b <= bins ? tops[b] : null;
+              tops[k] = ya != null && yb != null
+                  ? ya + (yb - ya) * (k - a) / (b - a)
+                  : ya ?? yb ?? base;
+            }
+            return [
+              for (var k = 0; k <= bins; k++)
+                (from + (to - from) * k / bins, tops[k]!, base),
+            ];
+          }
+
+          if (pts.length >= 2) {
+            final from = pts.map((p) => p.$1).reduce(math.min);
+            final to = math.max(
+              from + 0.02,
+              pts.map((p) => p.$1).reduce(math.max),
+            );
+            items.add(
+              ElevationItem(
+                kind: ElevationKind.prop,
+                element: el,
+                from: from,
+                to: to,
+                bottom: base,
+                top: level + hi,
+                depth: pts.map((p) => p.$3).reduce(math.max),
+                label: 'Terreno',
+                profile: binned([for (final p in pts) (p.$1, p.$2)], from, to),
+              ),
+            );
+          }
+          final water = ArchTerrain.water(el);
+          if (water != null && lo < water && pts.length >= 2) {
+            final wet = ArchTerrain.flooded(el, mpu)
+                .map((r) => r.center)
+                .where(behind)
+                .map((c) => at(c).across)
+                .toList();
+            if (wet.isNotEmpty) {
+              items.add(
+                ElevationItem(
+                  kind: ElevationKind.prop,
+                  element: el,
+                  from: wet.reduce(math.min),
+                  to: math.max(
+                    wet.reduce(math.min) + 0.02,
+                    wet.reduce(math.max),
+                  ),
+                  bottom: base,
+                  top: level + water,
+                  depth: 0,
+                  label: 'Agua',
+                ),
+              );
+            }
+          }
+          final c = cut;
+          if (c != null) {
+            final rect = ArchTerrain.rect(el, mpu);
+            final reach =
+                rect.size.longestSide + (c.from - rect.center).distance;
+            final step = ArchTerrain.cellM(el) / mpu / 2;
+            final prof = <(double, double)>[];
+            for (var t = -reach; t <= reach; t += step) {
+              final p = c.from + c.along * t;
+              final z = ArchTerrain.heightAt(el, p, mpu, hs);
+              if (z != null) prof.add((at(p).across, level + z));
+            }
+            if (prof.length >= 2) {
+              final from = prof.map((p) => p.$1).reduce(math.min);
+              final to = math.max(
+                from + 0.02,
+                prof.map((p) => p.$1).reduce(math.max),
+              );
+              items.add(
+                ElevationItem(
+                  kind: ElevationKind.prop,
+                  element: el,
+                  from: from,
+                  to: to,
+                  bottom: base,
+                  top: prof.map((p) => p.$2).reduce(math.max),
+                  depth: 0,
+                  label: 'Terreno',
+                  profile: binned(prof, from, to),
+                  cut: true,
+                ),
+              );
+            }
+          }
+          continue;
+        case RigType.hall ||
+            RigType.scan ||
+            RigType.section ||
+            RigType.recipe:
           continue;
         case null:
           break;
@@ -261,12 +778,84 @@ class PlanElevation {
       if (PlanSegment.isSegment(el)) {
         if (PlanSegment.kind(el) != PlanSegment.kindWall) continue;
         final a = at(el.position), b = at(PlanSegment.end(el));
+        // En una sección: lo que queda detrás y, si la cruza, su corte.
+        const samples = 32;
+        final seen = [
+          for (var k = 0; k <= samples; k++)
+            if (behind(PlanSegment.pointAt(el, k / samples))) k / samples,
+        ];
+        if (seen.isEmpty) continue;
         final top =
             (el.props[LightScene.heightKey] as num?)?.toDouble() ??
             (el.props[PlanPillar.heightKey] as num?)?.toDouble() ??
             scene.wallTopAt(
               Offset.lerp(el.position, PlanSegment.end(el), 0.5)!,
             );
+        // Con perfil (AM.4): alto distinto en cada punta o hastial.
+        final profile = PlanSegment.hasProfile(el)
+            ? [
+                for (final t in <double>{
+                  for (var k = 0; k <= 16; k++) k / 16,
+                  ...PlanSegment.profileTs(el),
+                }.toList()..sort())
+                  if (behind(PlanSegment.pointAt(el, t)))
+                  (
+                    at(PlanSegment.pointAt(el, t)).across,
+                    PlanSegment.topAtM(el, t)!,
+                    0.0,
+                  ),
+              ]
+            : const <(double, double, double)>[];
+        final xs = cut == null
+            ? [a.across, b.across]
+            : [for (final t in seen) at(PlanSegment.pointAt(el, t)).across];
+        final from = xs.reduce(math.min), to = xs.reduce(math.max) + 0.02;
+        if (to - from > 0.03 || seen.length == samples + 1) {
+          items.add(
+            ElevationItem(
+              kind: ElevationKind.wall,
+              element: el,
+              from: from,
+              to: to,
+              bottom: 0,
+              top: profile.isEmpty
+                  ? top
+                  : profile.map((p) => p.$2).reduce(math.max),
+              depth: (a.depth + b.depth) / 2,
+              label: el.label ?? '',
+              profile: profile,
+            ),
+          );
+        }
+        if (seen.length <= samples) {
+          // Por donde la cruza la línea: su grosor, relleno.
+          final t = _crossing(el, (q) => at(q).depth);
+          final c = at(PlanSegment.pointAt(el, t)).across;
+          final half = math.max(0.05, PlanSegment.thicknessM(el) / 2);
+          items.add(
+            ElevationItem(
+              kind: ElevationKind.wall,
+              element: el,
+              from: c - half,
+              to: c + half,
+              bottom: 0,
+              top: PlanSegment.topAtM(el, t) ?? top,
+              depth: 0,
+              cut: true,
+            ),
+          );
+        }
+        continue;
+      }
+      // Una pared suelta de las de antes (AM.4).
+      if (el.type == ElementType.wall &&
+          !PlanOpening.isOpening(el) &&
+          el.architectureType == ArchitectureType.wall) {
+        final (s0, e0) = LightScene.legacyWallSpan(el);
+        final span = clipSpan(s0, e0);
+        if (span == null) continue;
+        final (s, e) = span;
+        final a = at(s), b = at(e);
         items.add(
           ElevationItem(
             kind: ElevationKind.wall,
@@ -274,15 +863,19 @@ class PlanElevation {
             from: math.min(a.across, b.across),
             to: math.max(a.across, b.across) + 0.02,
             bottom: 0,
-            top: top,
+            top:
+                (el.props[LightScene.heightKey] as num?)?.toDouble() ??
+                scene.wallTopAt(el.position),
             depth: (a.depth + b.depth) / 2,
             label: el.label ?? '',
+            cut: crosses([s0, e0]),
           ),
         );
         continue;
       }
       if (PlanOpening.isOpening(el)) {
         final (s, e) = PlanOpening.span(el);
+        if (!behind(Offset.lerp(s, e, 0.5)!)) continue;
         final a = at(s), b = at(e);
         items.add(
           ElevationItem(
@@ -293,10 +886,22 @@ class PlanElevation {
             bottom: PlanOpening.sill(el),
             top: PlanOpening.head(el),
             depth: (a.depth + b.depth) / 2,
+            // En arco (AM.4): su contorno.
+            profile: PlanOpening.arch(el) == null
+                ? const []
+                : [
+                    for (var k = 0; k <= 16; k++)
+                      (
+                        a.across + (b.across - a.across) * k / 16,
+                        PlanOpening.headAtM(el, -1 + k / 8, mpu),
+                        PlanOpening.sill(el),
+                      ),
+                  ],
           ),
         );
         continue;
       }
+      if (!behind(el.position)) continue;
       final p = at(el.position);
       switch (el.type) {
         case ElementType.light:
@@ -308,7 +913,7 @@ class PlanElevation {
               ? PlanLight.heightOf(el)
               : (el.props[PlanLight.heightKey] as num?)?.toDouble() ?? standM;
           final dir = LightScene.aimOf(el);
-          final across = acrossOf(dir, side);
+          final across = acrossOf(dir, side, cut);
           double? aim;
           // Con su inclinación (F6.21.5): hacia el lado al que apunta en
           // planta, subiendo o bajando lo que diga el tilt.
@@ -351,7 +956,7 @@ class PlanElevation {
         case ElementType.camera:
           final z =
               (el.props[PlanLight.heightKey] as num?)?.toDouble() ?? lensM;
-          final across = acrossOf(LightScene.aimOf(el), side);
+          final across = acrossOf(LightScene.aimOf(el), side, cut);
           items.add(
             ElevationItem(
               kind: ElevationKind.camera,
@@ -389,7 +994,26 @@ class PlanElevation {
     }
     // Lo lejano primero: lo cercano se pinta encima.
     items.sort((a, b) => b.depth.compareTo(a.depth));
-    return PlanElevation(side, items);
+    return PlanElevation(side, items, cut);
+  }
+
+  /// Dónde cruza un tramo la línea de corte (profundidad 0), de 0 a 1.
+  static double _crossing(
+    PlanElement el,
+    double Function(Offset) depthAt,
+  ) {
+    var lo = 0.0, hi = 1.0;
+    final front = depthAt(PlanSegment.pointAt(el, 0)) < 0;
+    for (var i = 0; i < 30; i++) {
+      final mid = (lo + hi) / 2;
+      final behind = depthAt(PlanSegment.pointAt(el, mid)) >= 0;
+      if (behind == front) {
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    }
+    return (lo + hi) / 2;
   }
 }
 
@@ -455,10 +1079,43 @@ class PlanElevationPainter extends CustomPainter {
         to(item.to, item.top),
       );
       switch (item.kind) {
+        case ElevationKind.wall || ElevationKind.opening
+            when item.profile.isNotEmpty:
+          final outline = Path();
+          for (final (i, (x, top, _)) in item.profile.indexed) {
+            final p = to(x, top);
+            i == 0 ? outline.moveTo(p.dx, p.dy) : outline.lineTo(p.dx, p.dy);
+          }
+          for (final (x, _, bottom) in item.profile.reversed) {
+            final p = to(x, bottom);
+            outline.lineTo(p.dx, p.dy);
+          }
+          outline.close();
+          final wall = item.kind == ElevationKind.wall;
+          canvas
+            ..drawPath(
+              outline,
+              Paint()
+                ..color = wall
+                    ? (item.cut
+                          ? ink.withValues(alpha: 0.85)
+                          : faint.withValues(alpha: 0.18 * alpha))
+                    : background,
+            )
+            ..drawPath(
+              outline,
+              Paint()
+                ..color = color
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = wall ? 1 : 0.8,
+            );
         case ElevationKind.wall:
           canvas.drawRect(
             rect,
-            Paint()..color = faint.withValues(alpha: 0.18 * alpha),
+            Paint()
+              ..color = item.cut
+                  ? ink.withValues(alpha: 0.85)
+                  : faint.withValues(alpha: 0.18 * alpha),
           );
           canvas.drawRect(
             rect,
@@ -578,7 +1235,32 @@ class PlanElevationPainter extends CustomPainter {
             color,
             10,
           );
+        case ElevationKind.prop when item.profile.isNotEmpty:
+          // Un volumen con cubierta: su silueta.
+          final body = Path();
+          for (final (i, (x, top, _)) in item.profile.indexed) {
+            final p = to(x, top);
+            i == 0 ? body.moveTo(p.dx, p.dy) : body.lineTo(p.dx, p.dy);
+          }
+          for (final (x, _, bottom) in item.profile.reversed) {
+            final p = to(x, bottom);
+            body.lineTo(p.dx, p.dy);
+          }
+          body.close();
+          if (item.cut) {
+            canvas.drawPath(body, Paint()..color = ink.withValues(alpha: 0.5));
+          }
+          canvas.drawPath(
+            body,
+            Paint()
+              ..color = color
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 0.8,
+          );
         case ElevationKind.prop:
+          if (item.cut) {
+            canvas.drawRect(rect, Paint()..color = ink.withValues(alpha: 0.5));
+          }
           canvas.drawRect(
             rect,
             Paint()
@@ -651,7 +1333,7 @@ class PlanElevationPainter extends CustomPainter {
     }
     _text(
       canvas,
-      '${e.side.label} · ${e.side.hint}',
+      '${e.title} · ${e.hint}',
       Offset(margin.left, size.height - 22),
       faint,
       11,

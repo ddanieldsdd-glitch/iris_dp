@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 240">
+  <!-- IRIS (UI.15, 2026-12-01): letras gruesas en cursiva entre dos marcos de
+       encuadre anidados, VIEWFINDER debajo y, al lado, el logo de la app: el
+       objetivo de frente con su reflejo azul y el diafragma pequeño. -->
+  <defs>
+    <g id="word">
+      <rect x="0" y="-100" width="26" height="100"/>
+      <path fill-rule="evenodd" d="M40 0 V-100 H104 Q128 -100 128 -74 V-66 Q128 -48 110 -44 L132 0 H104 L86 -40 H66 V0 Z M66 -78 H98 Q104 -78 104 -72 V-68 Q104 -62 98 -62 H66 Z"/>
+      <rect x="146" y="-100" width="26" height="100"/>
+      <path d="M276 -100 H212 Q186 -100 186 -74 V-62 Q186 -40 212 -40 H246 Q250 -40 250 -36 V-30 Q250 -26 246 -26 H186 V0 H250 Q276 0 276 -26 V-38 Q276 -60 250 -60 H216 Q212 -60 212 -64 V-70 Q212 -74 216 -74 H276 Z"/>
+    </g>
+  </defs>
+  <rect width="600" height="240" rx="18" fill="#000"/>
+  <rect x="30" y="24" width="450" height="192" fill="none" stroke="#fff" stroke-width="3.5"/>
+  <rect x="88" y="44" width="334" height="152" fill="none" stroke="#fff" stroke-width="2.5"/>
+  <use href="#word" fill="#fff" transform="translate(260,120) skewX(-12) scale(0.8) translate(-138,50)"/>
+  <text x="255" y="182" fill="#fff" text-anchor="middle" font-family="-apple-system, Helvetica, sans-serif" font-weight="500" font-size="13" letter-spacing="6">VIEWFINDER</text>
+  <g transform="translate(540,120) scale(1.5)"><circle r="34" fill="none" stroke="#E9E1D2" stroke-width="1.5"/><circle r="28.5" fill="none" stroke="#E9E1D2" stroke-opacity=".59" stroke-width="0.88"/><circle r="20.5" fill="none" stroke="#E9E1D2" stroke-opacity=".37" stroke-width="0.88"/><path d="M-23.02 -8.38A24.5 24.5 0 0 1 -3.41 -24.26" fill="none" stroke="#608CBE" stroke-width="3.08" stroke-linecap="round"/><circle r="7.2" fill="#181715"/><polygon points="1.13,-2.34 2.53,-0.58 2.03,1.62 0,2.6 -2.03,1.62 -2.53,-0.58 -1.13,-2.34" fill="#060605"/><g stroke="#E9E1D2" stroke-opacity=".88" stroke-width="0.79" stroke-linecap="round"><line x1="1.13" y1="-2.34" x2="6.08" y2="3.86"/><line x1="2.53" y1="-0.58" x2="0.77" y2="7.16"/><line x1="2.03" y1="1.62" x2="-5.12" y2="5.06"/><line x1="0" y1="2.6" x2="-7.15" y2="-0.84"/><line x1="-2.03" y1="1.62" x2="-3.8" y2="-6.12"/><line x1="-2.53" y1="-0.58" x2="2.41" y2="-6.78"/><line x1="-1.13" y1="-2.34" x2="6.81" y2="-2.34"/></g><circle r="7.2" fill="none" stroke="#E9E1D2" stroke-opacity=".82" stroke-width="0.88"/></g>
+</svg>

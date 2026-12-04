@@ -229,6 +229,10 @@ void main() {
       ),
     );
     await settle(tester);
+    // Las luces se ponen en Cámara y luz (UI.7): Arquitectura no las ofrece.
+    expect(find.byType(PlanLightBrowser), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('stage-ws-cameraLight')));
+    await settle(tester);
     // Una farola: la luz más propia del entorno, y sin leer el catálogo.
     tester
         .widget<PlanLightBrowser>(find.byType(PlanLightBrowser).first)

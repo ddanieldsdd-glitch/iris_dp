@@ -9,7 +9,7 @@ enum ProjectHubDestinationId {
   dailyOrder,
   equipment,
   storyboard,
-  lukaBridge,
+  irisStage,
   lookBible,
 }
 
@@ -120,10 +120,10 @@ List<ProjectHubDestination> buildProjectHubDestinations() {
       accentColor: const Color(0xFF5AC8FA),
     ),
     ProjectHubDestination(
-      id: ProjectHubDestinationId.lukaBridge,
+      id: ProjectHubDestinationId.irisStage,
       icon: Icons.view_in_ar_outlined,
       title: 'IRIS Stage',
-      subtitle: (_) => 'Unreal en vivo · render RTX · exportar a UE5 y LUKA',
+      subtitle: (_) => 'Espacio, luz y plano a plano en 3D · con Unreal si quieres',
       accentColor: const Color(0xFFFFD60A),
     ),
     ProjectHubDestination(

@@ -189,7 +189,7 @@ void main() {
     expect(find.text('3 sets'), findsOneWidget);
     await tester.tap(find.text('CALLE').first);
     await settle();
-    expect(find.text('Nuevo set'), findsOneWidget);
+    expect(find.text('Añadir set', skipOffstage: false), findsOneWidget);
     expect(find.text('Por fondo'), findsNothing);
     expect(find.byKey(ValueKey('set-${setA.id}')), findsOneWidget);
     // Los planos van como tarjetas, con su escena y su cámara.
@@ -225,7 +225,13 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Siguiente'));
     await settle();
-    await tester.enterText(find.byType(TextField), 'Fondo fachada');
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      ),
+      'Fondo fachada',
+    );
     expect(find.text('La de «Setup A» (1 luces)'), findsOneWidget);
     await tester.tap(find.text('Crear grupo'));
     await settle();

@@ -458,6 +458,8 @@ extension _EditorLoad on _CameraPlanEditorState {
       _cast = cast;
       _roster = roster;
       _ambient = FloorPlanRepository.ambientOf(lightSetup);
+      // Las cámaras de antes de UI.14 toman el círculo de su lente.
+      _syncLensCircles();
       _setupOriginals
         ..clear()
         ..addAll(originals);
@@ -498,11 +500,20 @@ extension _EditorLoad on _CameraPlanEditorState {
     _lastSaved = _snapshot();
     if (!_loadedOnce) {
       _loadedOnce = true;
-      if (_CameraPlanEditorState._reopen3dScreen) {
+      // Con IRIS Stage abierto, la planta nueva lo alimenta sin cerrarlo.
+      if (Plan3dStageLink.instance.isOpen) {
         _CameraPlanEditorState._reopen3dScreen = false;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _open3dScreen();
-        });
+        Plan3dStageLink.instance.attach(this, _stageScreen);
+      } else if (_CameraPlanEditorState._reopen3dScreen) {
+        // En el estudio el 3D ya está a la vista (o al lado de la planta en
+        // el iPad): solo se elige el modo.
+        _CameraPlanEditorState._reopen3dScreen = false;
+        if (!_wide) _touchSecond = StageTabs.view3d;
+        if (_CameraPlanEditorState._workspaceNext case final ws?) {
+          _CameraPlanEditorState._workspaceNext = null;
+          _setMode(ws);
+          StageLayouts.saveLastMode(ws);
+        }
       }
     }
     _claimLive();

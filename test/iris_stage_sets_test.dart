@@ -10,10 +10,11 @@ import 'package:iris_dp/core/database/database_provider.dart';
 import 'package:iris_dp/core/theme/app_theme.dart';
 import 'package:iris_dp/features/camera_plan/floor_plan_repository.dart';
 import 'package:iris_dp/features/camera_plan/plan_data.dart';
+import 'package:iris_dp/features/iris_stage/iris_stage_screen.dart';
 import 'package:iris_dp/features/iris_stage/iris_stage_sets.dart';
 
-/// ED.4: IRIS Stage enseña los sets del proyecto por localización para
-/// abrir su 3D.
+/// ED.4 y ST.0: IRIS Stage enseña los espacios del proyecto por
+/// localización, cada uno con un botón por entorno del estudio.
 void main() {
   late AppDatabase db;
   late FloorPlanRepository repo;
@@ -38,7 +39,7 @@ void main() {
   });
   tearDown(() => db.close());
 
-  test('sets por localización y, al final, los sueltos', () async {
+  test('espacios por localización y, al final, los sueltos', () async {
     final a = await repo.createLightSetup(
       projectId: projectId,
       setId: setId,
@@ -49,13 +50,18 @@ void main() {
       name: 'Prueba',
     );
     final data = await PlanProjectData.load(db, projectId);
-    final groups = IrisStageSets.groups(data);
+    final groups = IrisStageSets.spaces(data);
     expect(groups.map((g) => g.$1), ['Bar', 'Sin localización']);
-    expect(groups.first.$2.map((s) => s.id), [a.id]);
-    expect(groups.last.$2.map((s) => s.id), [free.id]);
+    final bar = groups.first.$2.single;
+    expect(bar.set?.id, setId);
+    expect(bar.setups.map((s) => s.id), [a.id]);
+    final loose = groups.last.$2.single;
+    expect(loose.set, isNull);
+    expect(loose.setups.map((s) => s.id), [free.id]);
+    expect(loose.name, 'Prueba');
   });
 
-  testWidgets('cada set es un botón para abrir su 3D', (tester) async {
+  testWidgets('cada espacio abre Espacio, Luz y Planos', (tester) async {
     await repo.createLightSetup(
       projectId: projectId,
       setId: setId,
@@ -73,8 +79,45 @@ void main() {
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('El 3D de cada set'), findsOneWidget);
-    expect(find.text('Barra · 0 planos'), findsOneWidget);
+    expect(find.text('BAR'), findsOneWidget);
+    expect(find.text('0 planos'), findsOneWidget);
+    expect(find.byKey(ValueKey('stage-open-architecture-$setId')), findsOneWidget);
+    // Hay esquema de luz: Cámara y luz se abre.
+    TextButton button(String ws) =>
+        tester.widget<TextButton>(find.byKey(ValueKey('stage-open-$ws-$setId')));
+    expect(button('cameraLight').onPressed, isNotNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+  });
+
+  testWidgets('la pantalla inicial: el camino, empezar un espacio y lo '
+      'antiguo en Avanzado', (tester) async {
+    tester.view.physicalSize = const Size(1400, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: IrisStageScreen(projectId: projectId, projectName: 'KK'),
+        ),
+      ),
+    );
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Arquitectura'), findsWidgets);
+    expect(find.text('Nuevo espacio'), findsOneWidget);
+    for (final k in ['scan', 'photos', 'recipe', 'draw']) {
+      expect(find.byKey(ValueKey('new-space-$k')), findsOneWidget);
+    }
+    // El flujo por archivos ya no está a la vista.
+    expect(find.text('Exportar JSON para Unreal'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('stage-advanced')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Archivos para Unreal y LUKA'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 50));

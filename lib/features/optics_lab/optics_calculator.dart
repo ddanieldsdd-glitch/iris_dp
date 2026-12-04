@@ -158,7 +158,9 @@ class OpticsCalculator {
   }) {
     if (focalMm <= 0 || sensorWidthMm <= 0) return 0;
     var effective = isAnamorphic ? focalMm / squeezeRatio : focalMm;
-    effective /= desqueeze;
+    // Una anamórfica ya cuenta su squeeze arriba: la vista previa
+    // desestirada no lo vuelve a aplicar (antes se contaba dos veces).
+    if (!isAnamorphic) effective /= desqueeze;
     return 2 * math.atan(sensorWidthMm / (2 * effective)) * 180 / math.pi;
   }
 

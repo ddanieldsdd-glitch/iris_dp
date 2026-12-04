@@ -9,6 +9,7 @@ import 'light_family.dart';
 import 'light_symbols.dart';
 import 'light/street_lamp.dart';
 import 'prop_box.dart';
+import 'rig/stage_workspace.dart';
 
 /// Herramienta activa del lienzo.
 enum PlanTool {
@@ -23,17 +24,41 @@ enum PlanTool {
 
   /// Tramo de truss de un punto a otro.
   truss,
+
+  /// Forjado y volumen (AM.2): un rectángulo de esquina a esquina.
+  slab,
+  volume,
+
+  /// Escalera (AM.6): del arranque hacia donde sube.
+  stair,
+
+  /// Barrido (AM.5): un perfil a lo largo de una línea (barandilla,
+  /// bordillo, vía, tablero, casco de vagón…).
+  sweep,
+
+  /// Línea de sección (AM.6): por dónde cortar para verla de lado.
+  section,
+
+  /// Terreno (AM.7): un rectángulo de esquina a esquina que luego se
+  /// trabaja con pinceles.
+  terrain,
   measure,
 }
 
 extension PlanToolInfo on PlanTool {
   String get label => switch (this) {
-    PlanTool.select => 'Mover',
+    PlanTool.select => 'Seleccionar',
     PlanTool.wall => 'Pared',
     PlanTool.street => 'Calle',
     PlanTool.relief => 'Relieve',
     PlanTool.drape => 'Tela',
     PlanTool.truss => 'Truss',
+    PlanTool.slab => 'Forjado',
+    PlanTool.volume => 'Volumen',
+    PlanTool.stair => 'Escalera',
+    PlanTool.sweep => 'Barrido',
+    PlanTool.section => 'Sección',
+    PlanTool.terrain => 'Terreno',
     PlanTool.measure => 'Medir',
   };
 
@@ -44,6 +69,12 @@ extension PlanToolInfo on PlanTool {
     PlanTool.relief => Icons.terrain_outlined,
     PlanTool.drape => Icons.curtains_outlined,
     PlanTool.truss => Icons.view_week_outlined,
+    PlanTool.slab => Icons.layers_outlined,
+    PlanTool.volume => Icons.view_in_ar_outlined,
+    PlanTool.stair => Icons.stairs_outlined,
+    PlanTool.sweep => Icons.fence,
+    PlanTool.section => Icons.content_cut,
+    PlanTool.terrain => Icons.landscape_outlined,
     PlanTool.measure => Icons.straighten,
   };
 
@@ -53,7 +84,13 @@ extension PlanToolInfo on PlanTool {
       this == PlanTool.street ||
       this == PlanTool.relief ||
       this == PlanTool.drape ||
-      this == PlanTool.truss;
+      this == PlanTool.truss ||
+      this == PlanTool.slab ||
+      this == PlanTool.volume ||
+      this == PlanTool.stair ||
+      this == PlanTool.sweep ||
+      this == PlanTool.section ||
+      this == PlanTool.terrain;
 }
 
 /// Paleta fija de la planta: lo que se puede añadir, siempre a la vista.
@@ -102,9 +139,36 @@ class PlanPalette extends StatelessWidget {
   /// Constructor de nave: nueva, o la de lo seleccionado.
   final VoidCallback? onAddHall;
 
+  /// Lugar tipo (AM.8): casa, edificio, estación, playa…
+  final VoidCallback? onAddPlace;
+
   /// Dónde van paredes y props. `null` si no hay elección.
   final bool? wallsToEnvironment;
   final ValueChanged<bool>? onWallsToEnvironment;
+
+  /// En el estudio (UI.7), solo lo de ese modo: en Arquitectura, dibujar y
+  /// la sala; en Cámara y luz, sujetos, luces y grip. Los objetos sueltos
+  /// (huecos, atrezzo, muebles) van a la Biblioteca. Sin modo, todo.
+  final StageWorkspace? mode;
+
+  /// Las herramientas de dibujo de Cámara y luz.
+  static const cameraLightTools = {
+    PlanTool.select,
+    PlanTool.drape,
+    PlanTool.truss,
+    PlanTool.measure,
+  };
+
+  /// Lo que la Biblioteca ya ofrece: no se repite aquí en el estudio.
+  static const libraryArchitecture = {
+    ArchitectureType.doorClosed,
+    ArchitectureType.doubleDoor,
+    // La puerta abierta y las rejas también son objetos (UI.9).
+    ArchitectureType.doorOpen,
+    ArchitectureType.window,
+    ArchitectureType.opening,
+    ArchitectureType.prisonBars,
+  };
 
   const PlanPalette({
     super.key,
@@ -130,8 +194,10 @@ class PlanPalette extends StatelessWidget {
     this.onQuickAddLight,
     required this.onAddArchitecture,
     this.onAddHall,
+    this.onAddPlace,
     this.wallsToEnvironment,
     this.onWallsToEnvironment,
+    this.mode,
   });
 
   static const double width = 196;
@@ -139,6 +205,9 @@ class PlanPalette extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final arch = mode != StageWorkspace.cameraLight;
+    final cam = mode != StageWorkspace.architecture;
+    final studio = mode != null;
 
     Widget header(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(4, AppSpacing.md, 4, 6),
@@ -152,18 +221,21 @@ class PlanPalette extends StatelessWidget {
       ),
     );
 
-    Widget grid(List<Widget> children) => GridView.count(
-      crossAxisCount: 2,
+    // 48 de alto: se toca bien con el dedo (UI.8).
+    Widget grid(List<Widget> children) => GridView(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 6,
-      crossAxisSpacing: 6,
-      childAspectRatio: 2.3,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 6,
+        mainAxisExtent: 48,
+      ),
       children: children,
     );
 
     return Container(
-      width: width,
+      width: studio ? null : width,
       decoration: BoxDecoration(
         color: palette.surface,
         border: Border(right: BorderSide(color: palette.border)),
@@ -175,7 +247,8 @@ class PlanPalette extends StatelessWidget {
           grid([
             // «Relieve» ya no se ofrece: las alturas se ponen con colinas.
             for (final t in PlanTool.values)
-              if (t != PlanTool.relief)
+              if (t != PlanTool.relief &&
+                  (arch || cameraLightTools.contains(t)))
                 _PaletteButton(
                   icon: Icon(t.icon, size: 16),
                   label: t.label,
@@ -183,159 +256,278 @@ class PlanPalette extends StatelessWidget {
                   tooltip: t.label,
                   onTap: () => onTool(t),
                 ),
-          ]),
-          header('SUJETOS'),
-          grid([
-            _PaletteButton(
-              icon: const Icon(Icons.person_outline, size: 16),
-              label: 'Actor',
-              onTap: onAddActor,
-            ),
-            _PaletteButton(
-              icon: const Icon(Icons.videocam_outlined, size: 16),
-              label: 'Cámara',
-              onTap: onAddCamera,
-            ),
-          ]),
-          if (onManageCast != null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: onManageCast,
-                icon: const Icon(Icons.groups_outlined, size: 16),
-                label: const Text('Reparto'),
-              ),
-            ),
-          if (castGroups.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            grid([
-              for (final (name, colors) in castGroups)
-                _PaletteButton(
-                  icon: _GroupDots(colors: colors),
-                  label: name,
-                  tooltip: 'Colocar el grupo $name',
-                  onTap: () => onAddCastGroup?.call(name),
-                ),
-            ]),
-          ],
-          if (cast.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            // El reparto: cada personaje vuelve con su nombre y su color. Los
-            // que solo propone el guion van con el círculo hueco.
-            grid([
-              for (final (name, color) in cast)
-                _PaletteButton(
-                  icon: scriptProposals.contains(name)
-                      ? _HollowDot(color: color)
-                      : CircleAvatar(backgroundColor: color, radius: 6),
-                  label: name,
-                  tooltip: scriptProposals.contains(name)
-                      ? 'Propuesto por el guion. Añadir a $name'
-                      : 'Añadir a $name',
-                  onTap: () => onAddCast?.call(name, color),
-                ),
-            ]),
-          ],
-          header('MEDICIÓN'),
-          grid([
-            _PaletteButton(
-              icon: const Icon(Icons.speed_outlined, size: 16),
-              label: 'Fotómetro',
-              onTap: onAddMeter,
-            ),
-          ]),
-          header('LUCES'),
-          PlanLightBrowser(
-            projectLights: projectLights,
-            catalogLights: catalogLights,
-            onAddLight: onAddLight,
-            onAddStreetLamp: onAddStreetLamp,
-            onAddCatalogLight: onAddCatalogLight,
-            onQuickAdd: onQuickAddLight,
-          ),
-          for (final (title, types) in const [
-            ('GRIP · CORTA', [LightType.flag, LightType.cutter]),
-            (
-              'GRIP · DIFUNDE Y FILTRA',
-              [LightType.diffusionFrame, LightType.net, LightType.gel],
-            ),
-            ('GRIP · REBOTA', [LightType.bounce]),
-            ('SOPORTE Y CORRIENTE', [LightType.cStand, LightType.generator]),
-          ]) ...[
-            header(title),
-            grid([
-              for (final type in types)
-                _PaletteButton(
-                  icon: LightSymbolPreview(type: type, size: 20),
-                  label: type.label,
-                  onTap: () => onAddLight(type),
-                ),
-              // El palio, entre lo que difunde: lleva tela o rebote.
-              if (onAddPalio != null && types.contains(LightType.net))
-                _PaletteButton(
-                  icon: const Icon(Icons.crop_square, size: 18),
-                  label: 'Palio',
-                  tooltip: 'Palio de 2×2 a 6×6 con tela de difusión o rebote '
-                      '(Grid Cloth, seda, Cinebounce…)',
-                  onTap: onAddPalio!,
-                ),
-            ]),
-          ],
-          header('SALA'),
-          if (wallsToEnvironment != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: SegmentedButton<bool>(
-                showSelectedIcon: false,
-                style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Al set')),
-                  ButtonSegment(value: true, label: Text('Al entorno')),
-                ],
-                selected: {wallsToEnvironment!},
-                onSelectionChanged: (v) => onWallsToEnvironment?.call(v.first),
-              ),
-            ),
-          grid([
-            if (onAddHall != null)
+            // El fotómetro, junto a Medir: ya no lleva sección propia (UI.9).
+            if (cam)
               _PaletteButton(
-                icon: const Icon(Icons.warehouse_outlined, size: 16),
-                label: 'Nave',
-                tooltip:
-                    'Constructor de nave: medidas, cubierta, pilares y truss',
-                onTap: onAddHall!,
+                icon: const Icon(Icons.speed_outlined, size: 16),
+                label: 'Fotómetro',
+                onTap: onAddMeter,
               ),
-            // La pared se dibuja punto a punto con su herramienta: la pieza
-            // suelta de tamaño fijo ya no se ofrece.
-            for (final type in ArchitectureType.values)
-              if (type != ArchitectureType.wall)
-                _PaletteButton(
-                  icon: Icon(type.icon, size: 16),
-                  label: type.label,
-                  onTap: () => onAddArchitecture(type),
-                ),
-            for (final type in PropType.values)
-              if (type != PropType.meter)
-                _PaletteButton(
-                  icon: Icon(type.icon, size: 16),
-                  label: type.label,
-                  onTap: () => onAddProp(type),
-                ),
-            if (onAddBox != null)
-              for (final (name, shape, _, _, _, _) in PropBox.presets)
-                if (shape != PropBox.box)
-                  _PaletteButton(
-                    icon: Icon(switch (shape) {
-                      PropBox.bar => Icons.local_bar_outlined,
-                      PropBox.shelf => Icons.shelves,
-                      _ => Icons.crop_square,
-                    }, size: 16),
-                    label: name,
-                    onTap: () => onAddBox!(shape),
-                  ),
           ]),
+          if (cam) ...[
+            // En Cámara y luz, lo primero son las luces; el reparto, plegado
+            // si es largo, va después (UI.9).
+            header('LUCES'),
+            PlanLightBrowser(
+              projectLights: projectLights,
+              catalogLights: catalogLights,
+              onAddLight: onAddLight,
+              onAddStreetLamp: onAddStreetLamp,
+              onAddCatalogLight: onAddCatalogLight,
+              onQuickAdd: onQuickAddLight,
+            ),
+            header('SUJETOS'),
+            grid([
+              _PaletteButton(
+                icon: const Icon(Icons.person_outline, size: 16),
+                label: 'Actor',
+                onTap: onAddActor,
+              ),
+              _PaletteButton(
+                icon: const Icon(Icons.videocam_outlined, size: 16),
+                label: 'Cámara',
+                onTap: onAddCamera,
+              ),
+            ]),
+            if (cast.isNotEmpty ||
+                castGroups.isNotEmpty ||
+                onManageCast != null)
+              _CastSection(
+                cast: cast,
+                castGroups: castGroups,
+                scriptProposals: scriptProposals,
+                onManageCast: onManageCast,
+                onAddCast: onAddCast,
+                onAddCastGroup: onAddCastGroup,
+              ),
+            for (final (title, types) in const [
+              ('GRIP · CORTA', [LightType.flag, LightType.cutter]),
+              (
+                'GRIP · DIFUNDE Y FILTRA',
+                [LightType.diffusionFrame, LightType.net, LightType.gel],
+              ),
+              ('GRIP · REBOTA', [LightType.bounce]),
+              ('SOPORTE Y CORRIENTE', [LightType.cStand, LightType.generator]),
+            ]) ...[
+              header(title),
+              grid([
+                for (final type in types)
+                  _PaletteButton(
+                    icon: LightSymbolPreview(type: type, size: 20),
+                    label: type.label,
+                    onTap: () => onAddLight(type),
+                  ),
+                // El palio, entre lo que difunde: lleva tela o rebote.
+                if (onAddPalio != null && types.contains(LightType.net))
+                  _PaletteButton(
+                    icon: const Icon(Icons.crop_square, size: 18),
+                    label: 'Palio',
+                    tooltip:
+                        'Palio de 2×2 a 6×6 con tela de difusión o rebote '
+                        '(Grid Cloth, seda, Cinebounce…)',
+                    onTap: onAddPalio!,
+                  ),
+              ]),
+            ],
+          ],
+          if (arch) ...[
+            header('SALA'),
+            if (wallsToEnvironment != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  style: const ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Al set')),
+                    ButtonSegment(value: true, label: Text('Al entorno')),
+                  ],
+                  selected: {wallsToEnvironment!},
+                  onSelectionChanged: (v) =>
+                      onWallsToEnvironment?.call(v.first),
+                ),
+              ),
+            grid([
+              if (onAddHall != null)
+                _PaletteButton(
+                  icon: const Icon(Icons.warehouse_outlined, size: 16),
+                  label: 'Nave',
+                  tooltip:
+                      'Constructor de nave: medidas, cubierta, pilares y truss',
+                  onTap: onAddHall!,
+                ),
+              if (onAddPlace != null)
+                _PaletteButton(
+                  icon: const Icon(Icons.location_city_outlined, size: 16),
+                  label: 'Lugar tipo',
+                  tooltip:
+                      'Lugar tipo: casa, habitación, edificio, puente, estación, '
+                      'vagón, montaña o playa',
+                  onTap: onAddPlace!,
+                ),
+              // La pared se dibuja punto a punto con su herramienta: la pieza
+              // suelta de tamaño fijo ya no se ofrece.
+              for (final type in ArchitectureType.values)
+                if (type != ArchitectureType.wall &&
+                    !(studio && libraryArchitecture.contains(type)))
+                  _PaletteButton(
+                    icon: Icon(type.icon, size: 16),
+                    label: type.label,
+                    onTap: () => onAddArchitecture(type),
+                  ),
+              if (!studio)
+                for (final type in PropType.values)
+                  if (type != PropType.meter)
+                    _PaletteButton(
+                      icon: Icon(type.icon, size: 16),
+                      label: type.label,
+                      onTap: () => onAddProp(type),
+                    ),
+              if (onAddBox != null && !studio)
+                for (final (name, shape, _, _, _, _) in PropBox.presets)
+                  if (shape != PropBox.box)
+                    _PaletteButton(
+                      icon: Icon(switch (shape) {
+                        PropBox.bar => Icons.local_bar_outlined,
+                        PropBox.shelf => Icons.shelves,
+                        _ => Icons.crop_square,
+                      }, size: 16),
+                      label: name,
+                      onTap: () => onAddBox!(shape),
+                    ),
+            ]),
+          ],
         ],
       ),
+    );
+  }
+}
+
+/// El reparto en Herramientas (UI.9): plegado si son más de seis, y en
+/// chips que se reparten en filas.
+class _CastSection extends StatefulWidget {
+  final List<(String, Color)> cast;
+  final List<(String, List<Color>)> castGroups;
+  final Set<String> scriptProposals;
+  final VoidCallback? onManageCast;
+  final void Function(String name, Color color)? onAddCast;
+  final ValueChanged<String>? onAddCastGroup;
+
+  const _CastSection({
+    required this.cast,
+    required this.castGroups,
+    required this.scriptProposals,
+    required this.onManageCast,
+    required this.onAddCast,
+    required this.onAddCastGroup,
+  });
+
+  /// Con más, empieza plegado.
+  static const foldAbove = 6;
+
+  @override
+  State<_CastSection> createState() => _CastSectionState();
+}
+
+class _CastSectionState extends State<_CastSection> {
+  late bool _open =
+      widget.cast.length + widget.castGroups.length <= _CastSection.foldAbove;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final count = widget.cast.length + widget.castGroups.length;
+    Widget chip(Widget dot, String label, String tip, VoidCallback onTap) =>
+        Tooltip(
+          message: tip,
+          waitDuration: const Duration(milliseconds: 600),
+          child: Material(
+            color: palette.surfaceElevated,
+            borderRadius: BorderRadius.circular(22),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    dot,
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      style: AppTypography.caption(
+                        palette,
+                      ).copyWith(color: palette.textPrimary, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: TextButton.icon(
+                key: const ValueKey('palette-cast-toggle'),
+                style: TextButton.styleFrom(
+                  alignment: Alignment.centerLeft,
+                  minimumSize: const Size(0, 44),
+                ),
+                onPressed: count == 0
+                    ? null
+                    : () => setState(() => _open = !_open),
+                icon: Icon(
+                  _open ? Icons.expand_less : Icons.expand_more,
+                  size: 18,
+                ),
+                label: Text(count == 0 ? 'Reparto' : 'Reparto · $count'),
+              ),
+            ),
+            if (widget.onManageCast case final manage?)
+              IconButton(
+                key: const ValueKey('palette-cast-manage'),
+                tooltip: 'Gestionar el reparto',
+                icon: const Icon(Icons.groups_outlined, size: 18),
+                onPressed: manage,
+              ),
+          ],
+        ),
+        if (_open && count > 0)
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (name, colors) in widget.castGroups)
+                chip(
+                  _GroupDots(colors: colors),
+                  name,
+                  'Colocar el grupo $name',
+                  () => widget.onAddCastGroup?.call(name),
+                ),
+              // Cada personaje vuelve con su nombre y su color. Los que solo
+              // propone el guion van con el círculo hueco.
+              for (final (name, color) in widget.cast)
+                chip(
+                  widget.scriptProposals.contains(name)
+                      ? _HollowDot(color: color)
+                      : CircleAvatar(backgroundColor: color, radius: 6),
+                  name,
+                  widget.scriptProposals.contains(name)
+                      ? 'Propuesto por el guion. Añadir a $name'
+                      : 'Añadir a $name',
+                  () => widget.onAddCast?.call(name, color),
+                ),
+            ],
+          ),
+      ],
     );
   }
 }

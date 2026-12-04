@@ -9,22 +9,66 @@ extension _EditorGestures on _CameraPlanEditorState {
 
   PlanElement? _elementAt(Offset canvasPos) {
     final slack = 1 / math.min(1.0, _scale);
-    for (final el in _visibleElements.reversed) {
+    // En el estudio, lo que el modo deja coger (UI.2).
+    final drawn = [
+      for (final el in _drawnElements)
+        if (_picks(el)) el,
+    ];
+    // Un lugar tipo (AM.8), por su rombo: antes que sus piezas.
+    for (final el in drawn.reversed) {
+      if (ArchRecipe.isRecipe(el) &&
+          (el.position - canvasPos).distance < 16 * slack) {
+        return el;
+      }
+    }
+    for (final el in drawn.reversed) {
       if (PlanSegment.isSegment(el) || PlanTruss.isTruss(el)) continue;
       if ((el.position - canvasPos).distance < 28 * slack) return el;
     }
     // Un truss se coge por cualquier punto de su tramo.
-    for (final el in _visibleElements.reversed) {
+    for (final el in drawn.reversed) {
       if (PlanTruss.isTruss(el) &&
           PlanTruss.distanceTo(el, canvasPos) < 12 * slack) {
         return el;
       }
     }
+    // Una línea de sección (AM.6), por cualquier punto.
+    for (final el in drawn.reversed) {
+      if (PlanSection.isSection(el) &&
+          PlanSection.contains(el, canvasPos, slop: 10 * slack)) {
+        return el;
+      }
+    }
     // Los tramos, después: lo que está encima de una pared se coge antes.
-    for (final el in _visibleElements.reversed) {
+    for (final el in drawn.reversed) {
       if (!PlanSegment.isSegment(el)) continue;
       final reach = PlanSegment.kind(el) == PlanSegment.kindStreet ? 30 : 10;
       if (PlanSegment.distanceTo(el, canvasPos) < reach * slack) return el;
+    }
+    // Forjados y volúmenes (AM.2), tocando dentro: lo último, porque lo
+    // que está encima se coge antes.
+    for (final el in drawn.reversed) {
+      if (ArchSolid.isSolid(el) &&
+          ArchSolid.contains(el, canvasPos, _metersPerUnit)) {
+        return el;
+      }
+      // Un barrido (AM.5), tocando su huella o su camino.
+      if (ArchSweep.isSweep(el) &&
+          ArchSweep.contains(el, canvasPos, _metersPerUnit)) {
+        return el;
+      }
+      // Una escalera (AM.6), tocando un peldaño.
+      if (ArchStair.isStair(el) &&
+          ArchStair.contains(el, canvasPos, _metersPerUnit)) {
+        return el;
+      }
+    }
+    // El terreno (AM.7), debajo de todo: lo último.
+    for (final el in drawn.reversed) {
+      if (ArchTerrain.isTerrain(el) &&
+          ArchTerrain.contains(el, canvasPos, _metersPerUnit)) {
+        return el;
+      }
     }
     return null;
   }
@@ -179,6 +223,62 @@ extension _EditorGestures on _CameraPlanEditorState {
     return hit != null && _canMark(hit) ? hit : null;
   }
 
+  /// Empieza un gesto en la planta (UI.8). Con un dedo (o el ratón) es el
+  /// arrastre de siempre; con dos, la vista. Al poner o quitar un dedo el
+  /// reconocedor vuelve a empezar: tras un pellizco, el dedo que queda no
+  /// arrastra nada.
+  void _onScaleStart(ScaleStartDetails d) {
+    if (d.pointerCount >= 2) {
+      _twoFinger = true;
+      _pinchScale = 1;
+      return;
+    }
+    if (_twoFinger) return;
+    // El botón central y el derecho mueven la vista (el Listener de la
+    // planta): no arrastran piezas.
+    if (_middlePan || _rightDown != null) return;
+    _oneFingerDrag = true;
+    _scaleLast = _downGlobal;
+    _onPanStart(
+      DragStartDetails(
+        globalPosition: _downGlobal,
+        localPosition: _downLocal,
+        kind: d.kind,
+      ),
+    );
+  }
+
+  void _onScaleUpdate(ScaleUpdateDetails d) {
+    if (_twoFinger) {
+      if (d.pointerCount >= 2 && d.scale != _pinchScale) {
+        _zoomAt(d.localFocalPoint, d.scale / _pinchScale);
+        _pinchScale = d.scale;
+      }
+      _canvasOffset += d.focalPointDelta;
+      return;
+    }
+    if (!_oneFingerDrag) return;
+    // Desde donde se puso el dedo: el primer paso lleva lo que se movió
+    // antes de reconocerse el arrastre.
+    final delta = d.focalPoint - _scaleLast;
+    _scaleLast = d.focalPoint;
+    _onPanUpdate(
+      DragUpdateDetails(
+        globalPosition: d.focalPoint,
+        localPosition: d.localFocalPoint,
+        delta: delta,
+      ),
+    );
+  }
+
+  void _onScaleEnd(ScaleEndDetails d) {
+    if (_oneFingerDrag) {
+      _oneFingerDrag = false;
+      unawaited(_onPanEnd(DragEndDetails(velocity: d.velocity)));
+    }
+    if (d.pointerCount == 0) _twoFinger = false;
+  }
+
   void _onPanStart(DragStartDetails d) {
     _canvasFocus.requestFocus();
     final canvasPos = _toCanvasCoords(d.localPosition);
@@ -209,6 +309,38 @@ extension _EditorGestures on _CameraPlanEditorState {
         _imageGripRect = planImageRect(image);
         return;
       }
+    }
+    // Con el pincel del terreno (AM.7), arrastrar sobre él lo trabaja.
+    final terrain = _selected;
+    final brush = ArchTerrain.brush.value;
+    if (_tool == PlanTool.select &&
+        brush != null &&
+        terrain != null &&
+        ArchTerrain.isTerrain(terrain) &&
+        ArchTerrain.contains(terrain, canvasPos, _metersPerUnit)) {
+      if (brush.mode == TerrainBrushMode.flatten) {
+        ArchTerrain.brush.value = brush.copyWith(
+          flattenTo: ArchTerrain.heightAt(terrain, canvasPos, _metersPerUnit),
+        );
+      }
+      _brushing = true;
+      _brushLast = canvasPos;
+      _dragging = null;
+      _segmentHandle = null;
+      _isRotating = false;
+      _isDraggingPathPoint = false;
+      _marqueeStart = null;
+      _dragDirty = true;
+      _updateDrag(
+        () => ArchTerrain.stroke(
+          terrain,
+          canvasPos,
+          ArchTerrain.brush.value!,
+          _metersPerUnit,
+          amount: 0.25,
+        ),
+      );
+      return;
     }
     if (_tool.drawsSegment) {
       _update(() {
@@ -253,7 +385,31 @@ extension _EditorGestures on _CameraPlanEditorState {
     }
     _segmentHandle = _segmentHandleAt(canvasPos);
     if (_segmentHandle != null) return;
-    if (_selected != null && _hitRotationHandle(canvasPos)) {
+    // El gizmo del centro (UI.7): W mueve por ejes, E gira, R escala.
+    if (_gizmoHitAt(canvasPos) case final grip?) {
+      final sel = _selected!;
+      final moves = grip == 'x' || grip == 'y' || grip == 'xy';
+      final group = moves && _multi.contains(sel)
+          ? [sel, ..._multi.where((e) => e != sel)]
+          : [sel];
+      _gizmoDrag = PlanGizmo2d.start(grip, group, canvasPos, _metersPerUnit);
+      _dragging = null;
+      _marqueeStart = null;
+      _isRotating = false;
+      _isDraggingPathPoint = false;
+      _update(() {});
+      return;
+    }
+    // Las asas de medida (UI.4), en modo escalar.
+    _resizeHandle = _resizeHandleAt(canvasPos);
+    if (_resizeHandle != null) {
+      _dragging = null;
+      _marqueeStart = null;
+      return;
+    }
+    if (_selected != null &&
+        _gizmo2d == 'all' &&
+        _hitRotationHandle(canvasPos)) {
       _update(() => _isRotating = true);
       _isDraggingPathPoint = false;
       return;
@@ -274,12 +430,32 @@ extension _EditorGestures on _CameraPlanEditorState {
             d.kind != ui.PointerDeviceKind.touch
         ? canvasPos
         : null;
-    _dragging = tapped;
+    // Con Q (elegir), arrastrar no mueve la pieza.
+    _dragging = _gizmo2d == 'select' ? null : tapped;
     if (tapped != null && !_multi.contains(tapped)) _select(tapped);
   }
 
   void _onPanUpdate(DragUpdateDetails d) {
     final canvasPos = _toCanvasCoords(d.localPosition);
+    final brush = ArchTerrain.brush.value;
+    final terrain = _selected;
+    if (_brushing && brush != null && terrain != null) {
+      // Cuanto más se mueve el dedo, más trabaja: una pasada de un radio
+      // aplica la fuerza entera.
+      final moved =
+          (canvasPos - (_brushLast ?? canvasPos)).distance * _metersPerUnit;
+      _brushLast = canvasPos;
+      _updateDrag(
+        () => ArchTerrain.stroke(
+          terrain,
+          canvasPos,
+          brush,
+          _metersPerUnit,
+          amount: (moved / math.max(0.1, brush.radiusM)).clamp(0.02, 1.0),
+        ),
+      );
+      return;
+    }
     if (_imageGrip != null) {
       _update(() => _imageDraft = _imageDragRect(canvasPos));
       return;
@@ -333,6 +509,33 @@ extension _EditorGestures on _CameraPlanEditorState {
 
     final delta = d.delta / _scale;
     final selected = _selected;
+    if (_gizmoDrag case final g?) {
+      _dragDirty = true;
+      _updateDrag(() {
+        _gizmoReadout = PlanGizmo2d.apply(
+          g,
+          canvasPos,
+          _metersPerUnit,
+          scale: _scale,
+          shift: HardwareKeyboard.instance.isShiftPressed,
+        );
+        _gizmoCursor = canvasPos;
+      });
+      return;
+    }
+    if (_resizeHandle case final grip? when selected != null) {
+      _dragDirty = true;
+      _updateDrag(
+        () => PlanResize.drag(
+          selected,
+          grip,
+          canvasPos,
+          _metersPerUnit,
+          keepRatio: HardwareKeyboard.instance.isShiftPressed,
+        ),
+      );
+      return;
+    }
     final handle = _segmentHandle;
     if (selected != null && handle != null) {
       _dragDirty = true;
@@ -389,7 +592,9 @@ extension _EditorGestures on _CameraPlanEditorState {
   void _selectInMarquee(Rect area) {
     final inside = [
       for (final el in _visibleElements)
-        if (PlanSegment.isSegment(el)
+        if (!_picks(el))
+          ...const <PlanElement>[]
+        else if (PlanSegment.isSegment(el)
             ? area.contains(PlanSegment.start(el)) &&
                   area.contains(PlanSegment.end(el))
             : area.contains(el.position))
@@ -497,13 +702,27 @@ extension _EditorGestures on _CameraPlanEditorState {
       return;
     }
 
+    _brushing = false;
+    _brushLast = null;
     // Se guarda siempre que algo se haya movido, se suelte como se suelte.
     final moved = _dragDirty;
-    final dragged = _dragging;
+    final gizmo = _gizmoDrag;
+    // Mover con las flechas del gizmo se guarda como un arrastre.
+    final dragged =
+        _dragging ??
+        (gizmo != null && gizmo.moves ? gizmo.elements.first : null);
     final wasHandle = _segmentHandle != null;
     _dragDirty = false;
     _dragging = null;
     _segmentHandle = null;
+    _resizeHandle = null;
+    _gizmoDrag = null;
+    if (_gizmoReadout != null || gizmo != null) {
+      _update(() {
+        _gizmoReadout = null;
+        _gizmoCursor = null;
+      });
+    }
     if (_isRotating) _update(() => _isRotating = false);
     _isDraggingPathPoint = false;
     // Al soltar, la pantalla entera se pone al día.
@@ -535,18 +754,32 @@ extension _EditorGestures on _CameraPlanEditorState {
       // Una luz soltada junto a un truss se cuelga de él; lo colgado de
       // un truss movido lo sigue.
       final hung = _settleRig(group);
-      if (hung.isNotEmpty) _update(() {});
-      await _persistMany([...group, ...hung]);
+      // Un actor soltado en un asiento se sienta; lo sentado sigue a su
+      // asiento; quien pisa un forjado o una tarima sube a él.
+      final seated = _settleSeats(group);
+      if (hung.isNotEmpty || seated.isNotEmpty) _update(() {});
+      await _persistMany([...group, ...hung, ...seated]);
       // Mover la nave (su asa) la rehace en su sitio.
       if (group.length == 1 && PlanHall.isHall(dragged)) {
         await _regenerateHall(dragged);
       }
+      // Un lugar tipo (AM.8) también; una pieza suya movida a mano se
+      // queda donde se deja.
+      if (group.length == 1 && ArchRecipe.isRecipe(dragged)) {
+        await _regenerateRecipe(dragged);
+      } else if (group.any(ArchRecipe.markTouched)) {
+        await _persistMany(group);
+      }
     } else {
       final el = _selected!;
-      // Lo colgado de un truss estirado lo sigue.
+      ArchRecipe.markTouched(el);
+      // Lo colgado de un truss estirado lo sigue; lo sentado, su asiento.
       final hung = _settleRig([el]);
+      final seated = _settleSeats([el]);
       await _persistElement(el);
-      if (hung.isNotEmpty) await _persistMany(hung);
+      if (hung.isNotEmpty || seated.isNotEmpty) {
+        await _persistMany([...hung, ...seated]);
+      }
       // Una pared de la nave estirada o curvada a mano mueve su perímetro.
       final hall = _hallOf(el);
       if (wasHandle &&
@@ -579,6 +812,15 @@ extension _EditorGestures on _CameraPlanEditorState {
           _segmentStart = point;
           _segmentHover = point;
         });
+      } else if ((_tool == PlanTool.slab || _tool == PlanTool.volume) &&
+          (point - from).distance < 8) {
+        // Dos toques en el mismo sitio, dentro de un recinto cerrado: el
+        // forjado o el volumen toma su forma (AM.2).
+        _update(() {
+          _segmentStart = null;
+          _segmentHover = null;
+        });
+        _fillRoom(point);
       } else {
         // Encadena: el final de este tramo es el inicio del siguiente.
         _update(() {

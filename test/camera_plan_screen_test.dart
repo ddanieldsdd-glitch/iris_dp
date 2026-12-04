@@ -17,12 +17,15 @@ import 'package:iris_dp/features/camera_plan/camera_plan_editor.dart';
 import 'package:iris_dp/features/camera_plan/camera_plan_painter.dart';
 import 'package:iris_dp/features/camera_plan/floor_plan_json.dart';
 import 'package:iris_dp/features/camera_plan/camera_plan_screen.dart';
+import 'package:iris_dp/features/camera_plan/plan_palette.dart';
 import 'package:iris_dp/features/camera_plan/camera_plan_element_model.dart';
 import 'package:iris_dp/features/camera_plan/floor_plan_repository.dart';
 import 'package:iris_dp/features/camera_plan/light_overrides.dart';
 import 'package:iris_dp/features/camera_plan/plan_item_actions.dart';
 import 'package:iris_dp/features/camera_plan/plan_marks.dart';
 import 'package:iris_dp/features/camera_plan/plan_segment.dart';
+import 'package:iris_dp/features/camera_plan/rig/plan_3d_view.dart';
+import 'package:iris_dp/features/camera_plan/rig/plan_scene3d.dart';
 import 'package:iris_dp/features/camera_plan/shot_route.dart';
 
 void main() {
@@ -94,7 +97,7 @@ void main() {
   }
 
   testWidgets('sin escenas se pueden crear plantas', (tester) async {
-    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.physicalSize = const Size(2600, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -144,6 +147,18 @@ void main() {
     await settle(tester);
     expect(find.text('Panel'), findsOneWidget);
     expect(find.text('Tubo'), findsOneWidget);
+    // La paleta se desplaza: con las herramientas del motor (AM.6), el
+    // grip queda más abajo.
+    await tester.scrollUntilVisible(
+      find.text('GRIP · CORTA'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(PlanPalette),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.text('GRIP · CORTA'), findsOneWidget);
     expect(find.text('Lista de material'), findsOneWidget);
 
@@ -171,7 +186,7 @@ void main() {
   });
 
   testWidgets('el plano enseña su esquema de luz', (tester) async {
-    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.physicalSize = const Size(2600, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -226,7 +241,7 @@ void main() {
 
   testWidgets('botón derecho: un clic abre el menú; arrastrar desplaza la '
       'vista sin abrirlo (F6.22.6)', (tester) async {
-    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.physicalSize = const Size(2600, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     late int projectId;
@@ -262,7 +277,11 @@ void main() {
       ),
     );
     await settle(tester);
-    final centre = tester.getCenter(find.byType(CameraPlanEditor));
+    final centre = tester.getCenter(
+      find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is CameraPlanPainter,
+      ),
+    );
 
     // Arrastrar con el derecho: no hay menú.
     final drag = await tester.startGesture(
@@ -299,7 +318,7 @@ void main() {
     late int shotId;
 
     Future<void> seed(WidgetTester tester, {required String siteJson}) async {
-      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.physicalSize = const Size(2600, 1600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.runAsync(() async {
@@ -367,8 +386,29 @@ void main() {
         (w) => w is CustomPaint && w.painter is CameraPlanPainter,
       );
       final origin = tester.getTopLeft(canvas);
+
+      // En Cámara y luz la arquitectura está fija: arrastrarla no la mueve.
       await tester.dragFrom(
         origin + const Offset(300, 300),
+        const Offset(100, 50),
+      );
+      await settle(tester);
+      expect(
+        find.textContaining('Entorno · cambia en toda la localización'),
+        findsNothing,
+      );
+      final still = await tester.runAsync(() => db.getSiteById(siteId));
+      expect(
+        FloorPlanJson.decode(still!.floorPlanJson).single.position,
+        const Offset(300, 300),
+      );
+
+      // Con el candado abierto, sí. (Con el dedo, el arrastre de antes
+      // movió la vista: la pared está 100 × 50 más allá.)
+      await tester.tap(find.byKey(const ValueKey('stage-arch-lock')));
+      await settle(tester);
+      await tester.dragFrom(
+        origin + const Offset(400, 350),
         const Offset(100, 50),
       );
       await settle(tester);
@@ -387,6 +427,153 @@ void main() {
         () => db.getCameraPlanElementsForShot(shotId),
       );
       expect(rows, isEmpty);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+    });
+
+    testWidgets('candado de Cámara y luz: ni ⌘A ni el 3D cogen la '
+        'arquitectura', (tester) async {
+      await seed(
+        tester,
+        siteJson: '{"version":2,"elements":[${element('wall', 300, 300)}]}',
+      );
+      await tester.pumpWidget(
+        host(
+          CameraPlanEditor.shot(
+            projectId: projectId,
+            shotId: shotId,
+            shotLabel: 'Esc 1 · Plano 1',
+          ),
+        ),
+      );
+      await settle(tester);
+
+      // ⌘A y borrar: la pared sigue.
+      final canvas = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is CameraPlanPainter,
+      );
+      await tester.tapAt(tester.getTopLeft(canvas) + const Offset(900, 900));
+      await settle(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await settle(tester);
+      final site = await tester.runAsync(() => db.getSiteById(siteId));
+      expect(FloorPlanJson.decode(site!.floorPlanJson), hasLength(1));
+
+      // Tocarla en el 3D no la elige.
+      Plan3dView view() => tester.widget<Plan3dView>(find.byType(Plan3dView));
+      final wall = view().elements.single;
+      final id = PlanScene3d.idOf(wall, 0);
+      (tester.state(find.byType(Plan3dView)) as dynamic).debugMessage({
+        'type': 'select',
+        'id': id,
+      });
+      await settle(tester);
+      expect(view().selected, isNull);
+
+      // Con el candado abierto, sí.
+      await tester.tap(find.byKey(const ValueKey('stage-arch-lock')));
+      await settle(tester);
+      (tester.state(find.byType(Plan3dView)) as dynamic).debugMessage({
+        'type': 'select',
+        'id': id,
+      });
+      await settle(tester);
+      expect(view().selected, isNotNull);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+    });
+
+    testWidgets('cada pantalla con lo suyo, sin repetir, y Ventana reabre '
+        'lo cerrado (UI.7)', (tester) async {
+      await seed(tester, siteJson: '{"version":2,"elements":[]}');
+
+      // Arquitectura (la localización): sin luces ni reparto a la izquierda;
+      // los muebles, solo en la Biblioteca; el 3D sin su «Añadir».
+      await tester.pumpWidget(
+        host(
+          CameraPlanEditor.site(
+            projectId: projectId,
+            siteId: siteId,
+            siteName: 'Hospital',
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(find.text('LUCES'), findsNothing);
+      expect(find.text('SUJETOS'), findsNothing);
+      expect(find.text('Fotómetro'), findsNothing);
+      expect(find.text('SALA'), findsOneWidget);
+      expect(find.byKey(const ValueKey('dock-tab-library')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('library-Atrezzo-Mesa')),
+        findsOneWidget,
+      );
+      expect(find.text('Mesa'), findsOneWidget);
+      expect(find.byKey(const ValueKey('edit3d-add')), findsNothing);
+
+      // Cerrar «En la escena» y volver a abrirla desde Ventana.
+      await tester.tap(find.byKey(const ValueKey('dock-close-scene')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('dock-tab-scene')), findsNothing);
+      // Ventana está en «⋯» (en el Mac, en la barra de menús).
+      await tester.tap(find.byKey(const ValueKey('stage-more')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('stage-menu-window')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('stage-window-scene')).first);
+      await settle(tester);
+      expect(find.byKey(const ValueKey('dock-tab-scene')), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // Cámara y luz (un plano): luces y reparto, sin sala ni Biblioteca;
+      // abajo, la mesa de luces. La Biblioteca se abre si se quiere, solo
+      // con atrezzo.
+      await tester.pumpWidget(
+        host(
+          CameraPlanEditor.shot(
+            projectId: projectId,
+            shotId: shotId,
+            shotLabel: 'Esc 1 · Plano 1',
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(find.text('LUCES'), findsOneWidget);
+      expect(find.text('SUJETOS'), findsOneWidget);
+      expect(find.text('SALA'), findsNothing);
+      expect(find.byKey(const ValueKey('dock-tab-library')), findsNothing);
+      // Los planos van en la tira de arriba; abajo, la mesa de luces, y a
+      // la derecha En la escena y Detalles, como en Arquitectura (UI.9).
+      expect(find.byKey(const ValueKey('dock-tab-shots')), findsNothing);
+      expect(find.byKey(const ValueKey('dock-tab-lights')), findsOneWidget);
+      expect(find.byKey(const ValueKey('dock-tab-details')), findsOneWidget);
+      expect(find.byKey(const ValueKey('dock-tab-camera')), findsOneWidget);
+      // Ventana está en «⋯» (en el Mac, en la barra de menús).
+      await tester.tap(find.byKey(const ValueKey('stage-more')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('stage-menu-window')));
+      await settle(tester);
+      await tester.tap(
+        find.byKey(const ValueKey('stage-window-library')).first,
+      );
+      await settle(tester);
+      expect(find.byKey(const ValueKey('dock-tab-library')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('library-Atrezzo-Mesa')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('library-group-Huecos')), findsNothing);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -523,7 +710,7 @@ void main() {
       expect(find.text('Luz claro'), findsNothing);
 
       // Soltar el plano en «Set nuevo» lo crea con el plano dentro.
-      await dragTo(tester, find.text('P1'), find.text('Set nuevo'));
+      await dragTo(tester, find.text('P1'), find.byKey(const ValueKey('plan-add-set')));
       var shot = await theShot(tester);
       expect(shot.lightSetupId, isNotNull);
       expect(shot.locationBasePlanId, isNull);
@@ -586,10 +773,12 @@ void main() {
       expect(all.last.planJson, all.first.planJson);
       expect(all.last.locationBasePlanId, setId);
 
-      // ⌘C lo copia; bajo «Set nuevo» aparece «Pegar «Setup A»», que lo
-      // pega en la localización.
+      // ⌘C lo copia; el menú de «Añadir set» ofrece «Pegar «Setup A»», que
+      // lo pega en la localización.
       await keys(find.text('Setup A'), LogicalKeyboardKey.keyC);
       expect(PlanBoardClipboard.current.value?.name, 'Setup A');
+      await tester.tap(find.byKey(const ValueKey('plan-add-set')));
+      await settle(tester);
       await tester.tap(find.text('Pegar «Setup A»').last);
       await settle(tester);
       all = await setups();
@@ -807,15 +996,18 @@ void main() {
       await settle(tester);
 
       // Deshacer quita el último tramo; rehacer lo devuelve.
-      await tester.tap(find.byTooltip('Deshacer'));
+      await tester.tap(find.byKey(const ValueKey('plan-undo')));
       await settle(tester);
       expect(await setElements(), hasLength(1));
-      await tester.tap(find.byTooltip('Rehacer'));
+      await tester.tap(find.byKey(const ValueKey('plan-redo')));
       await settle(tester);
       expect(await setElements(), hasLength(2));
 
       // Seleccionar el primer tramo, duplicarlo y borrar la copia.
-      await tester.tapAt(origin + const Offset(350, 200));
+      // Al terminar, el aviso de dibujo se va y la planta sube: se vuelve a
+      // medir dónde está.
+      final top = tester.getTopLeft(canvas);
+      await tester.tapAt(top + const Offset(350, 200));
       await settle(tester);
       expect(find.textContaining('Longitud: 6.00 m'), findsOneWidget);
       await tester.tap(find.text('Duplicar'));
@@ -823,7 +1015,7 @@ void main() {
       walls = await setElements();
       expect(walls, hasLength(3));
       expect(PlanSegment.start(walls[2]), const Offset(230, 230));
-      await tester.tap(find.text('Eliminar'));
+      await tester.tap(find.text('Borrar'));
       await settle(tester);
       expect(await setElements(), hasLength(2));
       expect(tester.takeException(), isNull);
@@ -873,6 +1065,18 @@ void main() {
         ),
       );
       await settle(tester);
+      // La barra de capas se desplaza: en el estudio, la planta comparte
+      // la pantalla con el 3D.
+      await tester.scrollUntilVisible(
+        find.byTooltip('Zona del set'),
+        200,
+        scrollable: find
+            .ancestor(
+              of: find.byKey(const ValueKey('plan-open-stage')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.tap(find.byTooltip('Zona del set'));
       await settle(tester);
       await tester.tap(find.text('Mover o redimensionar la zona'));
@@ -984,9 +1188,31 @@ void main() {
       expect(find.text('Exposición'), findsOneWidget);
       expect(find.text('Diafragma de trabajo'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Mapa de exposición'));
+      // Falso color está en el menú Ver (UI.8).
+      Future<void> openView() async {
+        final more = find.byKey(const ValueKey('stage-more'));
+        if (more.evaluate().isNotEmpty) {
+          await tester.tap(more);
+          await settle(tester);
+        }
+        await tester.tap(find.byKey(const ValueKey('stage-menu-view')));
+        await settle(tester);
+      }
+
+      await openView();
+      await tester.tap(
+        find.byKey(const ValueKey('stage-view-falsecolor')).first,
+      );
       await settle(tester);
-      expect(find.byTooltip('Volver a los haces de luz'), findsOneWidget);
+      await openView();
+      expect(
+        tester
+            .widget<CheckboxMenuButton>(
+              find.byKey(const ValueKey('stage-view-falsecolor')).first,
+            )
+            .value,
+        isTrue,
+      );
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());

@@ -8,11 +8,13 @@ import '../../core/theme/app_layout.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import 'camera_plan_editor.dart';
+import 'rig/stage_workspace.dart';
 import 'floor_plan_scope.dart';
 import 'plan_data.dart';
-import 'plan_scene_board.dart' show PlanShotCameraBadges;
 import 'plan_set_summary.dart';
 import 'plan_strip_link.dart';
+import 'shot_frame_card.dart';
+import 'light_overrides.dart';
 import 'shot_cover.dart';
 import 'plan_target.dart';
 import 'plan_thumbnail.dart';
@@ -45,8 +47,12 @@ class PlanWorkspaceScreen extends ConsumerStatefulWidget {
     required int projectId,
     required PlanTarget target,
     bool lookThrough = false,
+    StageWorkspace? workspace,
   }) {
-    CameraPlanEditor.openStageOnNextLoad(lookThrough: lookThrough);
+    CameraPlanEditor.openStageOnNextLoad(
+      lookThrough: lookThrough,
+      workspace: workspace,
+    );
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) =>
@@ -788,10 +794,10 @@ class PlanShotStrip extends StatelessWidget {
         onOpen(PlanTarget.shot(shots[i].id, data.shotLabel(shots[i])));
     final camera = inSet ? link?.camera : null;
     return Container(
-      height: 84,
+      height: 98,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.sm,
-        vertical: 6,
+        vertical: 7,
       ),
       decoration: BoxDecoration(
         color: palette.surface,
@@ -1072,107 +1078,41 @@ class _StripShotCard extends StatelessWidget {
       if (shot.lens?.isNotEmpty == true) shot.lens!,
       if (shot.movement?.isNotEmpty == true) shot.movement!,
     ].join(' · ');
-    final border = linked
-        ? palette.success
-        : selected
-        ? palette.accent
-        : palette.border;
-    final card = Opacity(
-      opacity: dimmed ? 0.5 : 1,
-      child: Material(
-        color: palette.surfaceElevated,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: border, width: linked || selected ? 2 : 0.6),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            width: 200,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 72,
-                  height: double.infinity,
-                  child:
-                      shotCoverThumbnail(shot, cacheWidth: 200) ??
-                      ColoredBox(
-                        color: palette.background,
-                        child: Icon(
-                          Icons.videocam_outlined,
-                          color: palette.textTertiary,
-                        ),
-                      ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(tag, style: AppTypography.label(palette)),
-                      if (type.isNotEmpty)
-                        Text(
-                          type,
-                          style: AppTypography.caption(
-                            palette,
-                          ).copyWith(fontSize: 10),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      Row(
-                        children: [
-                          Flexible(
-                            child: PlanShotCameraBadges(
-                              cameras: data.camerasOfShot(shot),
-                            ),
-                          ),
-                          if (onToggleLink != null)
-                            InkWell(
-                              key: ValueKey('strip-link-${shot.id}'),
-                              onTap: onToggleLink,
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 3),
-                                child: Text(
-                                  linked ? 'Desvincular' : 'Vincular',
-                                  style: TextStyle(
-                                    color: linked
-                                        ? palette.success
-                                        : palette.accent,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          if (onAddCamera != null)
-                            InkWell(
-                              key: ValueKey('strip-add-camera-${shot.id}'),
-                              onTap: onAddCamera,
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 3),
-                                child: Text(
-                                  '+ cámara',
-                                  style: TextStyle(
-                                    color: palette.accent,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 4),
-              ],
-            ),
+    final card = ShotFrameCard(
+      tag: tag,
+      title: shotTitleOf(shot),
+      details: type,
+      cameras: data.camerasOfShot(shot),
+      image:
+          shotCoverThumbnail(shot, cacheWidth: 360) ??
+          PlanThumbnail(
+            elements: [...data.lightOfShot(shot), ...data.ownOfShot(shot)],
+            inherited: data.baseOfShot(shot),
+            focus: data.zoneOf(data.set(data.scene(shot.sceneId)?.locationId)),
+            emptyIcon: Icons.videocam_outlined,
           ),
-        ),
-      ),
+      selected: selected,
+      linked: linked,
+      dimmed: dimmed,
+      hasLight: LightOverrides.decode(shot.lightOverridesJson).isNotEmpty,
+      onTap: onTap,
+      width: 150,
+      height: 84,
+      actions: [
+        if (onToggleLink != null)
+          ShotFrameAction(
+            key: ValueKey('strip-link-${shot.id}'),
+            label: linked ? 'Desvincular' : 'Vincular',
+            color: linked ? palette.success : palette.accent,
+            onTap: onToggleLink!,
+          ),
+        if (onAddCamera != null)
+          ShotFrameAction(
+            key: ValueKey('strip-add-camera-${shot.id}'),
+            label: '+ cámara',
+            onTap: onAddCamera!,
+          ),
+      ],
     );
     if (!draggable) return card;
     return Draggable<PlanStripShot>(

@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:crypto/crypto.dart';
 
+import '../plan_lens_coverage.dart';
 import '../plan_marks.dart';
 import '../camera_plan_constants.dart';
 import '../camera_plan_element_model.dart';
@@ -13,15 +14,26 @@ import '../set_environment.dart';
 import '../light/light_scene.dart';
 import '../plan_category.dart';
 import '../../unreal_link/unreal_asset_ref.dart';
+import '../../unreal_link/unreal_library.dart';
 import '../light/plan_grip.dart';
 import '../camera_aim.dart';
 import '../light/meter.dart';
 import '../light/plan_light.dart';
 import '../light/surfaces.dart';
 import '../light/wall_mount.dart';
+import '../arch/arch_material.dart';
+import '../arch/photo_texture.dart';
+import '../arch/arch_solid.dart';
+import '../arch/arch_stair.dart';
+import '../arch/arch_sweep.dart';
+import '../arch/arch_terrain.dart';
+import '../arch/wall_faces.dart';
+import '../arch/wall_joints.dart';
+import '../plan_classes.dart';
 import '../light_beam.dart';
 import '../light_overrides.dart';
 import '../plan_opening.dart';
+import '../plan_seats.dart';
 import '../plan_segment.dart';
 import '../plan_street.dart';
 import '../prop_box.dart';
@@ -75,6 +87,8 @@ class PlanScene3d {
       final uid = LightOverrides.uidOf(el);
       if (recipe != null && uid != null) halls[uid] = (el, recipe);
     }
+    // Las esquinas de las paredes, unidas (AM.4).
+    final joints = WallJoints.of(elements, mpu);
     // Altura de la cubierta de una nave en un punto del lienzo.
     double? roofAt(String? hallUid, Offset canvas) {
       final h = halls[hallUid];
@@ -89,7 +103,9 @@ class PlanScene3d {
       'name': ?name,
       // Colores por categoría: los mismos que en la planta 2D.
       'palette': PlanCategory.palette,
-      if (ambient != null && ambient.hasSun && !(environment?.isStudio ?? false))
+      if (ambient != null &&
+          ambient.hasSun &&
+          !(environment?.isStudio ?? false))
         'sun': _sun(ambient),
       'environment': ?environment?.toScene(),
       if (ambient != null && ambient.hasFog)
@@ -119,17 +135,30 @@ class PlanScene3d {
     final scans = <Map<String, dynamic>>[];
     final cameras = <Map<String, dynamic>>[];
     final props = <Map<String, dynamic>>[];
+    final solids = <Map<String, dynamic>>[];
+    final stairs = <Map<String, dynamic>>[];
+    final sweeps = <Map<String, dynamic>>[];
+    final terrains = <Map<String, dynamic>>[];
 
     // Techos de los recintos, solo si alguna luz cuelga sin altura propia.
-    List<SceneRoom>? rooms;
-    double? ceilingAt(Offset p) {
-      rooms ??= LightScene.from(
-        elements,
-        metersPerUnit: mpu,
-        ambient: ambient,
-      ).rooms;
-      return LightScene.ceilingAt(rooms!, p);
-    }
+    LightScene? lit;
+    LightScene litScene() =>
+        lit ??= LightScene.from(elements, metersPerUnit: mpu, ambient: ambient);
+    double? ceilingAt(Offset p) => LightScene.ceilingAt(litScene().rooms, p);
+    // La cota del terreno (AM.7) o de una colina: muebles, personas y
+    // cámaras se apoyan en ella, como en la luz.
+    final hilly = elements.any(
+      (e) => ArchTerrain.isTerrain(e) || e.propType == PropType.hill,
+    );
+    double groundAt(Offset p) => hilly ? litScene().groundAt(p) : 0;
+
+    // El alto de cada asiento, para sentar a quien está en él (F6.1.9b).
+    final seatH = <String, double>{
+      for (final el in elements)
+        if (PlanSeats.isSeat(el))
+          if (LightOverrides.uidOf(el) case final u?)
+            u: PlanSeats.seatHeightM(el),
+    };
 
     for (final (i, el) in elements.indexed) {
       final level = PlanLevel.of(el);
@@ -145,6 +174,13 @@ class PlanScene3d {
           surfaces.add({
             'id': '$uid:${band.kind}${surfaces.length}',
             'kind': band.kind,
+            'cls': PlanClass.architecture.name,
+            'mat': ArchMaterials.streetMat(
+              el,
+              band.kind == 'road'
+                  ? ArchMaterials.roadKey
+                  : ArchMaterials.walkKey,
+            ),
             'outline': [for (final p in band.outline) xy(p)],
             'z0': level,
             'top': _r(band.topM),
@@ -171,7 +207,31 @@ class PlanScene3d {
       }
       if (PlanSegment.isSegment(el)) {
         if (PlanSegment.kind(el) != PlanSegment.kindWall) continue;
-        walls.add(_wall(el, uid, openings, mpu, level, xy, roofAt));
+        walls.add({
+          ..._wall(
+            el,
+            uid,
+            openings,
+            mpu,
+            level,
+            xy,
+            roofAt,
+            joint: joints[el],
+          ),
+          ...?_linked(el),
+        });
+        continue;
+      }
+      // Una pared suelta de las de antes (un sello de tamaño fijo): la luz
+      // ya la tenía en cuenta; ahora también el 3D y Unreal (AM.4).
+      if (el.type == ElementType.wall &&
+          !PlanOpening.isOpening(el) &&
+          el.architectureType == ArchitectureType.wall) {
+        final (a, b) = LightScene.legacyWallSpan(el);
+        walls.add({
+          ..._wall(el, uid, openings, mpu, level, xy, roofAt, points: [a, b]),
+          ...?_linked(el),
+        });
         continue;
       }
       switch (RigTypeCodec.of(el)) {
@@ -183,11 +243,16 @@ class PlanScene3d {
             'at': xy(el.position),
             'z0': level,
             'shape': PlanPillar.isRound(el) ? 'round' : 'square',
+            // Un pilar cuadrado gira con el elemento (AM.4).
+            if (!PlanPillar.isRound(el) && el.rotation != 0)
+              'rotDeg': _r(el.rotation),
+            'cls': PlanClass.of(el).name,
             'sizeM': PlanPillar.sizeM(el),
             'heightM': _r(
               roofAt(PlanHall.hallUidOf(el), el.position) ??
                   PlanPillar.heightM(el),
             ),
+            ...?_linked(el),
           });
         case RigType.truss:
           trusses.add({
@@ -229,21 +294,151 @@ class PlanScene3d {
               'scale': PlanScan.scale(el),
             });
           }
-        case RigType.hall || null:
+        case RigType.slab || RigType.volume:
+          // Forjado o volumen (AM.2): su contorno estirado de su cota de
+          // abajo a la de arriba, con su material.
+          solids.add({
+            'id': uid,
+            'name': el.displayLabel,
+            'cat': PlanCategory.of(el).name,
+            'cls': PlanClass.of(el).name,
+            'kind': RigTypeCodec.of(el)!.name,
+            'outline': [for (final p in ArchSolid.outline(el, mpu)) xy(p)],
+            if (ArchSolid.holes(el, mpu) case final hs when hs.isNotEmpty)
+              'holes': [
+                for (final h in hs) [for (final p in h) xy(p)],
+              ],
+            'z0': _r(level + ArchSolid.bottomM(el)),
+            'z1': _r(level + ArchSolid.topM(el)),
+            'mat': ArchSolid.material(el).id,
+            if (PhotoTexture.fileOf(el) case final photo?) 'photo': photo,
+            ...?_solidRoof(el, mpu, level, xy),
+            ...?_linked(el),
+          });
+        case RigType.stair:
+          // Escalera o rampa (AM.6): la malla de sus peldaños, ya en
+          // metros del mundo.
+          final local = ArchStair.mesh(el);
+          final tris = <double>[];
+          for (var k = 0; k + 2 < local.length; k += 3) {
+            tris
+              ..addAll(
+                xy(ArchStair.toCanvas(el, Offset(local[k], local[k + 1]), mpu)),
+              )
+              ..add(_r(level + local[k + 2]));
+          }
+          stairs.add({
+            'id': uid,
+            'name': el.displayLabel,
+            'cat': PlanCategory.of(el).name,
+            'cls': PlanClass.of(el).name,
+            'shape': ArchStair.shape(el).name,
+            'mat': ArchStair.material(el).id,
+            'tris': tris,
+            ...?_linked(el),
+          });
+          // Su barandilla, de metal: otra pieza para Unreal.
+          final rail = ArchStair.railMesh(el);
+          if (rail.isNotEmpty) {
+            stairs.add({
+              'id': uid,
+              'uid': '$uid:rail',
+              'name': '${el.displayLabel} · barandilla',
+              'cat': PlanCategory.of(el).name,
+              'cls': PlanClass.of(el).name,
+              'shape': 'rail',
+              'mat': ArchStair.railMat,
+              'tris': [
+                for (var k = 0; k + 2 < rail.length; k += 3) ...[
+                  ...xy(
+                    ArchStair.toCanvas(el, Offset(rail[k], rail[k + 1]), mpu),
+                  ),
+                  _r(level + rail[k + 2]),
+                ],
+              ],
+            });
+          }
+        case RigType.sweep:
+          // Barrido (AM.5): una malla por material, cada una con su
+          // nombre de pieza para Unreal (`uid:material`).
+          for (final MapEntry(key: mat, value: local) in ArchSweep.mesh(
+            el,
+            mpu,
+          ).entries) {
+            final tris = <double>[];
+            for (var k = 0; k + 2 < local.length; k += 3) {
+              tris
+                ..addAll(xy(Offset(local[k], local[k + 1])))
+                ..add(_r(level + local[k + 2]));
+            }
+            sweeps.add({
+              'id': uid,
+              'uid': '$uid:$mat',
+              'name': el.displayLabel,
+              'cat': PlanCategory.of(el).name,
+              'cls': PlanClass.of(el).name,
+              'kind': ArchSweep.kind(el).name,
+              'mat': mat,
+              'tris': tris,
+            });
+          }
+        case RigType.terrain:
+          // Terreno (AM.7): una malla lisa por material y el agua, cada
+          // una con su nombre de pieza para Unreal (`uid:material`).
+          for (final MapEntry(key: mat, value: m) in ArchTerrain.mesh(
+            el,
+            mpu,
+          ).entries) {
+            final tris = <double>[];
+            for (var k = 0; k + 2 < m.tris.length; k += 3) {
+              tris
+                ..addAll(xy(Offset(m.tris[k], m.tris[k + 1])))
+                ..add(_r(level + m.tris[k + 2]));
+            }
+            terrains.add({
+              'id': uid,
+              'uid': '$uid:$mat',
+              'name': el.displayLabel,
+              'cat': PlanCategory.of(el).name,
+              'cls': PlanClass.of(el).name,
+              'mat': mat,
+              'water': mat == ArchTerrain.waterMat,
+              'tris': tris,
+              // Como las posiciones: la y de la planta, hacia el norte.
+              'norms': [
+                for (var k = 0; k + 2 < m.normals.length; k += 3) ...[
+                  _r(m.normals[k]),
+                  _r(-m.normals[k + 1]),
+                  _r(m.normals[k + 2]),
+                ],
+              ],
+            });
+          }
+        case RigType.hall || RigType.section || RigType.recipe || null:
           break;
       }
       switch (el.type) {
         case ElementType.light:
-          final f = _fixture(el, uid, mpu, level, xy, ceilingAt);
+          final f = _fixture(
+            el,
+            uid,
+            mpu,
+            level + groundAt(el.position),
+            xy,
+            ceilingAt,
+          );
           if (f != null) fixtures.add(f);
-        case ElementType.prop when furniture.contains(el.propType):
+        // Una pieza de rigging o de arquitectura (truss, nave, volumen…) no
+        // es atrezzo, aunque su etiqueta se lea como «rectángulo».
+        case ElementType.prop
+            when furniture.contains(el.propType) && RigTypeCodec.of(el) == null:
           props.add({
             'id': uid,
             'name': el.customName ?? el.propType!.label,
             'cat': PlanCategory.of(el).name,
             'type': el.propType!.name,
             'at': xy(el.position),
-            'z0': level,
+            'z0': _r(level + groundAt(el.position)),
             'yawDeg': el.rotation,
             'sizeM': _r(LightScene.propSizeM(el)),
             'widthM': _r(LightScene.furnitureSizeM(el).width),
@@ -275,10 +470,17 @@ class PlanScene3d {
             'name': el.label ?? 'Actor',
             'cat': PlanCategory.of(el).name,
             'at': xy(el.position),
-            'z0': level,
+            'z0': _r(level + groundAt(el.position)),
             'yawDeg': _r(el.rotation),
             'pose': PlanMarks.pose(el),
             'heightM': _r(PlanMarks.heightM(el)),
+            // Hacia dónde mira (como la cámara) y el alto de su asiento.
+            'dir': [
+              _r(math.sin(el.rotation * math.pi / 180)),
+              _r(math.cos(el.rotation * math.pi / 180)),
+            ],
+            if (PlanSeats.of(el) case final s?)
+              if (seatH[s.uid] case final h?) 'seatM': h,
           });
         case ElementType.camera:
           final rad = el.rotation * math.pi / 180;
@@ -290,7 +492,7 @@ class PlanScene3d {
             'cat': PlanCategory.of(el).name,
             'lens': ?el.lens,
             'at': xy(el.position),
-            'z0': level,
+            'z0': _r(level + groundAt(el.position)),
             // Altura del objetivo: la guardada o la de cámara en mano.
             'z': _r(CameraAim.heightM(el)),
             'dir': [_r(math.sin(rad)), _r(math.cos(rad))],
@@ -299,8 +501,22 @@ class PlanScene3d {
             'rollDeg': CameraAim.rollDeg(el),
             'focusM': _r(CameraAim.focusM(el, elements, mpu)),
             // Su exposición: la misma que usa el fotómetro.
-            'iso': CameraExposure.settingsOf(el).iso,
+            // Sin ISO propio, el que expone la escena (el nativo del equipo
+            // o el de Ajustes).
+            'iso':
+                (el.props[CameraExposure.isoKey] as num?)?.toDouble() ??
+                exposure?.iso ??
+                CameraExposure.settingsOf(el).iso,
             'shutterS': CameraExposure.settingsOf(el).exposureTime,
+            // Para los datos del visor (como el de una ARRI).
+            'fps':
+                (el.props[CameraExposure.fpsKey] as num?)?.toDouble() ??
+                exposure?.fps ??
+                24,
+            'shutterDeg':
+                (el.props[CameraExposure.shutterKey] as num?)?.toDouble() ??
+                exposure?.shutterDeg ??
+                180,
             'nd': CameraExposure.settingsOf(el).ndStops,
             'tStop': CameraExposure.stopOf(el),
             'hfovDeg': _r(
@@ -313,6 +529,13 @@ class PlanScene3d {
             'sensorMm': sensorMm,
             'sensorHeightMm': ?(el.props['sensorHeightMm'] as num?)?.toDouble(),
             'squeeze': ?(el.props[kLensSqueezeKey] as num?)?.toDouble(),
+            // La cobertura de la lente (UI.14): su círculo y el modo.
+            'imageCircleMm': ?PlanLensCoverage.circleOf(el),
+            'sensorMode': ?(el.props[PlanLensCoverage.modeKey] as String?),
+            // El sensor entero, si el modo recorta, y lo que graba (UI.16).
+            if (PlanLensCoverage.fullSensorOf(el) case (final fw, final fh))
+              'sensorFull': [_r(fw), _r(fh)],
+            'modePx': ?(el.props[PlanLensCoverage.pixelsKey] as String?),
             'asset': ?UnrealAssetRef.of(el)?.toPayload(),
           });
         default:
@@ -322,6 +545,10 @@ class PlanScene3d {
     out
       ..['walls'] = walls
       ..['surfaces'] = surfaces
+      ..['solids'] = solids
+      ..['stairs'] = stairs
+      ..['sweeps'] = sweeps
+      ..['terrains'] = terrains
       ..['drapes'] = drapes
       ..['pillars'] = pillars
       ..['trusses'] = trusses
@@ -337,10 +564,77 @@ class PlanScene3d {
       ]
       ..['soft'] = _softSources(elements, mpu, ambient, xy)
       ..['assets'] = [
-        for (final (i, el) in elements.indexed)
-          ?_asset(el, idOf(el, i), mpu),
+        for (final (i, el) in elements.indexed) ?_asset(el, idOf(el, i), mpu),
       ];
+    out['materials'] = materialsOf(out);
     return out;
+  }
+
+  /// La cubierta de un volumen (AM.3): el alero, su material y la malla
+  /// ya en metros del mundo (cubierta y hastiales), en triángulos.
+  static Map<String, dynamic>? _solidRoof(
+    PlanElement el,
+    double mpu,
+    double level,
+    List<double> Function(Offset) xy,
+  ) {
+    final roof = ArchSolid.roof(el);
+    if (roof == null) return null;
+    final eave = level + ArchSolid.heightM(el);
+    final mesh = roof.mesh(ArchSolid.outlineM(el));
+    List<double> world(List<double> local) {
+      final out = <double>[];
+      for (var i = 0; i + 2 < local.length; i += 3) {
+        out
+          ..addAll(
+            xy(ArchSolid.toCanvas(el, Offset(local[i], local[i + 1]), mpu)),
+          )
+          ..add(_r(eave + local[i + 2]));
+      }
+      return out;
+    }
+
+    return {
+      'eave': _r(eave),
+      'roof': roof.kind.name,
+      'roofMat': (ArchMaterials.byId(roof.mat) ?? ArchSolid.material(el)).id,
+      'roofTris': world(mesh.roof),
+      'gableTris': world(mesh.gables),
+    };
+  }
+
+  /// Los materiales de la biblioteca (AM.1) que usa la escena, por `id`:
+  /// el visor y el glTF de Unreal los construyen una vez.
+  static Map<String, dynamic> materialsOf(Map<String, dynamic> scene) {
+    final used = <String>{};
+    for (final k in const [
+      'walls',
+      'surfaces',
+      'drapes',
+      'halls',
+      'solids',
+      'stairs',
+      'sweeps',
+      'terrains',
+    ]) {
+      for (final item in (scene[k] as List?) ?? const []) {
+        if (item is! Map) continue;
+        for (final key in const ['mat', 'matB', 'floorMat', 'roofMat']) {
+          if (item[key] case final String id) used.add(id);
+        }
+      }
+    }
+    final links = UnrealLibrary.instance.materialPaths;
+    return {
+      for (final id in used.toList()..sort())
+        if (ArchMaterials.byId(id) case final m?)
+          id: {
+            ...m.toScene(),
+            // AM.U2: en Unreal lo hace este material de Fab, Megascans o
+            // del proyecto.
+            'unreal': ?links[id],
+          },
+    };
   }
 
   /// Un negro, corte, rebote, marco o palio como panel a su tamaño (F6.22.2):
@@ -395,7 +689,11 @@ class PlanScene3d {
               el.lightType == LightType.bounce),
     );
     if (!hasCloth) return const [];
-    final scene = LightScene.from(elements, metersPerUnit: mpu, ambient: ambient);
+    final scene = LightScene.from(
+      elements,
+      metersPerUnit: mpu,
+      ambient: ambient,
+    );
     final out = <Map<String, dynamic>>[];
     final count = <String, int>{};
     for (final light in scene.lights) {
@@ -442,7 +740,9 @@ class PlanScene3d {
     if (ref == null) return null;
     if (el.type == ElementType.camera ||
         (el.type == ElementType.light && LightBeam.emits(el.lightType)) ||
-        (el.type == ElementType.prop && furniture.contains(el.propType))) {
+        (el.type == ElementType.prop &&
+            furniture.contains(el.propType) &&
+            RigTypeCodec.of(el) == null)) {
       return null;
     }
     var at = el.position;
@@ -454,6 +754,18 @@ class PlanScene3d {
     } else if (PlanTruss.isTruss(el)) {
       from = PlanTruss.start(el);
       to = PlanTruss.end(el);
+    } else if (PlanOpening.isOpening(el)) {
+      // Una puerta o una ventana: a lo largo de su pared.
+      (from, to) = PlanOpening.span(el);
+    } else if (ArchSolid.isSolid(el) && ArchSolid.outlineM(el).isNotEmpty) {
+      // Un volumen: en el centro de su caja, no en su punto de anclaje.
+      final pts = ArchSolid.outlineM(el);
+      final xs = pts.map((p) => p.dx), ys = pts.map((p) => p.dy);
+      final c = Offset(
+        (xs.reduce(math.max) + xs.reduce(math.min)) / 2,
+        (ys.reduce(math.max) + ys.reduce(math.min)) / 2,
+      );
+      at = ArchSolid.toCanvas(el, c, mpu);
     }
     if (from != null && to != null) {
       at = (from + to) / 2;
@@ -462,16 +774,70 @@ class PlanScene3d {
       // con la y al revés que el lienzo.
       yaw = (math.atan2(d.dx, -d.dy) * 180 / math.pi + 360) % 360;
     }
+    final fit = UnrealAssetRef.fits(el) ? fitOf(el, mpu) : null;
     return {
       'id': uid,
       'name': el.displayLabel,
       'cat': PlanCategory.of(el).name,
       'at': [_r(at.dx * mpu), _r(-at.dy * mpu)],
-      'z0': PlanLevel.of(el),
+      'z0': _r(PlanLevel.of(el) + (fit?.zM ?? 0)),
       'yawDeg': _r(yaw),
       if (from != null && to != null) 'lengthM': _r((to - from).distance * mpu),
+      // AM.U2: el asset se ajusta a las medidas de la pieza.
+      if (fit != null) 'fitM': [for (final v in fit.sizeM) _r(v)],
       'asset': ref.toPayload(),
     };
+  }
+
+  /// Una pieza que en Unreal hace un asset (AM.U2): IRIS la sigue
+  /// dibujando, pero no va en la estructura, para que no salga dos veces.
+  static Map<String, dynamic>? _linked(PlanElement el) =>
+      UnrealAssetRef.has(el) ? const {'linked': true} : null;
+
+  /// Las medidas a las que se ajusta en Unreal el asset de una pieza de
+  /// arquitectura (AM.U2), en metros y en los ejes de la pieza: a lo largo
+  /// de hacia donde mira (en un tramo, su largo), de lado y en alto; un 0
+  /// deja ese eje a su tamaño. `zM`: a qué altura sobre su nivel empieza.
+  /// `null` si la pieza no tiene medidas a las que ajustarse.
+  static ({List<double> sizeM, double zM})? fitOf(PlanElement el, double mpu) {
+    if (PlanOpening.isOpening(el)) {
+      final sill = PlanOpening.sill(el);
+      return (
+        sizeM: [
+          PlanOpening.width(el) * mpu,
+          0,
+          math.max(0.1, PlanOpening.head(el) - sill),
+        ],
+        zM: sill,
+      );
+    }
+    if (PlanSegment.isSegment(el) &&
+        PlanSegment.kind(el) == PlanSegment.kindWall) {
+      final from = PlanSegment.pointAt(el, 0), to = PlanSegment.pointAt(el, 1);
+      return (
+        sizeM: [
+          (to - from).distance * mpu,
+          PlanSegment.thicknessM(el),
+          PlanSegment.maxTopM(el) ?? PlanSegment.heightM(el) ?? defaultWallM,
+        ],
+        zM: 0,
+      );
+    }
+    if (PlanPillar.isPillar(el)) {
+      final s = PlanPillar.sizeM(el);
+      return (sizeM: [s, s, PlanPillar.heightM(el)], zM: 0);
+    }
+    if (ArchSolid.isSolid(el)) {
+      final s = ArchSolid.sizeM(el);
+      if (s.isEmpty) return null;
+      // Con giro 0 la pieza mira hacia arriba de la planta: su fondo va a
+      // lo largo de hacia donde mira.
+      return (
+        sizeM: [s.height, s.width, ArchSolid.topM(el) - ArchSolid.bottomM(el)],
+        zM: ArchSolid.bottomM(el),
+      );
+    }
+    return null;
   }
 
   /// El atrezzo que tiene cuerpo (lo demás de [PropType] son colinas,
@@ -498,12 +864,65 @@ class PlanScene3d {
   static String idOf(PlanElement el, int index) =>
       LightOverrides.uidOf(el) ?? 'n$index';
 
+  /// La pose de un actor o una cámara para la animación del visor (UI.14):
+  /// dónde está y hacia dónde mira, como en la escena.
+  static Map<String, Object> poseOf(
+    PlanElement posed,
+    String id,
+    double metersPerUnit,
+  ) => {
+    'id': id,
+    'at': [
+      _r(posed.position.dx * metersPerUnit),
+      _r(-posed.position.dy * metersPerUnit),
+    ],
+    'dir': [
+      _r(math.sin(posed.rotation * math.pi / 180)),
+      _r(math.cos(posed.rotation * math.pi / 180)),
+    ],
+  };
+
   // ── Del 3D a la planta ──────────────────────────────────────────────────
 
   /// Un desplazamiento del 3D (metros, y al revés que el lienzo) en
   /// unidades del lienzo.
   static Offset canvasDelta(double dx, double dy, double metersPerUnit) =>
       Offset(dx / metersPerUnit, -dy / metersPerUnit);
+
+  /// La cámara pilotada desde su visor en el 3D (ST.4): [x] e [y] en metros
+  /// del 3D, [h] la altura del objetivo sobre su suelo, el rumbo como el
+  /// giro de la planta (0 al norte) y la inclinación. Su recorrido, si
+  /// tiene, la acompaña. Devuelve si ha cambiado algo.
+  static bool applyCamPose(
+    PlanElement el, {
+    required double x,
+    required double y,
+    required double h,
+    required double yawDeg,
+    required double tiltDeg,
+    required double metersPerUnit,
+  }) {
+    if (el.type != ElementType.camera) return false;
+    double r(double v, int digits) => double.parse(v.toStringAsFixed(digits));
+    final to = Offset(x / metersPerUnit, -y / metersPerUnit);
+    final delta = to - el.position;
+    final yaw = r((yawDeg % 360 + 360) % 360, 2);
+    final height = r(h.clamp(0.05, 60.0), 3);
+    final tilt = r(tiltDeg.clamp(-90.0, 90.0), 2);
+    final same =
+        delta.distance * metersPerUnit < 0.005 &&
+        (yaw - el.rotation).abs() < 0.05 &&
+        (height - CameraAim.heightM(el)).abs() < 0.005 &&
+        (tilt - CameraAim.tiltDeg(el)).abs() < 0.05;
+    if (same) return false;
+    el
+      ..position = to
+      ..rotation = yaw
+      ..pathPoints = [for (final p in el.pathPoints) p + delta];
+    el.props[PlanLight.heightKey] = height;
+    el.props[CameraAim.tiltKey] = tilt;
+    return true;
+  }
 
   /// Mueve un elemento lo que se ha arrastrado en el 3D. Un motor o una
   /// torre se quedan en su truss: se deslizan a lo largo de él. Devuelve si
@@ -547,7 +966,18 @@ class PlanScene3d {
   /// pilares, truss, rigging y naves. Mover un foco o una cámara no la
   /// cambia; mover una pared, sí. `null` si no hay estructura.
   static String? structureKey(Map<String, dynamic> scene) {
-    const kinds = ['walls', 'drapes', 'pillars', 'trusses', 'rigging', 'halls'];
+    const kinds = [
+      'walls',
+      'drapes',
+      'pillars',
+      'trusses',
+      'rigging',
+      'halls',
+      'solids',
+      'stairs',
+      'sweeps',
+      'terrains',
+    ];
     final parts = {
       for (final k in kinds)
         if ((scene[k] as List?)?.isNotEmpty ?? false) k: scene[k],
@@ -656,6 +1086,15 @@ class PlanScene3d {
     List<double> m(Offset p) => [_r(origin.dx + p.dx), _r(-(origin.dy + p.dy))];
     return {
       'id': uid,
+      'cls': PlanClass.architecture.name,
+      'floorMat':
+          ArchMaterials.byId(
+            el.props[ArchMaterials.hallFloorKey] as String?,
+          )?.id ??
+          ArchMaterials.defaultHallFloor,
+      if (ArchMaterials.byId(el.props[ArchMaterials.hallRoofKey] as String?)
+          case final roof? when r.roof != HallRoof.tensile)
+        'roofMat': roof.id,
       'z0': r.levelM,
       'eaveM': r.eaveM,
       'roof': r.roof.name,
@@ -685,11 +1124,16 @@ class PlanScene3d {
     double? heightM,
     double? thickM,
     String? name,
+    WallOutline? joint,
   }) {
     final steps = PlanSegment.curve(el) == 0 ? 1 : 16;
-    final pts =
-        points ??
-        [for (var k = 0; k <= steps; k++) PlanSegment.pointAt(el, k / steps)];
+    // Perfil propio (AM.4): un punto más en el pico del hastial.
+    final profiled = points == null && PlanSegment.hasProfile(el);
+    final ts = <double>{
+      for (var k = 0; k <= steps; k++) k / steps,
+      if (profiled) ...PlanSegment.profileTs(el),
+    }.toList()..sort();
+    final pts = points ?? [for (final t in ts) PlanSegment.pointAt(el, t)];
     final cum = <double>[0];
     for (var k = 1; k < pts.length; k++) {
       cum.add(cum.last + (pts[k] - pts[k - 1]).distance);
@@ -697,11 +1141,16 @@ class PlanScene3d {
     final hallUid = PlanHall.hallUidOf(el);
     final fixed =
         heightM ?? (el.props[PlanPillar.heightKey] as num?)?.toDouble();
-    final tops = [
-      for (final p in pts) _r(roofAt(hallUid, p) ?? fixed ?? defaultWallM),
-    ];
+    final tops = profiled
+        ? [for (final t in ts) _r(PlanSegment.topAtM(el, t)!)]
+        : [
+            for (final p in pts)
+              _r(roofAt(hallUid, p) ?? fixed ?? defaultWallM),
+          ];
     final holes = <Map<String, dynamic>>[];
     for (final o in openings) {
+      // Un hueco de otra planta (AM.8) no es de esta pared.
+      if ((PlanLevel.of(o) - level).abs() > 0.05) continue;
       // Dónde cae el centro del hueco sobre la pared.
       var best = double.infinity, along = 0.0;
       for (var k = 1; k < pts.length; k++) {
@@ -725,6 +1174,12 @@ class PlanScene3d {
         'to': _r(math.min(cum.last, along + half) * mpu),
         'sill': PlanOpening.sill(o),
         'head': PlanOpening.head(o),
+        // Arco (AM.4): la clave es `head`; arranca `rise` más abajo.
+        if (PlanOpening.arch(o) case final arch?) ...{
+          'arch': arch,
+          'rise': _r(PlanOpening.archRiseM(o, mpu)),
+        },
+        ...?_linked(o),
         'kind': PlanOpening.isWindow(o)
             ? 'window'
             : PlanOpening.isDoor(o)
@@ -755,10 +1210,25 @@ class PlanScene3d {
       'z0': level,
       'tops': tops,
       'thick': _r(thickM ?? PlanSegment.thicknessM(el)),
+      // Lo que se alarga cada cara en sus extremos para unirse a la pared
+      // vecina: [inicio izq., inicio der., final izq., final der.].
+      if (joint != null && joint.extendM.any((v) => v.abs() > 1e-4))
+        'ext': [for (final v in joint.extendM) _r(v)],
       'openings': holes,
+      // La foto de la localización enderezada sobre su cara (ST.2).
+      if (PhotoTexture.fileOf(el) case final photo?) 'photo': photo,
       // Solo si se le ha elegido material: sin él, el color neutro de siempre.
       if (el.props[LightScene.materialKey] case final String material)
         'rgb': SurfaceMaterial.byId(material, kWallMaterials).albedoRgb,
+      // El de la biblioteca (AM.1): textura y PBR en `materials`.
+      if (ArchMaterials.ofWall(el) case final m?) ...{
+        'mat': m.id,
+        'rgb': m.albedoRgb,
+      },
+      // La otra cara, de otro material (AM.4).
+      if (WallFaces.isTwoSided(el)) 'matB': WallFaces.back(el)!.id,
+      // Para Unreal (AM.U1): cada pieza, un actor con su clase y su `id`.
+      'cls': PlanClass.of(el).name,
     };
   }
 
@@ -779,6 +1249,8 @@ class PlanScene3d {
       'cat': PlanCategory.of(el).name,
       'z0': level,
       'material': mat.id,
+      'mat': 'drape-${mat.id}',
+      'cls': PlanClass.rigging.name,
       'color':
           '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
       'transmission': mat.transmission,
@@ -884,6 +1356,7 @@ class PlanScene3d {
       'pos': [p[0], p[1], _r(z)],
       'aim': [_r(p[0] + dx * t), _r(p[1] + dy * t), _r(z + dz * t)],
       'beamDeg': beam?.spread ?? 360,
+      'ies': ?PlanLight.iesCurveOf(el),
       'cct': beam?.cct ?? 3200,
       'rgb': ?beam?.rgb,
       'watts': ?light?.watts,

@@ -156,7 +156,7 @@ void main() {
   testWidgets('la guía lleva de los sets a los planos y abre su planta', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.physicalSize = const Size(2600, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -216,10 +216,10 @@ void main() {
 
     await tester.tap(find.text('Cocina · asociar planos'));
     await settle();
-    expect(find.text('Asociar planos a «Cocina»'), findsOneWidget);
+    expect(find.text('Vincular planos a «Cocina»'), findsOneWidget);
     await tester.tap(find.text('Plano 1'));
     await tester.pump();
-    await tester.tap(find.text('Asociar 1 plano'));
+    await tester.tap(find.text('Vincular 1 plano'));
     await settle();
 
     final camera = await tester.runAsync(
@@ -239,7 +239,7 @@ void main() {
 
   testWidgets('desde la guía se crea un set y se marca su zona en el plano '
       'maestro', (tester) async {
-    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.physicalSize = const Size(2600, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 

@@ -12,10 +12,18 @@ class IesProfile {
   /// Vatios de entrada; `null` si el archivo no los da.
   final double? inputWatts;
 
+  /// Cómo cae la luz desde el eje: intensidad relativa (0–1, media de los
+  /// planos) cada [curveStepDeg] grados, de 0 a 90. La usa el 3D para
+  /// pintar el haz tal como lo da el foco (ST.3).
+  final List<double> curve;
+
+  static const curveStepDeg = 2.5;
+
   const IesProfile({
     required this.peakCandela,
     required this.beamDeg,
     this.inputWatts,
+    this.curve = const [],
   });
 
   /// Lee el texto de un `.ies`, o lanza [FormatException].
@@ -78,7 +86,33 @@ class IesProfile {
       peakCandela: peak,
       beamDeg: widths.reduce((a, b) => a + b) / widths.length,
       inputWatts: watts > 0 ? watts : null,
+      curve: _curveOf(vertical, planes),
     );
+  }
+
+  /// La caída desde el eje, media de los planos, relativa a su máximo.
+  static List<double> _curveOf(List<double> angles, List<List<double>> planes) {
+    double at(List<double> values, double a) {
+      if (a <= angles.first) return values.first;
+      for (var i = 1; i < angles.length; i++) {
+        if (a <= angles[i]) {
+          final span = angles[i] - angles[i - 1];
+          final t = span == 0 ? 0.0 : (a - angles[i - 1]) / span;
+          return values[i - 1] + (values[i] - values[i - 1]) * t;
+        }
+      }
+      return 0;
+    }
+
+    final n = (90 / curveStepDeg).round() + 1;
+    final raw = [
+      for (var k = 0; k < n; k++)
+        planes.map((p) => at(p, k * curveStepDeg)).reduce((a, b) => a + b) /
+            planes.length,
+    ];
+    final top = raw.reduce(math.max);
+    if (top <= 0) return const [];
+    return [for (final v in raw) (v / top * 1000).round() / 1000];
   }
 
   /// Ancho a media intensidad de un plano. Si los ángulos empiezan en el

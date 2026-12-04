@@ -3,6 +3,12 @@ part of 'camera_plan_editor.dart';
 
 class _ElementPanel extends StatefulWidget {
   final AppPalette palette;
+
+  /// Ancho fijo junto a la planta; nulo, lo que le dé el dock.
+  final double? width;
+
+  /// Lo que va bajo el nombre (en el estudio, «Transformar»).
+  final Widget? header;
   final PlanElement element;
 
   /// Proyecto de la planta: dónde se guardan las miniaturas de Unreal.
@@ -72,8 +78,17 @@ class _ElementPanel extends StatefulWidget {
   /// actor (PL.4).
   final Map<String, String> followLabels;
 
+  /// De dónde cuelga un foco o qué posición es un truss (AR.4).
+  final String? mountLabel;
+
+  /// Todas las piezas de la planta: para poner un asset de Unreal a las
+  /// iguales (AM.U2).
+  final List<PlanElement> elements;
+
   const _ElementPanel({
     required this.palette,
+    this.width = 240,
+    this.header,
     required this.element,
     required this.projectId,
     required this.scopeNotice,
@@ -106,6 +121,8 @@ class _ElementPanel extends StatefulWidget {
     this.onLinkShots,
     this.linkedShots = 0,
     this.followLabels = const {},
+    this.mountLabel,
+    this.elements = const [],
   });
 
   @override
@@ -353,7 +370,10 @@ class _ElementPanelState extends State<_ElementPanel> {
     );
   }
 
+  /// El giro con deslizador y ±15°. En el estudio no se repite: ya está en
+  /// Transformar (UI.8).
   List<Widget> _rotationControls(AppPalette palette, PlanElement element) => [
+    if (widget.header == null || !PlanTransform.canRotate(element)) ...[
     Text('Rotación', style: AppTypography.caption(palette)),
     Row(
       children: [
@@ -402,6 +422,7 @@ class _ElementPanelState extends State<_ElementPanel> {
         palette,
       ).copyWith(color: palette.textTertiary, fontSize: 10),
     ),
+    ],
   ];
 
   @override
@@ -414,7 +435,7 @@ class _ElementPanelState extends State<_ElementPanel> {
     return Material(
       color: palette.surface,
       child: Container(
-        width: 240,
+        width: widget.width,
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -431,6 +452,8 @@ class _ElementPanelState extends State<_ElementPanel> {
                       style: AppTypography.titleMedium(palette),
                     ),
                     const SizedBox(height: AppSpacing.sm),
+                    // En el estudio, «Transformar» y las medidas (UI.3).
+                    if (widget.header case final header?) header,
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(AppSpacing.sm),
@@ -479,11 +502,35 @@ class _ElementPanelState extends State<_ElementPanel> {
                         onSubmitted: _commitName,
                         onTapOutside: (_) => _commitName(_nameCtrl.text),
                       ),
+                      if (widget.mountLabel case final mount?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.vertical_align_top,
+                                size: 14,
+                                color: palette.textTertiary,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  mount,
+                                  key: const ValueKey('element-mount-label'),
+                                  style: AppTypography.caption(
+                                    palette,
+                                  ).copyWith(color: palette.textSecondary),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       const SizedBox(height: AppSpacing.sm),
                     ],
                     // Su asset de Unreal (F6.20 B2), para cualquier tipo.
                     UnrealAssetTile(
                       element: element,
+                      elements: widget.elements,
                       link: UnrealLink.instance,
                       projectId: widget.projectId,
                       onChanged: () async => widget.onUpdate(),
@@ -1003,7 +1050,7 @@ class _ElementPanelState extends State<_ElementPanel> {
                   Icon(Icons.delete_outline, color: palette.error, size: 16),
                   const SizedBox(width: 8),
                   Text(
-                    'Eliminar',
+                    'Borrar',
                     style: AppTypography.bodyMedium(
                       palette,
                     ).copyWith(color: palette.error),

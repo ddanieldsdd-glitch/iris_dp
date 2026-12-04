@@ -162,6 +162,15 @@ class PlanLight {
   /// Fotometría del fabricante en varios haces: `[[haz, lux, metros], …]`.
   static const curveKey = 'photometryCurve';
 
+  /// La caída del haz de su archivo IES, cada 2,5° desde el eje (0–1).
+  static const iesCurveKey = 'iesCurve';
+
+  static List<double>? iesCurveOf(PlanElement el) {
+    final raw = el.props[iesCurveKey];
+    if (raw is! List || raw.length < 3) return null;
+    return [for (final v in raw) (v as num).toDouble()];
+  }
+
   /// Pone en [el] la fotometría de un archivo IES. Manda sobre la curva del
   /// catálogo: quien lo carga está eligiendo ese dato.
   static void applyIes(PlanElement el, IesProfile profile) {
@@ -171,6 +180,11 @@ class PlanLight {
     el.props[photometrySourceKey] = PhotometryStatus.manufacturer.name;
     el.props[LightBeam.spreadKey] = profile.beamDeg.clamp(5.0, 360.0);
     el.props.remove(curveKey);
+    if (profile.curve.isEmpty) {
+      el.props.remove(iesCurveKey);
+    } else {
+      el.props[iesCurveKey] = profile.curve;
+    }
     if (profile.inputWatts case final watts?) el.props[wattsKey] = watts;
   }
 

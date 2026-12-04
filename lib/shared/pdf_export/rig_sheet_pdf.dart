@@ -1,18 +1,23 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/painting.dart' show Offset;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../core/utils/pdf_export_fonts.dart';
+import '../../features/camera_plan/arch/plan_section.dart';
 import '../../features/camera_plan/camera_plan_constants.dart';
 import '../../features/camera_plan/camera_plan_element_model.dart';
 import '../../features/camera_plan/light/modifiers.dart';
 import '../../features/camera_plan/light/plan_grip.dart';
 import '../../features/camera_plan/light/plan_light.dart';
+import '../../features/camera_plan/light/street_lamp.dart';
 import '../../features/camera_plan/light/wall_mount.dart';
+import '../../features/camera_plan/light_overrides.dart';
 import '../../features/camera_plan/plan_elevation.dart';
 import '../../features/camera_plan/plan_gear_list.dart';
+import '../../features/camera_plan/rig/hanging_positions.dart';
 import '../../features/camera_plan/rig/plan_rig.dart';
 import '../../features/camera_plan/rig/plan_scene3d.dart';
 import '../../features/camera_plan/rig/rig_report.dart';
@@ -93,12 +98,43 @@ class RigSheetOptions {
   /// altura, circuito y vatios de cada uno.
   final bool schedule;
 
+  /// Los conos de luz: hacia dónde va el haz en la planta y en los alzados.
+  final bool beams;
+
+  /// La mancha de luz en el suelo de lo que cuelga mirando abajo.
+  final bool pools;
+
+  /// Personas y cámaras. En una hoja de luz suelen sobrar: lo que importa
+  /// es la arquitectura y los aparatos.
+  final bool people;
+
   const RigSheetOptions({
     this.layout = RigSheetLayout.split,
     this.paper = RigSheetPaper.a3,
     this.numbers = RigSheetNumbers.auto,
     this.schedule = true,
+    this.beams = true,
+    this.pools = true,
+    this.people = false,
   });
+
+  RigSheetOptions copyWith({
+    RigSheetLayout? layout,
+    RigSheetPaper? paper,
+    RigSheetNumbers? numbers,
+    bool? schedule,
+    bool? beams,
+    bool? pools,
+    bool? people,
+  }) => RigSheetOptions(
+    layout: layout ?? this.layout,
+    paper: paper ?? this.paper,
+    numbers: numbers ?? this.numbers,
+    schedule: schedule ?? this.schedule,
+    beams: beams ?? this.beams,
+    pools: pools ?? this.pools,
+    people: people ?? this.people,
+  );
 }
 
 /// Hoja de luz al estilo de las de *Dune II* o de WYSIWYG: planta, alzado
@@ -265,9 +301,14 @@ const _beamLine = PdfColor.fromInt(0xFFE59AAF);
 /// Cotas y rótulos de estructura.
 const _dim = PdfColor.fromInt(0xFFC8102E);
 
+/// Lo que corta una sección (AM.6): las paredes en negro y lo demás en
+/// gris, como en un plano de arquitectura.
+const _cut = PdfColor.fromInt(0xFF3A3F45);
+const _cutSoft = PdfColor.fromInt(0xFFB9C0C7);
+
 typedef _Box = ({double x, double y, double w, double h});
 
-enum _Kind { compact, plan, elevations, legend, schedule }
+enum _Kind { compact, plan, elevations, sections, legend, schedule }
 
 /// Lo que comparten todas las hojas.
 class _Data {
@@ -278,6 +319,9 @@ class _Data {
   final Map<String, dynamic> scene;
   late final LightLegend legend = LightLegend.of(elements);
   late final Map<PlanElement, int> units = lightUnitNumbers(elements);
+
+  /// El nombre de cada posición de cuelgue (AR.4), por `uid` del truss.
+  late final Map<String, String> positions = HangingPositions.names(elements);
   late final Map<String, PlanElement> byId = {
     for (final (i, el) in elements.indexed) PlanScene3d.idOf(el, i): el,
   };
@@ -291,6 +335,18 @@ class _Data {
     metersPerUnit: mpu,
     side: ElevationSide.side,
   );
+
+  /// Las líneas de sección de la planta (AM.6), por su letra.
+  late final List<PlanElement> sectionLines = PlanSection.of(elements);
+
+  /// Cada sección vista, en el orden de [sectionLines].
+  late final List<PlanElevation> sections = [
+    for (final s in sectionLines)
+      PlanSection.elevationOf(s, elements, metersPerUnit: mpu),
+  ];
+
+  /// Cuántas secciones caben en una hoja.
+  static const sectionsPerPage = 2;
 
   /// El color de cada modelo, en el orden de la leyenda.
   late final Map<String, (PdfColor, PdfColor)> modelColors = {
@@ -328,6 +384,8 @@ class _Data {
       (_Kind.plan, 0),
       (_Kind.elevations, 0),
     ],
+    for (var i = 0; i < sections.length; i += sectionsPerPage)
+      (_Kind.sections, i),
     if (legendOverflows) (_Kind.legend, 0),
     if (options.schedule)
       for (var from = 0; from < units.length; from += scheduleRows)
@@ -339,8 +397,7 @@ class _Data {
     for (final MapEntry(key: el, value: n) in units.entries) (n, el),
   ]..sort((a, b) => a.$1.compareTo(b.$1));
 
-  String modelOf(PlanElement el) =>
-      (el.props['name'] as String?) ?? el.lightType?.label ?? 'Luz';
+  String modelOf(PlanElement el) => LightLegend.modelName(el);
 
   (PdfColor, PdfColor) colorOf(PlanElement el) =>
       modelColors[modelOf(el)] ?? RigSymbols.colorAt(0);
@@ -419,7 +476,7 @@ class _Data {
   /// Hacia dónde apunta un foco en un alzado (radianes desde la horizontal
   /// hacia la derecha, positivo hacia arriba), con la misma dirección que
   /// la planta y el 3D. `null` si mira hacia el que mira o al contrario.
-  double? aimIn(ElevationItem item, ElevationSide side) {
+  double? aimIn(ElevationItem item, PlanElevation e) {
     final f = fixtureOf[item.element];
     if (f == null) return item.aim;
     final pos = (f['pos'] as List).cast<num>();
@@ -427,8 +484,9 @@ class _Data {
     final dx = (aim[0] - pos[0]).toDouble();
     final dy = (aim[1] - pos[1]).toDouble();
     final dz = (aim[2] - pos[2]).toDouble();
-    final across = side == ElevationSide.front ? dx : dy;
-    final depth = side == ElevationSide.front ? dy : dx;
+    // Del mundo (y hacia el norte) al lienzo (y hacia abajo).
+    final across = e.acrossOfDir(Offset(dx, -dy));
+    final depth = e.depthOfDir(Offset(dx, -dy));
     final inView = math.sqrt(across * across + dz * dz);
     if (inView < 0.3 * math.sqrt(inView * inView + depth * depth)) {
       return null;
@@ -465,18 +523,30 @@ class _Page {
   _Page(this.d, this.kind, this.index, this.count, {this.from = 0}) {
     switch (kind) {
       case _Kind.compact:
-        planBox = (x: 12.0, y: 24.0, w: 266.0, h: 148.0);
-        frontBox = (x: 12.0, y: 190.0, w: 150.0, h: 90.0);
-        sideBox = (x: 170.0, y: 190.0, w: 108.0, h: 90.0);
+        planBox = (x: 12.0, y: 24.0, w: _drawW, h: 140.0);
+        frontBox = (x: 12.0, y: 194.0, w: 170.0, h: 86.0);
+        sideBox = (x: 190.0, y: 194.0, w: _drawW - 178, h: 86.0);
       case _Kind.plan:
-        planBox = (x: 12.0, y: 24.0, w: 266.0, h: 250.0);
+        planBox = (x: 12.0, y: 24.0, w: _drawW, h: 250.0);
       case _Kind.elevations:
-        frontBox = (x: 12.0, y: 24.0, w: 266.0, h: 118.0);
-        sideBox = (x: 12.0, y: 168.0, w: 266.0, h: 110.0);
+        frontBox = (x: 12.0, y: 24.0, w: _drawW, h: 118.0);
+        sideBox = (x: 12.0, y: 168.0, w: _drawW, h: 110.0);
+      case _Kind.sections:
+        frontBox = (x: 12.0, y: 24.0, w: _drawW, h: 118.0);
+        if (from + 1 < d.sections.length) {
+          sideBox = (x: 12.0, y: 168.0, w: _drawW, h: 110.0);
+        }
       case _Kind.legend || _Kind.schedule:
         break;
     }
   }
+
+  /// Lo que va arriba y abajo: el alzado y el perfil o, en una hoja de
+  /// secciones, dos secciones.
+  PlanElevation get topView =>
+      kind == _Kind.sections ? d.sections[from] : d.front;
+  PlanElevation get bottomView =>
+      kind == _Kind.sections ? d.sections[from + 1] : d.profile;
 
   /// En una hoja de la lista de focos, el primero que lleva.
   final int from;
@@ -486,7 +556,12 @@ class _Page {
   _Box? sideBox;
   int planScale = 100, frontScale = 100, sideScale = 100;
 
-  static const column = (x: 288.0, w: 120.0);
+  /// Dónde se parte la hoja: a la izquierda los dibujos, a la derecha una
+  /// columna estrecha con la leyenda y el cajetín, para que la planta
+  /// tenga todo el ancho posible.
+  static const _split = 320.0;
+  static const _drawW = _split - 18;
+  static const column = (x: _split + 4, w: 84.0);
 
   double get k => PdfPageFormat.mm * d.paperScale;
 
@@ -509,10 +584,10 @@ class _Page {
             _frame(g);
             if (planBox != null) _plan(g);
             if (frontBox case final box?) {
-              _elevation(g, d.front, box, frontScale);
+              _elevation(g, topView, box, frontScale);
             }
             if (sideBox case final box?) {
-              _elevation(g, d.profile, box, sideScale);
+              _elevation(g, bottomView, box, sideScale);
             }
             for (final (x, y, el) in _legendIcons) {
               _drawIcons(g, x, y, el);
@@ -679,7 +754,7 @@ class _Page {
   /// Un símbolo de aparato en (`cx`, `cy`), con el haz hacia `angle`
   /// (radianes en la hoja, `y` hacia abajo). Nunca más pequeño que
   /// `minMm`, para que se lea a cualquier escala.
-  void symbol(
+  double symbol(
     PdfGraphics g,
     double cx,
     double cy,
@@ -696,7 +771,7 @@ class _Page {
         extent = math.max(extent, math.max(x.abs(), y.abs()) * 2);
       }
     }
-    if (extent == 0) return;
+    if (extent == 0) return 0;
     var f = math.max(mmPerM, minMm / extent);
     if (maxMm != null) f = math.min(f, maxMm / extent);
     final ca = math.cos(angle), sa = math.sin(angle);
@@ -718,6 +793,7 @@ class _Page {
         poly(g, pts, stroke: color.$2, width: 0.18);
       }
     }
+    return extent * f;
   }
 
   /// Cota en rojo de (`x1`, `y1`) a (`x2`, `y2`), con sus marcas.
@@ -738,14 +814,14 @@ class _Page {
     rect(g, 10, 10, 400, 277, width: 0.2);
     switch (kind) {
       case _Kind.compact:
-        line(g, 284, 10, 284, 287);
-        line(g, 10, 180, 284, 180);
-        line(g, 166, 180, 166, 287);
-      case _Kind.elevations:
-        line(g, 284, 10, 284, 287);
-        line(g, 10, 150, 284, 150);
+        line(g, _split, 10, _split, 287);
+        line(g, 10, 180, _split, 180);
+        line(g, 186, 180, 186, 287);
+      case _Kind.elevations || _Kind.sections:
+        line(g, _split, 10, _split, 287);
+        if (sideBox != null) line(g, 10, 150, _split, 150);
       case _Kind.plan || _Kind.schedule:
-        line(g, 284, 10, 284, 287);
+        line(g, _split, 10, _split, 287);
       case _Kind.legend:
         break;
     }
@@ -984,13 +1060,17 @@ class _Page {
         line(g, c.$1 + 1.4, c.$2 - 1.4, c.$1 - 1.4, c.$2 + 1.4, color: stroke);
       }
     }
-    // Personas.
-    for (final pe in d.list('people')) {
-      final c = pm(pe['at'] as List);
-      circle(g, c.$1, c.$2, 1.2, width: 0.25);
+    // Personas, si se piden.
+    if (d.options.people) {
+      for (final pe in d.list('people')) {
+        final c = pm(pe['at'] as List);
+        circle(g, c.$1, c.$2, 1.2, width: 0.25);
+      }
     }
+    _planStreetLamps(g, s);
     _planFixtures(g, s);
     _planDimensions(g);
+    _planSections(g);
     // Norte y barra de escala.
     final box = planBox!;
     final nx = box.x + box.w - 8, ny = box.y - 4;
@@ -1026,6 +1106,7 @@ class _Page {
       final beamDeg = (f['beamDeg'] as num).toDouble();
       final c = pm(pos);
       if (hd < 0.3 && dz < 0) {
+        if (!d.options.pools) continue;
         final half = math.min(beamDeg, 120) / 2 * math.pi / 180;
         final r = math.min(-dz * math.tan(half), 2.5) * s;
         if (r > 1) {
@@ -1047,7 +1128,7 @@ class _Page {
         }
         continue;
       }
-      if (hd < 0.3 || beamDeg >= 179) continue;
+      if (hd < 0.3 || beamDeg >= 179 || !d.options.beams) continue;
       final angle = math.atan2(-dy, dx);
       final half = math.min(beamDeg, 100) / 2 * math.pi / 180;
       final reach = math.min(hd, 10.0) * s;
@@ -1109,7 +1190,7 @@ class _Page {
         );
       }
       final c = pm(pos);
-      symbol(
+      final extent = symbol(
         g,
         c.$1,
         c.$2,
@@ -1121,7 +1202,76 @@ class _Page {
         ),
         s,
         d.colorOf(el),
+        minMm: _minSymbolMm(s),
       );
+      // Hacia dónde apunta, con una flecha que se lee sin el cono. Lo que
+      // mira al suelo ya se ve de frente; una práctica alumbra alrededor.
+      if (!flat && family != RigFamily.practical && hd > 0.01) {
+        aimArrow(g, c.$1, c.$2, angle, extent / 2, d.colorOf(el).$2);
+      }
+    }
+  }
+
+  /// Lo mínimo que mide un aparato en la hoja: en un set grande (a 1:250 o
+  /// más) los focos se dibujan más grandes que su escala para que se vean.
+  static double _minSymbolMm(double mmPerM) => mmPerM < 4.5 ? 3.6 : 2.6;
+
+  /// Flecha de dirección: sale del borde del aparato hacia donde apunta.
+  void aimArrow(
+    PdfGraphics g,
+    double cx,
+    double cy,
+    double angle,
+    double from,
+    PdfColor color,
+  ) {
+    const length = 3.6, head = 1.1;
+    final ca = math.cos(angle), sa = math.sin(angle);
+    final a = (cx + ca * (from + 0.4), cy + sa * (from + 0.4));
+    final b = (cx + ca * (from + length), cy + sa * (from + length));
+    line(g, a.$1, a.$2, b.$1, b.$2, color: color, width: 0.3);
+    poly(
+      g,
+      [
+        (b.$1 + ca * head, b.$2 + sa * head),
+        (b.$1 - sa * head * 0.55, b.$2 + ca * head * 0.55),
+        (b.$1 + sa * head * 0.55, b.$2 - ca * head * 0.55),
+      ],
+      stroke: color,
+      fill: color,
+      width: 0.1,
+      closed: true,
+    );
+  }
+
+  /// Las farolas en planta: el brazo desde la fachada (o el báculo) hasta
+  /// la luminaria, para que se vea de dónde salen y hacia dónde dan.
+  void _planStreetLamps(PdfGraphics g, double s) {
+    for (final f in d.list('fixtures')) {
+      final el = d.byId[f['id']];
+      if (el == null || !StreetLamp.isOn(el)) continue;
+      final c = pm(f['pos'] as List);
+      final r = el.rotation * math.pi / 180;
+      // Hacia fuera de la fachada, en la hoja (y hacia abajo).
+      final ux = math.sin(r), uy = -math.cos(r);
+      final arm = math.max(0.8 * s, 2.4);
+      final base = (c.$1 - ux * arm, c.$2 - uy * arm);
+      final color = d.colorOf(el).$2;
+      line(g, base.$1, base.$2, c.$1, c.$2, color: color, width: 0.35);
+      if (StreetLamp.isPole(el)) {
+        circle(g, base.$1, base.$2, 0.7, stroke: color, fill: color);
+      } else {
+        // La placa en la pared.
+        line(
+          g,
+          base.$1 - uy * 0.9,
+          base.$2 + ux * 0.9,
+          base.$1 + uy * 0.9,
+          base.$2 - ux * 0.9,
+          color: color,
+          width: 0.5,
+        );
+      }
     }
   }
 
@@ -1162,6 +1312,73 @@ class _Page {
     final out = pm([d.bounds.minX, d.bounds.minY]);
     final a = pm([_measured.minX, _measured.minY]);
     return (math.min(a.$1, out.$1) - 4, math.max(a.$2, out.$2) + 4);
+  }
+
+  /// Una línea de sección (AM.6) en mm de la hoja: sus extremos y hacia
+  /// dónde se mira, de largo 1.
+  ((double, double), (double, double), (double, double)) _sectionMm(
+    PlanElement el,
+  ) {
+    (double, double) mm(Offset p) => pm([p.dx * d.mpu, -p.dy * d.mpu]);
+    final a = mm(PlanSection.start(el)), b = mm(PlanSection.end(el));
+    // El lienzo y la hoja tienen la y hacia abajo: la dirección vale igual.
+    final look = PlanSection.look(el);
+    return (a, b, (look.dx, look.dy));
+  }
+
+  /// Las líneas de sección: trazo y punto en rojo y, en cada punta, la
+  /// flecha hacia donde se mira.
+  void _planSections(PdfGraphics g) {
+    for (final el in d.sectionLines) {
+      final (a, b, look) = _sectionMm(el);
+      line(g, a.$1, a.$2, b.$1, b.$2, color: _dim, width: 0.3, dash: [3, 1, 0.6, 1]);
+      final len = math.sqrt(
+        math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2),
+      );
+      if (len < 0.1) continue;
+      final u = ((b.$1 - a.$1) / len, (b.$2 - a.$2) / len);
+      for (final p in [a, b]) {
+        final tip = (p.$1 + look.$1 * 5, p.$2 + look.$2 * 5);
+        line(g, p.$1, p.$2, tip.$1, tip.$2, color: _dim, width: 0.4);
+        poly(
+          g,
+          [
+            (tip.$1 + look.$1 * 1.6, tip.$2 + look.$2 * 1.6),
+            (tip.$1 + u.$1 * 1.1, tip.$2 + u.$2 * 1.1),
+            (tip.$1 - u.$1 * 1.1, tip.$2 - u.$2 * 1.1),
+          ],
+          stroke: null,
+          fill: _dim,
+          closed: true,
+        );
+      }
+    }
+  }
+
+  /// La letra de cada sección, junto a sus dos puntas.
+  void _planSectionLabels() {
+    for (final el in d.sectionLines) {
+      final (a, b, _) = _sectionMm(el);
+      final len = math.sqrt(
+        math.pow(b.$1 - a.$1, 2) + math.pow(b.$2 - a.$2, 2),
+      );
+      if (len < 0.1) continue;
+      final u = ((b.$1 - a.$1) / len, (b.$2 - a.$2) / len);
+      for (final (p, sign) in [(a, -1.0), (b, 1.0)]) {
+        labels.add(
+          _Label(
+            p.$1 + u.$1 * 3.2 * sign + 3,
+            p.$2 + u.$2 * 3.2 * sign + 1.4,
+            PlanSection.name(el),
+            size: 8,
+            bold: true,
+            color: _dim,
+            width: 6,
+            align: pw.TextAlign.center,
+          ),
+        );
+      }
+    }
   }
 
   void _planDimensionLabels() {
@@ -1215,6 +1432,47 @@ class _Page {
         );
       }
     }
+    // Cada posición de cuelgue, con su nombre y su altura: encima del
+    // extremo izquierdo si va a lo ancho, a su lado en medio si va a lo
+    // alto, y nunca encima de otro nombre.
+    final placed = <(double, double)>[];
+    for (final t in d.list('trusses')) {
+      final name = d.positions[t['id']];
+      if (name == null) continue;
+      final a = pm(t['from'] as List), b = pm(t['to'] as List);
+      final wide = (b.$1 - a.$1).abs() >= (b.$2 - a.$2).abs();
+      final left = a.$1 <= b.$1 ? a : b;
+      final top = a.$2 <= b.$2 ? a : b, low = identical(top, a) ? b : a;
+      // A lo alto: por fuera de la nave, a un cuarto del tramo, lejos de
+      // los cruces.
+      final outside = !wide && top.$1 < box.x + box.w / 2;
+      final x = wide
+          ? left.$1
+          : outside
+          ? top.$1 - 2
+          : top.$1 + 2;
+      var y = wide
+          ? left.$2 - 4.2
+          : top.$2 + (low.$2 - top.$2) * 0.25 - 1.5;
+      while (placed.any(
+        (p) => (p.$1 - x).abs() < 30 && (p.$2 - y).abs() < 3,
+      )) {
+        y += 3.2;
+      }
+      placed.add((x, y));
+      labels.add(
+        _Label(
+          x,
+          y,
+          '${name.toUpperCase()} · +${_m((t['z'] as num).toDouble())}',
+          size: 4.5,
+          bold: true,
+          color: _ink,
+          width: 50,
+          align: outside ? pw.TextAlign.right : pw.TextAlign.left,
+        ),
+      );
+    }
     // Rótulos de los marcos y rebotes.
     for (final gp in d.list('grip')) {
       final name = gp['name'] as String?;
@@ -1225,6 +1483,7 @@ class _Page {
       );
     }
     _planDimensionLabels();
+    _planSectionLabels();
     final nx = box.x + box.w - 8, ny = box.y - 4;
     labels.add(
       _Label(
@@ -1269,6 +1528,23 @@ class _Page {
       final a = at(item.from, item.bottom), b = at(item.to, item.top);
       final x = a.$1, y = b.$2, w = b.$1 - a.$1, h = a.$2 - b.$2;
       switch (item.kind) {
+        case ElevationKind.wall || ElevationKind.opening
+            when item.profile.isNotEmpty:
+          // Una pared con hastial o un hueco en arco (AM.4).
+          poly(
+            g,
+            [
+              for (final (across, top, _) in item.profile) at(across, top),
+              for (final (across, _, bottom) in item.profile.reversed)
+                at(across, bottom),
+            ],
+            stroke: _struct,
+            fill: item.kind == ElevationKind.wall
+                ? (item.cut ? _cut : const PdfColor.fromInt(0xFFF1F3F5))
+                : PdfColors.white,
+            width: item.kind == ElevationKind.wall ? 0.2 : 0.15,
+            closed: true,
+          );
         case ElevationKind.wall:
           rect(
             g,
@@ -1277,7 +1553,7 @@ class _Page {
             w,
             h,
             stroke: _struct,
-            fill: const PdfColor.fromInt(0xFFF1F3F5),
+            fill: item.cut ? _cut : const PdfColor.fromInt(0xFFF1F3F5),
             width: 0.2,
           );
         case ElevationKind.opening:
@@ -1320,6 +1596,8 @@ class _Page {
         case ElevationKind.light:
           // Encima de todo, después.
           break;
+        case ElevationKind.actor when !d.options.people:
+          break;
         case ElevationKind.actor:
           final head = at(item.centre, item.top - 0.12);
           circle(g, head.$1, head.$2, 0.12 * s, width: 0.2);
@@ -1331,16 +1609,40 @@ class _Page {
             line(g, hip.$1, hip.$2, foot.$1, foot.$2, width: 0.2);
           }
         case ElevationKind.camera:
-          rect(g, x, y, w, h, fill: _ink, width: 0.2);
+          if (d.options.people) rect(g, x, y, w, h, fill: _ink, width: 0.2);
+        case ElevationKind.prop when item.profile.isNotEmpty:
+          // Un volumen con cubierta: su silueta.
+          poly(
+            g,
+            [
+              for (final (across, top, _) in item.profile) at(across, top),
+              for (final (across, _, bottom) in item.profile.reversed)
+                at(across, bottom),
+            ],
+            stroke: item.cut ? _struct : _decorLine,
+            fill: item.cut ? _cutSoft : _decor,
+            width: item.cut ? 0.2 : 0.12,
+            closed: true,
+          );
         case ElevationKind.prop:
-          rect(g, x, y, w, h, stroke: _decorLine, fill: _decor, width: 0.12);
+          rect(
+            g,
+            x,
+            y,
+            w,
+            h,
+            stroke: item.cut ? _struct : _decorLine,
+            fill: item.cut ? _cutSoft : _decor,
+            width: item.cut ? 0.2 : 0.12,
+          );
       }
     }
     // Los haces, sobre paredes y telas (son claros) y bajo los aparatos.
     for (final item in e.items) {
+      if (!d.options.beams) break;
       if (item.kind != ElevationKind.light) continue;
       if (PlanGrip.isGrip(item.element)) continue;
-      final aim = d.aimIn(item, e.side);
+      final aim = d.aimIn(item, e);
       if (aim == null || item.beamDeg >= 179) continue;
       final z = d.heightOf(item);
       final c = at(item.centre, z);
@@ -1365,7 +1667,7 @@ class _Page {
     // Los aparatos, por encima de telas y paredes para que se vean.
     for (final item in e.items) {
       if (item.kind == ElevationKind.light) {
-        _elevationLight(g, item, at, s, e.side);
+        _elevationLight(g, item, at, s, e);
       }
     }
     // Cotas de altura en rojo, a la derecha.
@@ -1382,7 +1684,7 @@ class _Page {
     ElevationItem item,
     (double, double) Function(double, double) at,
     double s,
-    ElevationSide side,
+    PlanElevation e,
   ) {
     final el = item.element;
     if (PlanGrip.isGrip(el)) {
@@ -1394,6 +1696,10 @@ class _Page {
     }
     final z = d.heightOf(item);
     final c = at(item.centre, z);
+    if (StreetLamp.isOn(el)) {
+      _elevationStreetLamp(g, item, at, s, e, z);
+      return;
+    }
     // En pie: el mástil y las patas hasta el suelo.
     if (d.onStand(el) && z > 0.3) {
       final foot = at(item.centre, 0);
@@ -1406,8 +1712,8 @@ class _Page {
       line(g, knee.$1, knee.$2, foot.$1, foot.$2, color: _muted, width: 0.2);
     }
     final (family, size) = d.shapeOf(el, fixture: d.fixtureOf[el]);
-    final aim = d.aimIn(item, side);
-    symbol(
+    final aim = d.aimIn(item, e);
+    final extent = symbol(
       g,
       c.$1,
       c.$2,
@@ -1420,6 +1726,55 @@ class _Page {
       ),
       s,
       d.colorOf(el),
+      minMm: _minSymbolMm(s),
+    );
+    if (aim != null && family != RigFamily.practical) {
+      aimArrow(g, c.$1, c.$2, -aim, extent / 2, d.colorOf(el).$2);
+    }
+  }
+
+  /// Una farola de lado: el báculo desde el suelo o el brazo desde la
+  /// fachada, y la luminaria mirando al suelo.
+  void _elevationStreetLamp(
+    PdfGraphics g,
+    ElevationItem item,
+    (double, double) Function(double, double) at,
+    double s,
+    PlanElevation e,
+    double z,
+  ) {
+    final el = item.element;
+    final color = d.colorOf(el);
+    final r = el.rotation * math.pi / 180;
+    // Hacia fuera de la fachada, en lo que se ve de este lado.
+    final out = e.acrossOfDir(Offset(math.sin(r), -math.cos(r)));
+    const armM = 0.8;
+    final head = at(item.centre, z);
+    final elbow = at(item.centre - out * armM, z + 0.25);
+    if (StreetLamp.isPole(el)) {
+      final foot = at(item.centre - out * armM, 0);
+      line(g, foot.$1, foot.$2, elbow.$1, elbow.$2, color: _ink, width: 0.45);
+    } else {
+      // La placa de la pared.
+      final plate = at(item.centre - out * armM, z + 0.45);
+      final low = at(item.centre - out * armM, z + 0.05);
+      line(g, plate.$1, plate.$2, low.$1, low.$2, color: _ink, width: 0.6);
+    }
+    line(g, elbow.$1, elbow.$2, head.$1, head.$2, color: _ink, width: 0.35);
+    // La luminaria: una campana que abre hacia abajo.
+    final w = math.max(0.35 * s, 1.6), h = math.max(0.18 * s, 0.9);
+    poly(
+      g,
+      [
+        (head.$1 - w * 0.25, head.$2 - h * 0.5),
+        (head.$1 + w * 0.25, head.$2 - h * 0.5),
+        (head.$1 + w * 0.5, head.$2 + h * 0.5),
+        (head.$1 - w * 0.5, head.$2 + h * 0.5),
+      ],
+      stroke: color.$2,
+      fill: color.$1,
+      width: 0.18,
+      closed: true,
     );
   }
 
@@ -1456,6 +1811,33 @@ class _Page {
           size: 4.5,
           color: _dim,
           width: 10,
+        ),
+      );
+    }
+    // El nombre de cada posición de cuelgue, encima del truss. Los que se
+    // ven uno detrás de otro van en un solo rótulo: «TRUSS 1 · 3 · 5».
+    final rows = <(double, double), List<String>>{};
+    for (final item in e.items) {
+      if (item.kind != ElevationKind.truss) continue;
+      final uid = LightOverrides.uidOf(item.element);
+      final name = uid == null ? null : d.positions[uid];
+      if (name == null) continue;
+      final at = rows.keys.firstWhere(
+        (k) => (k.$1 - item.from).abs() < 0.5 && (k.$2 - item.top).abs() < 0.2,
+        orElse: () => (item.from, item.top),
+      );
+      (rows[at] ??= []).add(name.toUpperCase());
+    }
+    for (final MapEntry(key: (from, top), value: names) in rows.entries) {
+      names.sort();
+      labels.add(
+        _Label(
+          x0 + (from - e.left) * s,
+          floor - top * s - 3.6,
+          _joinPositions(names),
+          size: 4.5,
+          bold: true,
+          width: 60,
         ),
       );
     }
@@ -1527,11 +1909,13 @@ class _Page {
       title(box.x, 16, 'PLANTA DE LUZ Y RIGGING', planScale);
       _planLabels();
     }
-    for (final (box, e, name, isFront) in [
-      (frontBox, d.front, 'ALZADO FRONTAL', true),
-      (sideBox, d.profile, 'PERFIL LATERAL', false),
+    for (final (box, title0, isFront) in [
+      (frontBox, 'ALZADO FRONTAL', true),
+      (sideBox, 'PERFIL LATERAL', false),
     ]) {
       if (box == null) continue;
+      final e = isFront ? topView : bottomView;
+      final name = e.cut == null ? title0 : e.title.toUpperCase();
       final scale = RigSheetPdf.scaleFor(
         e.right - e.left + 1,
         e.height,
@@ -1548,7 +1932,7 @@ class _Page {
     }
 
     final y = _legend(16);
-    if (kind != _Kind.elevations) _structure(y);
+    if (kind != _Kind.elevations && kind != _Kind.sections) _structure(y);
     _titleBlock();
   }
 
@@ -1571,13 +1955,13 @@ class _Page {
     if (d.legendOverflows) {
       labels.add(
         _Label(
-          x + 22,
+          x + 19,
           y,
           '… y ${rows.length - shown.length} modelos más: '
           'leyenda completa en la hoja $count',
           size: 5.5,
           color: _muted,
-          width: 98,
+          width: 65,
         ),
       );
       y += 5;
@@ -1587,10 +1971,10 @@ class _Page {
 
   void _legendHeader(double x, double y) {
     labels
-      ..add(_Label(x + 22, y, 'APARATO', size: 5.5, color: _muted, width: 60))
+      ..add(_Label(x + 19, y, 'APARATO', size: 5.5, color: _muted, width: 40))
       ..add(
         _Label(
-          x + 92,
+          x + 68,
           y,
           'UDS',
           size: 5.5,
@@ -1601,20 +1985,9 @@ class _Page {
       )
       ..add(
         _Label(
-          x + 108,
+          x + 84,
           y,
-          'W/UD',
-          size: 5.5,
-          color: _muted,
-          width: 14,
-          align: pw.TextAlign.right,
-        ),
-      )
-      ..add(
-        _Label(
-          x + 120,
-          y,
-          'W TOT.',
+          'W',
           size: 5.5,
           color: _muted,
           width: 14,
@@ -1627,20 +2000,23 @@ class _Page {
     final el = _elementOf(row);
     if (el != null) _legendIcons.add((x, y - 1.2, el));
     labels
-      ..add(_Label(x + 22, y, row.name, size: 6.5, bold: true, width: 66))
+      ..add(_Label(x + 19, y, row.name, size: 6.5, bold: true, width: 46))
       ..add(
         _Label(
-          x + 22,
+          x + 19,
           y + 3,
-          d.showNumbers ? row.unitsLabel : (row.symbol?.label ?? ''),
+          [
+            if (d.showNumbers) row.unitsLabel else ?row.symbol?.label,
+            '${row.watts.round()} W/ud',
+          ].where((t) => t.isNotEmpty).join(' · '),
           size: 5,
           color: _muted,
-          width: 66,
+          width: 46,
         ),
       )
       ..add(
         _Label(
-          x + 92,
+          x + 68,
           y,
           '${row.count}',
           size: 6.5,
@@ -1650,17 +2026,7 @@ class _Page {
       )
       ..add(
         _Label(
-          x + 108,
-          y,
-          '${row.watts.round()}',
-          size: 6.5,
-          width: 14,
-          align: pw.TextAlign.right,
-        ),
-      )
-      ..add(
-        _Label(
-          x + 120,
+          x + 84,
           y,
           '${(row.watts * row.count).round()}',
           size: 6.5,
@@ -1675,11 +2041,11 @@ class _Page {
     final count = d.legend.rows.fold<int>(0, (a, r) => a + r.count);
     labels
       ..add(
-        _Label(x + 22, y + 1, 'TOTAL · $count aparatos', size: 7, bold: true),
+        _Label(x + 19, y + 1, 'TOTAL · $count aparatos', size: 7, bold: true),
       )
       ..add(
         _Label(
-          x + 120,
+          x + 84,
           y + 1,
           formatWatts(watts),
           size: 7,
@@ -1690,16 +2056,16 @@ class _Page {
       )
       ..add(
         _Label(
-          x + 22,
+          x + 19,
           y + 5,
           'unos ${(watts / 230).toStringAsFixed(0)} A en monofásica · '
           '${(watts / 3 / 230).toStringAsFixed(0)} A por fase (trifásica 400 V)',
           size: 5.5,
           color: _muted,
-          width: 98,
+          width: 65,
         ),
       );
-    return y + 13;
+    return y + 16;
   }
 
   PlanElement? _elementOf(LightLegendRow row) {
@@ -1720,10 +2086,10 @@ class _Page {
       for (final lineItem in rigging) {
         if (y > 222) break;
         labels
-          ..add(_Label(x + 8, y, lineItem.label, size: 6, width: 96))
+          ..add(_Label(x + 4, y, lineItem.label, size: 6, width: 66))
           ..add(
             _Label(
-              x + 120,
+              x + 84,
               y,
               '${lineItem.count}',
               size: 6,
@@ -1748,7 +2114,7 @@ class _Page {
             '· ${w.text}',
             size: 5.5,
             color: w.serious ? _danger : _accent,
-            width: 116,
+            width: 82,
           ),
         );
         y += 5;
@@ -1764,12 +2130,7 @@ class _Page {
   ].join(' · ');
 
   /// Cómo va montado.
-  String _mountOf(PlanElement el) {
-    if (TrussMagnet.trussUidOf(el) != null) return 'Truss';
-    if (PlanLight.isOverhead(el)) return 'Techo';
-    if (LightWallMount.isOn(el)) return 'Pared';
-    return 'Pie';
-  }
+  String _mountOf(PlanElement el) => HangingPositions.mountOf(el, d.positions);
 
   /// La lista de focos: uno por fila, con lo que necesita el eléctrico para
   /// montarlo.
@@ -1779,7 +2140,7 @@ class _Page {
       (14, 'Nº', 8, true),
       (24, 'APARATO', 70, false),
       (96, 'ACCESORIOS', 84, false),
-      (182, 'MONTAJE', 24, false),
+      (182, 'MONTAJE', 34, false),
       (220, 'ALTURA', 14, true),
       (246, 'CIRC.', 14, true),
       (274, 'W', 18, true),
@@ -1898,12 +2259,16 @@ class _Page {
   /// El marco del cajetín.
   void _titleFrame(PdfGraphics g) {
     const top = 236.0;
-    rect(g, 284, top, 126, 51, width: 0.4);
+    rect(g, _split, top, 410 - _split, 51, width: 0.4);
     for (final y in [top + 13, top + 22, top + 31, top + 40]) {
-      line(g, 284, y, 410, y, width: 0.15);
+      line(g, _split, y, 410, y, width: 0.15);
     }
-    line(g, 347, top + 13, 347, 287, width: 0.15);
+    line(g, _titleCol - 3, top + 13, _titleCol - 3, 287, width: 0.15);
   }
+
+  /// Las dos columnas del cajetín.
+  static const _titleX = _split + 3;
+  static const _titleCol = _split + 47;
 
   void _titleBlock() {
     const top = 236.0;
@@ -1921,9 +2286,9 @@ class _Page {
             cx,
             cy + (big ? 6 : 4.6),
             value.isEmpty ? '—' : value,
-            size: big ? 11 : 7,
+            size: big ? 11 : 6.5,
             bold: big,
-            width: big ? 100 : 60,
+            width: big ? 70 : 40,
           ),
         );
     }
@@ -1931,30 +2296,32 @@ class _Page {
     final info = d.info;
     final scales = <String>[
       if (planBox != null) 'P ${scaleLabel(planScale)}',
-      if (frontBox != null) 'A ${scaleLabel(frontScale)}',
-      if (sideBox != null) 'L ${scaleLabel(sideScale)}',
+      if (frontBox != null)
+        '${kind == _Kind.sections ? 'S' : 'A'} ${scaleLabel(frontScale)}',
+      if (sideBox != null)
+        '${kind == _Kind.sections ? 'S' : 'L'} ${scaleLabel(sideScale)}',
     ].join(' · ');
-    cell(287, top + 3, 'PROYECTO', info.project, big: true);
+    cell(_titleX, top + 3, 'PROYECTO', info.project, big: true);
     cell(
-      287,
+      _titleX,
       top + 16,
       'SET · LOCALIZACIÓN',
       [info.set, info.location].where((s) => s.isNotEmpty).join(' · '),
     );
-    cell(350, top + 16, 'ESQUEMA DE LUZ', info.scheme);
-    cell(287, top + 25, 'ESCENAS', info.scenes);
-    cell(350, top + 25, 'JORNADA', info.shootDay);
-    cell(287, top + 34, 'GAFFER', info.gaffer);
+    cell(_titleCol, top + 16, 'ESQUEMA DE LUZ', info.scheme);
+    cell(_titleX, top + 25, 'ESCENAS', info.scenes);
+    cell(_titleCol, top + 25, 'JORNADA', info.shootDay);
+    cell(_titleX, top + 34, 'GAFFER', info.gaffer);
     cell(
-      350,
+      _titleCol,
       top + 34,
       'FECHA',
       '${info.date.day.toString().padLeft(2, '0')}/'
           '${info.date.month.toString().padLeft(2, '0')}/${info.date.year}',
     );
-    cell(287, top + 42.5, 'ESCALAS', scales);
+    cell(_titleX, top + 42.5, 'ESCALAS', scales);
     cell(
-      350,
+      _titleCol,
       top + 42.5,
       'HOJA',
       '$index / $count · ${d.options.paper.label} · REV. ${info.revision}',
@@ -1970,6 +2337,20 @@ class _Page {
         align: pw.TextAlign.right,
       ),
     );
+  }
+
+  /// «TRUSS 1», «TRUSS 3» → «TRUSS 1 · 3»; nombres propios, enteros.
+  static String _joinPositions(List<String> names) {
+    final numbered = RegExp(r'^TRUSS (\d+)$');
+    final nums = [
+      for (final n in names)
+        if (numbered.firstMatch(n) case final m?) int.parse(m.group(1)!),
+    ]..sort();
+    final own = names.where((n) => !numbered.hasMatch(n));
+    return [
+      if (nums.isNotEmpty) 'TRUSS ${nums.join(' · ')}',
+      ...own,
+    ].join(' / ');
   }
 
   static String _m(double v) => v.toStringAsFixed(2).replaceAll('.', ',');
