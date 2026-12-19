@@ -97,6 +97,7 @@ typedef WorkspaceScene = ({
     RentalHouses,
     RentalReservations,
     RentalItems,
+    MaterialItems,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -806,6 +807,10 @@ class AppDatabase extends _$AppDatabase {
         // Tu papel si te invitaron: abre la vista de eléctricos (LZ.3).
         await add(projects, projects.memberRole);
       }
+      if (from < 67) {
+        // Lista de material del proyecto.
+        await m.createTable(materialItems);
+      }
     },
     // Las tablas de la mezcla van en SQL directo y no las comprueba Drift:
     // hubo una base que llegó a 53 sin ellas (una build intermedia) y el
@@ -1049,6 +1054,7 @@ class AppDatabase extends _$AppDatabase {
       }
       await (delete(shootDocuments)..where((d) => d.projectId.equals(id))).go();
 
+      await (delete(materialItems)..where((r) => r.projectId.equals(id))).go();
       await (delete(rentalItems)..where((r) => r.projectId.equals(id))).go();
       await (delete(
         rentalReservations,
@@ -5556,7 +5562,7 @@ const kQueryIndexes = [
   ('project_annotation_documents', 'project_id'),
 ];
 
-const kSchemaVersion = 66;
+const kSchemaVersion = 67;
 
 /// Copias `antes-de-esquema-…` que se conservan.
 const kSchemaBackupsKept = 3;

@@ -1,5 +1,5 @@
 {
- "version": 10,
+ "version": 11,
  "camerasUrl": "cameras.json",
  "lensesUrl": "lenses.json",
  "lightsUrl": "lights.json",

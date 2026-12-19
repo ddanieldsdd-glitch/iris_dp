@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 
 import 'light_kind.dart';
+import 'light_specs.dart';
 
 /// Un dato de fotometría: tantos lux en el eje a tantos metros, con el haz
 /// abierto a tantos grados.
@@ -151,6 +152,7 @@ class LightOpticsCatalog {
   LightOpticsCatalog._();
 
   static Map<String, LightOptics> _byId = const {};
+  static Map<String, LightSpecs> _specsById = const {};
   static bool _loaded = false;
 
   static Future<void> ensureLoaded([AssetBundle? bundle]) async {
@@ -177,8 +179,19 @@ class LightOpticsCatalog {
             item['optics'] as Map<String, dynamic>,
           ),
     };
+    _specsById = {
+      for (final item in list.cast<Map<String, dynamic>>())
+        if (item['specs'] is Map)
+          item['externalId'] as String: LightSpecs.fromJson(
+            item['specs'] as Map<String, dynamic>,
+          ),
+    };
     _loaded = true;
   }
+
+  /// Color, consumo, lúmenes y peso de la ficha, si los trae.
+  static LightSpecs? specsOf(String? externalId) =>
+      externalId == null ? null : _specsById[externalId];
 
   static LightOptics? of(String? externalId) =>
       externalId == null ? null : _byId[externalId];

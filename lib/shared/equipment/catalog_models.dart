@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'catalog_data_status.dart';
 
 /// Versión embebida del catálogo IRIS.
-const kEmbeddedCatalogVersion = 10;
+const kEmbeddedCatalogVersion = 11;
 
 CatalogProvenance? _provenance(Map<String, dynamic> json) =>
     json.containsKey('dataStatus') ? CatalogProvenance.fromJson(json) : null;
@@ -315,6 +315,9 @@ class CatalogLightEntry {
   /// Rango de foco y fotometría en varios haces (ver `LightOptics`). No va
   /// a la base: la planta la lee de `lights.json` por su `externalId`.
   final Map<String, dynamic>? optics;
+
+  /// Color, consumo, lúmenes, peso… (`LightSpecs`). Tampoco va a la base.
+  final Map<String, dynamic>? specs;
   final CatalogProvenance? provenance;
 
   const CatalogLightEntry({
@@ -338,6 +341,7 @@ class CatalogLightEntry {
     this.rentalTags = const [],
     this.lukaProfile,
     this.optics,
+    this.specs,
     this.provenance,
   });
 
@@ -367,6 +371,7 @@ class CatalogLightEntry {
             const [],
         lukaProfile: json['lukaProfile'] as Map<String, dynamic>?,
         optics: json['optics'] as Map<String, dynamic>?,
+        specs: json['specs'] as Map<String, dynamic>?,
         provenance: _provenance(json),
       );
 
@@ -392,6 +397,7 @@ class CatalogLightEntry {
         if (rentalTags.isNotEmpty) 'rentalTags': rentalTags,
         if (lukaProfile != null) 'lukaProfile': lukaProfile,
         if (optics != null) 'optics': optics,
+        if (specs != null) 'specs': specs,
         ...?provenance?.toJson(),
       };
 }

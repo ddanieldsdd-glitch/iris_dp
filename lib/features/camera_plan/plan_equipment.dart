@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/database/app_database.dart';
 import '../../shared/equipment/light_kind.dart';
 import '../../shared/equipment/light_optics.dart';
+import '../../shared/equipment/light_quick_add.dart';
 import 'camera_plan_constants.dart';
 import 'camera_plan_element_model.dart';
 import 'light/meter.dart';
@@ -80,10 +81,12 @@ class PlanEquipment {
     return el;
   }
 
-  /// Si un aparato del catálogo da color. El Excel aún no lo dice: se
+  /// Si un aparato del catálogo da color. Manda su ficha; si no lo dice, se
   /// deduce del modelo y de que llegue a 10 000 K, que en LED es de RGB
   /// (y es lo que guarda el alta rápida). El STORM x llega y es bicolor.
   static bool isRgb(Light light) {
+    final listed = LightOpticsCatalog.specsOf(light.externalId)?.color;
+    if (listed != null) return listed == LightColorMode.rgb;
     if (LightKind.parse(light.lightType).technology != LightTechnology.led) {
       return false;
     }

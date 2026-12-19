@@ -46,7 +46,7 @@ FLUJO = ROOT / "docs/catalog/fuentes/flujo_sxt_superspeed_v2_0.xlsx"
 BASE = ROOT / "tools/catalog_base"
 OUT = ROOT / "assets/catalog"
 REPORT = ROOT / "docs/catalog/INFORME_CATALOGO.md"
-CATALOG_VERSION = 10
+CATALOG_VERSION = 11
 
 MODE_COLUMNS = [
     "camera_external_id", "marca", "modelo", "modo_sensor", "res_x", "res_y",
@@ -904,6 +904,47 @@ def excel_word(value, words):
     return None
 
 
+LED_FIELDS = ("brand", "model", "powerW", "colorTempMin", "colorTempMax", "beamAngleDeg",
+              "cri", "tlci", "series")
+
+
+def merge_led_layer(lights, excel, to_fix):
+    """Fichas LED contrastadas (`lights_led.json`): completan o corrigen las
+    que hay y añaden las que faltan. Devuelve cuántas son nuevas."""
+    added = 0
+    for lid, ficha in load_base("lights_led.json")["fichas"].items():
+        light = lights.get(lid)
+        if light is None:
+            light = lights[lid] = {"externalId": lid, "vintage": False, "lukaCompatible": False}
+            added += 1
+        elif lid in excel:
+            for key, column in (("powerW", "potencia_w"), ("colorTempMin", "temp_min"),
+                                ("colorTempMax", "temp_max")):
+                if key in ficha and light.get(key) != ficha[key]:
+                    to_fix.append(f"`{lid}`: {column} {light.get(key)} → {ficha[key]}")
+        light["lightType"] = f"{ficha['technology']}_{ficha['format']}"
+        light.update({k: ficha[k] for k in LED_FIELDS if k in ficha})
+        verified = [column for key, column in (("powerW", "potencia_w"), ("colorTempMin", "temp_min"),
+                                               ("colorTempMax", "temp_max"), ("cri", "cri"), ("tlci", "tlci"))
+                    if key in ficha]
+        # Lo medido de antes no vale con los datos nuevos.
+        for key in ("photometryLux", "photometryDistanceM", "optics", "confidence"):
+            light.pop(key, None)
+        optics = dict(ficha.get("optics") or {})
+        photo = ficha.get("photometry")
+        if photo:
+            light["photometryLux"], light["photometryDistanceM"] = photo["lux"], photo["distanceM"]
+            optics.setdefault("points", [{"beamDeg": ficha["beamAngleDeg"], "lux": photo["lux"],
+                                          "distanceM": photo["distanceM"]}])
+            verified += ["haz_grados", "fotometria_lux", "fotometria_distancia_m"]
+        if optics:
+            light["optics"] = optics
+        light["specs"] = ficha["specs"]
+        source = dict(ficha["source"])
+        light.update({"dataStatus": source.pop("status"), **source, "verifiedFields": verified})
+    return added
+
+
 def build_lights(lista, matrix, report):
     lights = {l["externalId"]: dict(l) for l in load_base("lights.json")}
     revision = load_base("lights_revision.json")
@@ -1009,6 +1050,8 @@ def build_lights(lista, matrix, report):
         if optics:
             light["optics"] = optics
 
+    led_added = merge_led_layer(lights, excel, to_fix)
+
     # Duplicados: la ficha que queda se completa con lo que traía la otra.
     for old, new in duplicates.items():
         gone = lights.pop(old, None)
@@ -1026,7 +1069,8 @@ def build_lights(lista, matrix, report):
     with_beam = sum(1 for l in out if "beamAngleDeg" in l)
     report.insert(3, (
         f"- Luces: {len(out)} ({added} nuevas de la lista, {len(duplicates)} duplicados retirados). "
-        f"Con haz: {with_beam}; con fotometría: {with_photo}."
+        f"Con haz: {with_beam}; con fotometría: {with_photo}. "
+        f"Capa LED: {led_added} fichas nuevas."
     ))
     if to_fix:
         report.append("- Luces que la revisión corrige y conviene corregir también en el Excel:")

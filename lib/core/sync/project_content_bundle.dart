@@ -11,6 +11,7 @@ import '../database/app_database.dart';
 import '../database/shoot_uids.dart';
 import 'media_entity_keys.dart';
 import 'media_slots.dart';
+import 'material_bundle.dart';
 import 'rental_bundle.dart';
 
 int? bundleInt(dynamic value) {
@@ -814,6 +815,7 @@ class ProjectContentBundle {
           .toList(),
       'shootDocumentBlocks': shootBlocks,
       ...await RentalBundle.export(db, projectId),
+      ...await MaterialBundle.export(db, projectId),
       'projectEquipment': equipment
           .map(
             (e) => {
@@ -1339,6 +1341,7 @@ class ProjectContentBundle {
       await _replaceContent(db, projectId, bundle);
       await _restoreLocalFiles(db, projectId, localFiles);
       await RentalBundle.import(db, projectId, bundle);
+      await MaterialBundle.import(db, projectId, bundle);
     });
     await _clearMissingSlotPaths(db, projectId);
   }

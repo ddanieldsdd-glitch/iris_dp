@@ -41563,6 +41563,802 @@ class RentalItemsCompanion extends UpdateCompanion<RentalItem> {
   }
 }
 
+class $MaterialItemsTable extends MaterialItems
+    with TableInfo<$MaterialItemsTable, MaterialItem> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MaterialItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _uidMeta = const VerificationMeta('uid');
+  @override
+  late final GeneratedColumn<String> uid = GeneratedColumn<String>(
+    'uid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _projectIdMeta = const VerificationMeta(
+    'projectId',
+  );
+  @override
+  late final GeneratedColumn<int> projectId = GeneratedColumn<int>(
+    'project_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES projects (id)',
+    ),
+  );
+  static const VerificationMeta _blockMeta = const VerificationMeta('block');
+  @override
+  late final GeneratedColumn<String> block = GeneratedColumn<String>(
+    'block',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _catalogRefMeta = const VerificationMeta(
+    'catalogRef',
+  );
+  @override
+  late final GeneratedColumn<String> catalogRef = GeneratedColumn<String>(
+    'catalog_ref',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _quantityMeta = const VerificationMeta(
+    'quantity',
+  );
+  @override
+  late final GeneratedColumn<int> quantity = GeneratedColumn<int>(
+    'quantity',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _houseMeta = const VerificationMeta('house');
+  @override
+  late final GeneratedColumn<String> house = GeneratedColumn<String>(
+    'house',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('pending'),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _specsJsonMeta = const VerificationMeta(
+    'specsJson',
+  );
+  @override
+  late final GeneratedColumn<String> specsJson = GeneratedColumn<String>(
+    'specs_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<String> deletedAt = GeneratedColumn<String>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    uid,
+    projectId,
+    block,
+    kind,
+    catalogRef,
+    name,
+    quantity,
+    house,
+    status,
+    notes,
+    specsJson,
+    sortOrder,
+    deletedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'material_items';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MaterialItem> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('uid')) {
+      context.handle(
+        _uidMeta,
+        uid.isAcceptableOrUnknown(data['uid']!, _uidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_uidMeta);
+    }
+    if (data.containsKey('project_id')) {
+      context.handle(
+        _projectIdMeta,
+        projectId.isAcceptableOrUnknown(data['project_id']!, _projectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_projectIdMeta);
+    }
+    if (data.containsKey('block')) {
+      context.handle(
+        _blockMeta,
+        block.isAcceptableOrUnknown(data['block']!, _blockMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_blockMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    }
+    if (data.containsKey('catalog_ref')) {
+      context.handle(
+        _catalogRefMeta,
+        catalogRef.isAcceptableOrUnknown(data['catalog_ref']!, _catalogRefMeta),
+      );
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('quantity')) {
+      context.handle(
+        _quantityMeta,
+        quantity.isAcceptableOrUnknown(data['quantity']!, _quantityMeta),
+      );
+    }
+    if (data.containsKey('house')) {
+      context.handle(
+        _houseMeta,
+        house.isAcceptableOrUnknown(data['house']!, _houseMeta),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('specs_json')) {
+      context.handle(
+        _specsJsonMeta,
+        specsJson.isAcceptableOrUnknown(data['specs_json']!, _specsJsonMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+  @override
+  MaterialItem map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MaterialItem(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      uid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}uid'],
+      )!,
+      projectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}project_id'],
+      )!,
+      block: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}block'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      ),
+      catalogRef: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}catalog_ref'],
+      ),
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      quantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}quantity'],
+      )!,
+      house: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}house'],
+      ),
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      specsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}specs_json'],
+      ),
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}deleted_at'],
+      ),
+    );
+  }
+
+  @override
+  $MaterialItemsTable createAlias(String alias) {
+    return $MaterialItemsTable(attachedDatabase, alias);
+  }
+}
+
+class MaterialItem extends DataClass implements Insertable<MaterialItem> {
+  final int id;
+
+  /// Lo del catálogo lleva `light-<externalId>`: dos aparatos que añaden la
+  /// misma luz hablan de la misma línea. Lo escrito a mano, un uuid.
+  final String uid;
+  final int projectId;
+
+  /// Bloque: `lights`, `rigging`, `grip`, `diffusion`, `gels`, `other`.
+  final String block;
+
+  /// Apartado dentro del bloque: `led`, `hmi`, `stands`…
+  final String? kind;
+
+  /// `externalId` del catálogo. No el id local, que cambia en cada aparato.
+  final String? catalogRef;
+  final String name;
+  final int quantity;
+  final String? house;
+
+  /// `pending`, `ordered` o `confirmed`.
+  final String status;
+  final String? notes;
+
+  /// Ficha en el momento de añadirla, por si este aparato no la tiene.
+  final String? specsJson;
+  final int sortOrder;
+  final String? deletedAt;
+  const MaterialItem({
+    required this.id,
+    required this.uid,
+    required this.projectId,
+    required this.block,
+    this.kind,
+    this.catalogRef,
+    required this.name,
+    required this.quantity,
+    this.house,
+    required this.status,
+    this.notes,
+    this.specsJson,
+    required this.sortOrder,
+    this.deletedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['uid'] = Variable<String>(uid);
+    map['project_id'] = Variable<int>(projectId);
+    map['block'] = Variable<String>(block);
+    if (!nullToAbsent || kind != null) {
+      map['kind'] = Variable<String>(kind);
+    }
+    if (!nullToAbsent || catalogRef != null) {
+      map['catalog_ref'] = Variable<String>(catalogRef);
+    }
+    map['name'] = Variable<String>(name);
+    map['quantity'] = Variable<int>(quantity);
+    if (!nullToAbsent || house != null) {
+      map['house'] = Variable<String>(house);
+    }
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || specsJson != null) {
+      map['specs_json'] = Variable<String>(specsJson);
+    }
+    map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<String>(deletedAt);
+    }
+    return map;
+  }
+
+  MaterialItemsCompanion toCompanion(bool nullToAbsent) {
+    return MaterialItemsCompanion(
+      id: Value(id),
+      uid: Value(uid),
+      projectId: Value(projectId),
+      block: Value(block),
+      kind: kind == null && nullToAbsent ? const Value.absent() : Value(kind),
+      catalogRef: catalogRef == null && nullToAbsent
+          ? const Value.absent()
+          : Value(catalogRef),
+      name: Value(name),
+      quantity: Value(quantity),
+      house: house == null && nullToAbsent
+          ? const Value.absent()
+          : Value(house),
+      status: Value(status),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      specsJson: specsJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(specsJson),
+      sortOrder: Value(sortOrder),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+    );
+  }
+
+  factory MaterialItem.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MaterialItem(
+      id: serializer.fromJson<int>(json['id']),
+      uid: serializer.fromJson<String>(json['uid']),
+      projectId: serializer.fromJson<int>(json['projectId']),
+      block: serializer.fromJson<String>(json['block']),
+      kind: serializer.fromJson<String?>(json['kind']),
+      catalogRef: serializer.fromJson<String?>(json['catalogRef']),
+      name: serializer.fromJson<String>(json['name']),
+      quantity: serializer.fromJson<int>(json['quantity']),
+      house: serializer.fromJson<String?>(json['house']),
+      status: serializer.fromJson<String>(json['status']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      specsJson: serializer.fromJson<String?>(json['specsJson']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      deletedAt: serializer.fromJson<String?>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'uid': serializer.toJson<String>(uid),
+      'projectId': serializer.toJson<int>(projectId),
+      'block': serializer.toJson<String>(block),
+      'kind': serializer.toJson<String?>(kind),
+      'catalogRef': serializer.toJson<String?>(catalogRef),
+      'name': serializer.toJson<String>(name),
+      'quantity': serializer.toJson<int>(quantity),
+      'house': serializer.toJson<String?>(house),
+      'status': serializer.toJson<String>(status),
+      'notes': serializer.toJson<String?>(notes),
+      'specsJson': serializer.toJson<String?>(specsJson),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'deletedAt': serializer.toJson<String?>(deletedAt),
+    };
+  }
+
+  MaterialItem copyWith({
+    int? id,
+    String? uid,
+    int? projectId,
+    String? block,
+    Value<String?> kind = const Value.absent(),
+    Value<String?> catalogRef = const Value.absent(),
+    String? name,
+    int? quantity,
+    Value<String?> house = const Value.absent(),
+    String? status,
+    Value<String?> notes = const Value.absent(),
+    Value<String?> specsJson = const Value.absent(),
+    int? sortOrder,
+    Value<String?> deletedAt = const Value.absent(),
+  }) => MaterialItem(
+    id: id ?? this.id,
+    uid: uid ?? this.uid,
+    projectId: projectId ?? this.projectId,
+    block: block ?? this.block,
+    kind: kind.present ? kind.value : this.kind,
+    catalogRef: catalogRef.present ? catalogRef.value : this.catalogRef,
+    name: name ?? this.name,
+    quantity: quantity ?? this.quantity,
+    house: house.present ? house.value : this.house,
+    status: status ?? this.status,
+    notes: notes.present ? notes.value : this.notes,
+    specsJson: specsJson.present ? specsJson.value : this.specsJson,
+    sortOrder: sortOrder ?? this.sortOrder,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+  );
+  MaterialItem copyWithCompanion(MaterialItemsCompanion data) {
+    return MaterialItem(
+      id: data.id.present ? data.id.value : this.id,
+      uid: data.uid.present ? data.uid.value : this.uid,
+      projectId: data.projectId.present ? data.projectId.value : this.projectId,
+      block: data.block.present ? data.block.value : this.block,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      catalogRef: data.catalogRef.present
+          ? data.catalogRef.value
+          : this.catalogRef,
+      name: data.name.present ? data.name.value : this.name,
+      quantity: data.quantity.present ? data.quantity.value : this.quantity,
+      house: data.house.present ? data.house.value : this.house,
+      status: data.status.present ? data.status.value : this.status,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      specsJson: data.specsJson.present ? data.specsJson.value : this.specsJson,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MaterialItem(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('block: $block, ')
+          ..write('kind: $kind, ')
+          ..write('catalogRef: $catalogRef, ')
+          ..write('name: $name, ')
+          ..write('quantity: $quantity, ')
+          ..write('house: $house, ')
+          ..write('status: $status, ')
+          ..write('notes: $notes, ')
+          ..write('specsJson: $specsJson, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    uid,
+    projectId,
+    block,
+    kind,
+    catalogRef,
+    name,
+    quantity,
+    house,
+    status,
+    notes,
+    specsJson,
+    sortOrder,
+    deletedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MaterialItem &&
+          other.id == this.id &&
+          other.uid == this.uid &&
+          other.projectId == this.projectId &&
+          other.block == this.block &&
+          other.kind == this.kind &&
+          other.catalogRef == this.catalogRef &&
+          other.name == this.name &&
+          other.quantity == this.quantity &&
+          other.house == this.house &&
+          other.status == this.status &&
+          other.notes == this.notes &&
+          other.specsJson == this.specsJson &&
+          other.sortOrder == this.sortOrder &&
+          other.deletedAt == this.deletedAt);
+}
+
+class MaterialItemsCompanion extends UpdateCompanion<MaterialItem> {
+  final Value<int> id;
+  final Value<String> uid;
+  final Value<int> projectId;
+  final Value<String> block;
+  final Value<String?> kind;
+  final Value<String?> catalogRef;
+  final Value<String> name;
+  final Value<int> quantity;
+  final Value<String?> house;
+  final Value<String> status;
+  final Value<String?> notes;
+  final Value<String?> specsJson;
+  final Value<int> sortOrder;
+  final Value<String?> deletedAt;
+  const MaterialItemsCompanion({
+    this.id = const Value.absent(),
+    this.uid = const Value.absent(),
+    this.projectId = const Value.absent(),
+    this.block = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.catalogRef = const Value.absent(),
+    this.name = const Value.absent(),
+    this.quantity = const Value.absent(),
+    this.house = const Value.absent(),
+    this.status = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.specsJson = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+  });
+  MaterialItemsCompanion.insert({
+    this.id = const Value.absent(),
+    required String uid,
+    required int projectId,
+    required String block,
+    this.kind = const Value.absent(),
+    this.catalogRef = const Value.absent(),
+    required String name,
+    this.quantity = const Value.absent(),
+    this.house = const Value.absent(),
+    this.status = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.specsJson = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+  }) : uid = Value(uid),
+       projectId = Value(projectId),
+       block = Value(block),
+       name = Value(name);
+  static Insertable<MaterialItem> custom({
+    Expression<int>? id,
+    Expression<String>? uid,
+    Expression<int>? projectId,
+    Expression<String>? block,
+    Expression<String>? kind,
+    Expression<String>? catalogRef,
+    Expression<String>? name,
+    Expression<int>? quantity,
+    Expression<String>? house,
+    Expression<String>? status,
+    Expression<String>? notes,
+    Expression<String>? specsJson,
+    Expression<int>? sortOrder,
+    Expression<String>? deletedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (uid != null) 'uid': uid,
+      if (projectId != null) 'project_id': projectId,
+      if (block != null) 'block': block,
+      if (kind != null) 'kind': kind,
+      if (catalogRef != null) 'catalog_ref': catalogRef,
+      if (name != null) 'name': name,
+      if (quantity != null) 'quantity': quantity,
+      if (house != null) 'house': house,
+      if (status != null) 'status': status,
+      if (notes != null) 'notes': notes,
+      if (specsJson != null) 'specs_json': specsJson,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+    });
+  }
+
+  MaterialItemsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? uid,
+    Value<int>? projectId,
+    Value<String>? block,
+    Value<String?>? kind,
+    Value<String?>? catalogRef,
+    Value<String>? name,
+    Value<int>? quantity,
+    Value<String?>? house,
+    Value<String>? status,
+    Value<String?>? notes,
+    Value<String?>? specsJson,
+    Value<int>? sortOrder,
+    Value<String?>? deletedAt,
+  }) {
+    return MaterialItemsCompanion(
+      id: id ?? this.id,
+      uid: uid ?? this.uid,
+      projectId: projectId ?? this.projectId,
+      block: block ?? this.block,
+      kind: kind ?? this.kind,
+      catalogRef: catalogRef ?? this.catalogRef,
+      name: name ?? this.name,
+      quantity: quantity ?? this.quantity,
+      house: house ?? this.house,
+      status: status ?? this.status,
+      notes: notes ?? this.notes,
+      specsJson: specsJson ?? this.specsJson,
+      sortOrder: sortOrder ?? this.sortOrder,
+      deletedAt: deletedAt ?? this.deletedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (uid.present) {
+      map['uid'] = Variable<String>(uid.value);
+    }
+    if (projectId.present) {
+      map['project_id'] = Variable<int>(projectId.value);
+    }
+    if (block.present) {
+      map['block'] = Variable<String>(block.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (catalogRef.present) {
+      map['catalog_ref'] = Variable<String>(catalogRef.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (quantity.present) {
+      map['quantity'] = Variable<int>(quantity.value);
+    }
+    if (house.present) {
+      map['house'] = Variable<String>(house.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (specsJson.present) {
+      map['specs_json'] = Variable<String>(specsJson.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<String>(deletedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MaterialItemsCompanion(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('block: $block, ')
+          ..write('kind: $kind, ')
+          ..write('catalogRef: $catalogRef, ')
+          ..write('name: $name, ')
+          ..write('quantity: $quantity, ')
+          ..write('house: $house, ')
+          ..write('status: $status, ')
+          ..write('notes: $notes, ')
+          ..write('specsJson: $specsJson, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -41644,6 +42440,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $RentalReservationsTable rentalReservations =
       $RentalReservationsTable(this);
   late final $RentalItemsTable rentalItems = $RentalItemsTable(this);
+  late final $MaterialItemsTable materialItems = $MaterialItemsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -41698,6 +42495,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     rentalHouses,
     rentalReservations,
     rentalItems,
+    materialItems,
   ];
 }
 
@@ -42547,6 +43345,24 @@ final class $$ProjectsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$MaterialItemsTable, List<MaterialItem>>
+  _materialItemsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.materialItems,
+    aliasName: $_aliasNameGenerator(db.projects.id, db.materialItems.projectId),
+  );
+
+  $$MaterialItemsTableProcessedTableManager get materialItemsRefs {
+    final manager = $$MaterialItemsTableTableManager(
+      $_db,
+      $_db.materialItems,
+    ).filter((f) => f.projectId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_materialItemsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$ProjectsTableFilterComposer
@@ -43294,6 +44110,31 @@ class $$ProjectsTableFilterComposer
           }) => $$RentalItemsTableFilterComposer(
             $db: $db,
             $table: $db.rentalItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> materialItemsRefs(
+    Expression<bool> Function($$MaterialItemsTableFilterComposer f) f,
+  ) {
+    final $$MaterialItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.materialItems,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MaterialItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.materialItems,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -44218,6 +45059,31 @@ class $$ProjectsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> materialItemsRefs<T extends Object>(
+    Expression<T> Function($$MaterialItemsTableAnnotationComposer a) f,
+  ) {
+    final $$MaterialItemsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.materialItems,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MaterialItemsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.materialItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ProjectsTableTableManager
@@ -44258,6 +45124,7 @@ class $$ProjectsTableTableManager
             bool rentalHousesRefs,
             bool rentalReservationsRefs,
             bool rentalItemsRefs,
+            bool materialItemsRefs,
           })
         > {
   $$ProjectsTableTableManager(_$AppDatabase db, $ProjectsTable table)
@@ -44433,6 +45300,7 @@ class $$ProjectsTableTableManager
                 rentalHousesRefs = false,
                 rentalReservationsRefs = false,
                 rentalItemsRefs = false,
+                materialItemsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -44461,6 +45329,7 @@ class $$ProjectsTableTableManager
                     if (rentalHousesRefs) db.rentalHouses,
                     if (rentalReservationsRefs) db.rentalReservations,
                     if (rentalItemsRefs) db.rentalItems,
+                    if (materialItemsRefs) db.materialItems,
                   ],
                   addJoins:
                       <
@@ -44979,6 +45848,27 @@ class $$ProjectsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (materialItemsRefs)
+                        await $_getPrefetchedData<
+                          Project,
+                          $ProjectsTable,
+                          MaterialItem
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProjectsTableReferences
+                              ._materialItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProjectsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).materialItemsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.projectId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -45024,6 +45914,7 @@ typedef $$ProjectsTableProcessedTableManager =
         bool rentalHousesRefs,
         bool rentalReservationsRefs,
         bool rentalItemsRefs,
+        bool materialItemsRefs,
       })
     >;
 typedef $$LocationSitesTableCreateCompanionBuilder =
@@ -75405,6 +76296,496 @@ typedef $$RentalItemsTableProcessedTableManager =
       RentalItem,
       PrefetchHooks Function({bool projectId})
     >;
+typedef $$MaterialItemsTableCreateCompanionBuilder =
+    MaterialItemsCompanion Function({
+      Value<int> id,
+      required String uid,
+      required int projectId,
+      required String block,
+      Value<String?> kind,
+      Value<String?> catalogRef,
+      required String name,
+      Value<int> quantity,
+      Value<String?> house,
+      Value<String> status,
+      Value<String?> notes,
+      Value<String?> specsJson,
+      Value<int> sortOrder,
+      Value<String?> deletedAt,
+    });
+typedef $$MaterialItemsTableUpdateCompanionBuilder =
+    MaterialItemsCompanion Function({
+      Value<int> id,
+      Value<String> uid,
+      Value<int> projectId,
+      Value<String> block,
+      Value<String?> kind,
+      Value<String?> catalogRef,
+      Value<String> name,
+      Value<int> quantity,
+      Value<String?> house,
+      Value<String> status,
+      Value<String?> notes,
+      Value<String?> specsJson,
+      Value<int> sortOrder,
+      Value<String?> deletedAt,
+    });
+
+final class $$MaterialItemsTableReferences
+    extends BaseReferences<_$AppDatabase, $MaterialItemsTable, MaterialItem> {
+  $$MaterialItemsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ProjectsTable _projectIdTable(_$AppDatabase db) =>
+      db.projects.createAlias(
+        $_aliasNameGenerator(db.materialItems.projectId, db.projects.id),
+      );
+
+  $$ProjectsTableProcessedTableManager get projectId {
+    final $_column = $_itemColumn<int>('project_id')!;
+
+    final manager = $$ProjectsTableTableManager(
+      $_db,
+      $_db.projects,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_projectIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$MaterialItemsTableFilterComposer
+    extends Composer<_$AppDatabase, $MaterialItemsTable> {
+  $$MaterialItemsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get block => $composableBuilder(
+    column: $table.block,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get catalogRef => $composableBuilder(
+    column: $table.catalogRef,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get quantity => $composableBuilder(
+    column: $table.quantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get house => $composableBuilder(
+    column: $table.house,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get specsJson => $composableBuilder(
+    column: $table.specsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProjectsTableFilterComposer get projectId {
+    final $$ProjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MaterialItemsTableOrderingComposer
+    extends Composer<_$AppDatabase, $MaterialItemsTable> {
+  $$MaterialItemsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get block => $composableBuilder(
+    column: $table.block,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get catalogRef => $composableBuilder(
+    column: $table.catalogRef,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get quantity => $composableBuilder(
+    column: $table.quantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get house => $composableBuilder(
+    column: $table.house,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get specsJson => $composableBuilder(
+    column: $table.specsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProjectsTableOrderingComposer get projectId {
+    final $$ProjectsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableOrderingComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MaterialItemsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MaterialItemsTable> {
+  $$MaterialItemsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get uid =>
+      $composableBuilder(column: $table.uid, builder: (column) => column);
+
+  GeneratedColumn<String> get block =>
+      $composableBuilder(column: $table.block, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get catalogRef => $composableBuilder(
+    column: $table.catalogRef,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<int> get quantity =>
+      $composableBuilder(column: $table.quantity, builder: (column) => column);
+
+  GeneratedColumn<String> get house =>
+      $composableBuilder(column: $table.house, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get specsJson =>
+      $composableBuilder(column: $table.specsJson, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  $$ProjectsTableAnnotationComposer get projectId {
+    final $$ProjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MaterialItemsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MaterialItemsTable,
+          MaterialItem,
+          $$MaterialItemsTableFilterComposer,
+          $$MaterialItemsTableOrderingComposer,
+          $$MaterialItemsTableAnnotationComposer,
+          $$MaterialItemsTableCreateCompanionBuilder,
+          $$MaterialItemsTableUpdateCompanionBuilder,
+          (MaterialItem, $$MaterialItemsTableReferences),
+          MaterialItem,
+          PrefetchHooks Function({bool projectId})
+        > {
+  $$MaterialItemsTableTableManager(_$AppDatabase db, $MaterialItemsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MaterialItemsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MaterialItemsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MaterialItemsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> uid = const Value.absent(),
+                Value<int> projectId = const Value.absent(),
+                Value<String> block = const Value.absent(),
+                Value<String?> kind = const Value.absent(),
+                Value<String?> catalogRef = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<int> quantity = const Value.absent(),
+                Value<String?> house = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> specsJson = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> deletedAt = const Value.absent(),
+              }) => MaterialItemsCompanion(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                block: block,
+                kind: kind,
+                catalogRef: catalogRef,
+                name: name,
+                quantity: quantity,
+                house: house,
+                status: status,
+                notes: notes,
+                specsJson: specsJson,
+                sortOrder: sortOrder,
+                deletedAt: deletedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String uid,
+                required int projectId,
+                required String block,
+                Value<String?> kind = const Value.absent(),
+                Value<String?> catalogRef = const Value.absent(),
+                required String name,
+                Value<int> quantity = const Value.absent(),
+                Value<String?> house = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> specsJson = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> deletedAt = const Value.absent(),
+              }) => MaterialItemsCompanion.insert(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                block: block,
+                kind: kind,
+                catalogRef: catalogRef,
+                name: name,
+                quantity: quantity,
+                house: house,
+                status: status,
+                notes: notes,
+                specsJson: specsJson,
+                sortOrder: sortOrder,
+                deletedAt: deletedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$MaterialItemsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({projectId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (projectId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.projectId,
+                                referencedTable: $$MaterialItemsTableReferences
+                                    ._projectIdTable(db),
+                                referencedColumn: $$MaterialItemsTableReferences
+                                    ._projectIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$MaterialItemsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MaterialItemsTable,
+      MaterialItem,
+      $$MaterialItemsTableFilterComposer,
+      $$MaterialItemsTableOrderingComposer,
+      $$MaterialItemsTableAnnotationComposer,
+      $$MaterialItemsTableCreateCompanionBuilder,
+      $$MaterialItemsTableUpdateCompanionBuilder,
+      (MaterialItem, $$MaterialItemsTableReferences),
+      MaterialItem,
+      PrefetchHooks Function({bool projectId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -75523,4 +76904,6 @@ class $AppDatabaseManager {
       $$RentalReservationsTableTableManager(_db, _db.rentalReservations);
   $$RentalItemsTableTableManager get rentalItems =>
       $$RentalItemsTableTableManager(_db, _db.rentalItems);
+  $$MaterialItemsTableTableManager get materialItems =>
+      $$MaterialItemsTableTableManager(_db, _db.materialItems);
 }

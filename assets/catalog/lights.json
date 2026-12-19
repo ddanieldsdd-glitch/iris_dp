@@ -4,41 +4,73 @@
   "brand": "ARRI",
   "model": "SkyPanel S360-C",
   "lightType": "led_panel",
-  "powerW": 900,
+  "powerW": 1500,
   "colorTempMin": 2800,
   "colorTempMax": 10000,
-  "beamAngleDeg": 105.0,
+  "beamAngleDeg": 105,
   "cri": 95,
-  "tlci": 96,
+  "tlci": 90,
   "dimmingType": "DMX",
   "lukaCompatible": true,
   "lukaFixtureId": "skypanel_s360",
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "series": "SkyPanel",
+  "specs": {
+   "color": "rgb",
+   "drawW": 1500,
+   "weightKg": 40
+  },
+  "sourceLabel": "ARRI — ficha de SkyPanel S360-C",
+  "sourceUrl": "https://www.arri.com/en/lighting/led-panel-lights/skypanel-classic/s360-c",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
  },
  {
   "externalId": "arri_skypanel_s120",
   "brand": "ARRI",
   "model": "SkyPanel S120-C",
   "lightType": "led_panel",
-  "powerW": 300,
+  "powerW": 400,
   "colorTempMin": 2800,
   "colorTempMax": 10000,
-  "beamAngleDeg": 105.0,
+  "beamAngleDeg": 105,
   "cri": 95,
-  "tlci": 96,
+  "tlci": 90,
   "dimmingType": "DMX",
   "lukaCompatible": true,
   "lukaFixtureId": "skypanel_s120",
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "series": "SkyPanel",
+  "specs": {
+   "color": "rgb",
+   "drawW": 400,
+   "weightKg": 12.9
+  },
+  "sourceLabel": "ARRI — ficha de SkyPanel S120-C",
+  "sourceUrl": "https://www.arri.com/en/lighting/led-panel-lights/skypanel-classic/s120-c",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
  },
  {
   "externalId": "arri_skypanel_s60",
   "brand": "ARRI",
   "model": "SkyPanel S60-C",
   "lightType": "led_panel",
-  "powerW": 475,
+  "powerW": 400,
   "colorTempMin": 2800,
   "colorTempMax": 10000,
   "beamAngleDeg": 105,
@@ -49,16 +81,19 @@
   "lukaFixtureId": "skypanel_s60",
   "vintage": false,
   "dataStatus": "SECUNDARIO",
-  "photometryLux": 1233,
-  "photometryDistanceM": 3,
   "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
    "haz_grados",
    "fotometria_lux",
    "fotometria_distancia_m"
   ],
-  "sourceLabel": "Panavision — SkyPanel S60-C (ficha de alquiler) — 5600 K; la ficha lo da como «spot» sin decir qué difusor",
+  "sourceLabel": "Panavision — ARRI SkyPanel S60-C (ficha de alquiler)",
   "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hampba0-skypanel-s60-c",
-  "verifiedAt": "2026-10-21",
+  "verifiedAt": "2026-12-19",
+  "photometryLux": 1233,
+  "photometryDistanceM": 3,
   "optics": {
    "points": [
     {
@@ -67,6 +102,13 @@
      "distanceM": 3
     }
    ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 400,
+   "weightKg": 11.7,
+   "ip": "IP20",
+   "photometryCondition": "5600 K"
   },
   "series": "SkyPanel"
  },
@@ -78,52 +120,112 @@
   "powerW": 200,
   "colorTempMin": 2800,
   "colorTempMax": 10000,
-  "beamAngleDeg": 105.0,
+  "beamAngleDeg": 107,
   "cri": 95,
   "tlci": 96,
   "dimmingType": "DMX",
   "lukaCompatible": true,
   "lukaFixtureId": "skypanel_s30",
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "SECUNDARIO",
+  "photometryLux": 600,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 107,
+     "lux": 600,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 200,
+   "weightKg": 7.4,
+   "ip": "IP20",
+   "photometryCondition": "5600 K"
+  },
+  "sourceLabel": "Panavision — ARRI SkyPanel S30-C (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hamrua0-skypanel-s30-c",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "arri_orbiter",
   "brand": "ARRI",
   "model": "Orbiter",
   "lightType": "led_cob",
-  "powerW": 650,
+  "powerW": 400,
   "colorTempMin": 2000,
-  "colorTempMax": 6500,
-  "beamAngleDeg": 120.0,
-  "cri": 95,
-  "tlci": 96,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 80,
+  "cri": 98,
+  "tlci": 95,
   "dimmingType": "DMX",
   "lukaCompatible": true,
   "lukaFixtureId": "orbiter",
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "specs": {
+   "color": "rgb",
+   "drawW": 500,
+   "weightKg": 11.7
+  },
+  "sourceLabel": "ARRI — ficha de Orbiter",
+  "sourceUrl": "https://www.arri.com/en/lighting/led-spotlights/orbiter/tech-specs",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
  },
  {
   "externalId": "arri_l7c",
   "brand": "ARRI",
   "model": "L7-C",
   "lightType": "led_fresnel",
-  "powerW": 250,
+  "powerW": 220,
   "colorTempMin": 2800,
   "colorTempMax": 10000,
   "beamAngleDeg": 15,
-  "cri": 95,
-  "tlci": 96,
+  "cri": 94,
+  "tlci": 90,
   "dimmingType": "DMX",
   "lukaCompatible": true,
   "lukaFixtureId": "l7c",
   "vintage": false,
-  "dataStatus": "PENDIENTE",
+  "dataStatus": "CONFIRMADO",
+  "series": "L Series",
   "optics": {
    "spotDeg": 15,
    "floodDeg": 50
-  }
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 220,
+   "weightKg": 8.2
+  },
+  "sourceLabel": "ARRI — ficha de L7-C",
+  "sourceUrl": "https://www.arri.com/en/lighting/led-spotlights/discontinued/l-series-c/l7-c",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
  },
  {
   "externalId": "arri_t24",
@@ -298,21 +400,27 @@
   "colorTempMax": 5600,
   "beamAngleDeg": 55,
   "cri": 96,
-  "tlci": 97,
+  "tlci": 96,
   "dimmingType": "DMX",
   "lukaCompatible": false,
   "vintage": false,
   "dataStatus": "CONFIRMADO",
-  "photometryLux": 8500,
-  "photometryDistanceM": 3,
   "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
    "haz_grados",
    "fotometria_lux",
    "fotometria_distancia_m"
   ],
-  "sourceLabel": "Aputure — LS 600d Photometrics & Technical Specifications — con 600 Series Hyper Reflector",
+  "sourceLabel": "Aputure — ficha de LS 600d",
   "sourceUrl": "https://help.aputure.com/en/ls600d/photometrics-technical-specifications",
-  "verifiedAt": "2026-10-21",
+  "verifiedAt": "2026-12-19",
+  "series": "LS",
+  "photometryLux": 8500,
+  "photometryDistanceM": 3,
   "optics": {
    "points": [
     {
@@ -321,6 +429,11 @@
      "distanceM": 3
     }
    ]
+  },
+  "specs": {
+   "color": "fixed",
+   "drawW": 720,
+   "photometryCondition": "con 600 Series Hyper Reflector"
   }
  },
  {
@@ -329,30 +442,91 @@
   "model": "LS 600c Pro",
   "lightType": "led_cob",
   "powerW": 600,
-  "colorTempMin": 2700,
-  "colorTempMax": 6500,
-  "beamAngleDeg": 120.0,
-  "cri": 96,
-  "tlci": 97,
+  "colorTempMin": 2300,
+  "colorTempMax": 10000,
+  "beamAngleDeg": 55,
+  "cri": 95,
+  "tlci": 98,
   "dimmingType": "DMX",
   "lukaCompatible": false,
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "series": "LS",
+  "photometryLux": 5020,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 55,
+     "lux": 5020,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 720,
+   "photometryCondition": "5600 K, Hyper Reflector"
+  },
+  "sourceLabel": "Aputure — ficha de LS 600c Pro",
+  "sourceUrl": "https://help.aputure.com/en/ls600c-pro/photometrics-technical-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "aputure_ls300x",
   "brand": "Aputure",
   "model": "LS 300x",
   "lightType": "led_cob",
-  "powerW": 350,
+  "powerW": 300,
   "colorTempMin": 2700,
   "colorTempMax": 6500,
-  "beamAngleDeg": 120.0,
+  "beamAngleDeg": 55,
   "cri": 96,
   "dimmingType": "DMX",
   "lukaCompatible": false,
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "tlci": 96,
+  "series": "LS",
+  "photometryLux": 1700,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 55,
+     "lux": 1700,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "drawW": 350,
+   "photometryCondition": "5500 K, Hyper Reflector"
+  },
+  "sourceLabel": "Aputure — ficha de LS 300x",
+  "sourceUrl": "https://help.aputure.com/en/ls300x/photometrics-and-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "aputure_ls120d",
@@ -374,7 +548,7 @@
   "brand": "Aputure",
   "model": "MC Pro",
   "lightType": "led_panel",
-  "powerW": 12,
+  "powerW": 5,
   "colorTempMin": 2000,
   "colorTempMax": 10000,
   "beamAngleDeg": 120.0,
@@ -382,22 +556,73 @@
   "dimmingType": "bluetooth",
   "lukaCompatible": false,
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "tlci": 95,
+  "series": "MC",
+  "specs": {
+   "color": "rgb",
+   "drawW": 7,
+   "battery": true
+  },
+  "sourceLabel": "Aputure — ficha de MC Pro",
+  "sourceUrl": "https://help.aputure.com/en/mc-pro/photometrics-technical-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
  },
  {
   "externalId": "aputure_infinibar",
   "brand": "Aputure",
   "model": "INFINIBAR PB12",
   "lightType": "led_tube",
-  "powerW": 120,
+  "powerW": 27,
   "colorTempMin": 2000,
   "colorTempMax": 10000,
-  "beamAngleDeg": 360.0,
-  "cri": 95,
+  "beamAngleDeg": 120,
+  "cri": 96,
   "dimmingType": "DMX",
   "lukaCompatible": false,
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "tlci": 98,
+  "series": "INFINIBAR",
+  "photometryLux": 593,
+  "photometryDistanceM": 1,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 120,
+     "lux": 593,
+     "distanceM": 1
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 40,
+   "lumens": 2077,
+   "weightKg": 1.96,
+   "battery": true,
+   "photometryCondition": "5600 K"
+  },
+  "sourceLabel": "Aputure — ficha de INFINIBAR PB12",
+  "sourceUrl": "https://help.aputure.com/en/infinibar/photometrics-and-technical-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "litepanels_gemini2x1",
@@ -451,61 +676,196 @@
   "brand": "Astera",
   "model": "Titan Tube",
   "lightType": "led_tube",
-  "powerW": 40,
-  "colorTempMin": 1800,
+  "powerW": 48,
+  "colorTempMin": 1750,
   "colorTempMax": 20000,
-  "beamAngleDeg": 360.0,
+  "beamAngleDeg": 120,
   "cri": 96,
-  "tlci": 97,
+  "tlci": 96,
   "dimmingType": "wireless",
   "lukaCompatible": false,
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "photometryLux": 785,
+  "photometryDistanceM": 1,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 120,
+     "lux": 785,
+     "distanceM": 1
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 48,
+   "lumens": 2900,
+   "lumensCondition": "4000 K",
+   "weightKg": 1.35,
+   "ip": "IP65",
+   "battery": true,
+   "photometryCondition": "4000 K"
+  },
+  "sourceLabel": "Astera — ficha de Titan Tube (rango de temperatura: Panavision)",
+  "sourceUrl": "https://astera-led.com/goto/titan_tube_datasheet",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "astera_helios",
   "brand": "Astera",
   "model": "Helios Tube",
   "lightType": "led_tube",
-  "powerW": 25,
-  "colorTempMin": 1800,
+  "powerW": 24,
+  "colorTempMin": 1750,
   "colorTempMax": 20000,
-  "beamAngleDeg": 360.0,
+  "beamAngleDeg": 120,
   "cri": 96,
   "dimmingType": "wireless",
   "lukaCompatible": false,
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "tlci": 96,
+  "photometryLux": 393,
+  "photometryDistanceM": 1,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 120,
+     "lux": 393,
+     "distanceM": 1
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "lumens": 1340,
+   "lumensCondition": "4000 K",
+   "weightKg": 0.765,
+   "ip": "IP65",
+   "battery": true,
+   "photometryCondition": "4000 K"
+  },
+  "sourceLabel": "Astera — ficha de Helios Tube (rango de temperatura: Panavision)",
+  "sourceUrl": "https://goknight.com/content/documentation/FP2_Helios_Tube_Datasheet_V3%20(1).pdf",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "astera_hyperion",
   "brand": "Astera",
-  "model": "Hyperion",
+  "model": "Hyperion Tube",
   "lightType": "led_tube",
-  "powerW": 60,
-  "colorTempMin": 1800,
+  "powerW": 92,
+  "colorTempMin": 1750,
   "colorTempMax": 20000,
-  "beamAngleDeg": 360.0,
+  "beamAngleDeg": 120,
   "cri": 96,
   "dimmingType": "wireless",
   "lukaCompatible": false,
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "tlci": 96,
+  "photometryLux": 1570,
+  "photometryDistanceM": 1,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 120,
+     "lux": 1570,
+     "distanceM": 1
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 96,
+   "lumens": 5800,
+   "lumensCondition": "4000 K",
+   "weightKg": 2.9,
+   "ip": "IP65",
+   "battery": true,
+   "photometryCondition": "4000 K"
+  },
+  "sourceLabel": "Astera — ficha de Hyperion Tube (rango de temperatura: Panavision)",
+  "sourceUrl": "https://astera-led.com/wp-content/uploads/Datasheet_Hyperion_Tube_V4-1.pdf",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "astera_ax3",
   "brand": "Astera",
   "model": "AX3 LightDrop",
-  "lightType": "led_cob",
-  "powerW": 8,
-  "colorTempMin": 1800,
+  "lightType": "led_open",
+  "powerW": 15,
+  "colorTempMin": 1750,
   "colorTempMax": 20000,
-  "beamAngleDeg": 360.0,
-  "cri": 95,
+  "beamAngleDeg": 13,
+  "cri": 88,
   "dimmingType": "wireless",
   "lukaCompatible": false,
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "SECUNDARIO",
+  "tlci": 88,
+  "photometryLux": 577,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 13,
+     "lux": 577,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 0.68,
+   "ip": "IP65",
+   "battery": true,
+   "photometryCondition": "3200 K"
+  },
+  "sourceLabel": "Panavision — Astera AX3 LightDrop (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/xonffa5-ax3-lightdrop",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "mole_20k",
@@ -628,30 +988,90 @@
   "brand": "Kino Flo",
   "model": "Celeb 850 DMX",
   "lightType": "led_panel",
-  "powerW": 85,
-  "colorTempMin": 2700,
-  "colorTempMax": 6500,
-  "beamAngleDeg": 110.0,
+  "powerW": 575,
+  "colorTempMin": 2500,
+  "colorTempMax": 9900,
+  "beamAngleDeg": 160,
   "cri": 95,
   "dimmingType": "DMX",
   "lukaCompatible": false,
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "SECUNDARIO",
+  "series": "Celeb",
+  "photometryLux": 1251,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 160,
+     "lux": 1251,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 33.5,
+   "ip": "IP23",
+   "photometryCondition": "5600 K"
+  },
+  "sourceLabel": "Panavision — Kino Flo Celeb 850 DMX (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hqllca0-celeb-850-dmx",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "kinoflo_freestyle",
   "brand": "Kino Flo",
-  "model": "Freestyle 31",
-  "lightType": "led_tube",
-  "powerW": 90,
-  "colorTempMin": 2700,
-  "colorTempMax": 6500,
-  "beamAngleDeg": 120.0,
+  "model": "FreeStyle 31",
+  "lightType": "led_panel",
+  "powerW": 150,
+  "colorTempMin": 2500,
+  "colorTempMax": 9900,
+  "beamAngleDeg": 160,
   "cri": 95,
   "dimmingType": "DMX",
   "lukaCompatible": false,
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "SECUNDARIO",
+  "series": "FreeStyle",
+  "photometryLux": 312,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 160,
+     "lux": 312,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 7.0,
+   "ip": "IP23",
+   "photometryCondition": "5600 K"
+  },
+  "sourceLabel": "Panavision — Kino Flo FreeStyle 31 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hqlida0-freestyle-31",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "kinoflo_mosaic",
@@ -677,11 +1097,29 @@
   "colorTempMin": 2700,
   "colorTempMax": 6500,
   "beamAngleDeg": 4.0,
-  "cri": 95,
+  "cri": 97,
   "dimmingType": "0–100%",
   "lukaCompatible": false,
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "SECUNDARIO",
+  "optics": {
+   "spotDeg": 4,
+   "floodDeg": 60
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 2.9,
+   "ip": "IP40"
+  },
+  "sourceLabel": "Panavision — Dedolight DLED7 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hem6va0-90w-dled7-turbo---bi-color",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri"
+  ]
  },
  {
   "externalId": "dedolight_dled4",
@@ -689,14 +1127,32 @@
   "model": "DLED4",
   "lightType": "led_fresnel",
   "powerW": 40,
-  "colorTempMin": 2700,
+  "colorTempMin": 3200,
   "colorTempMax": 6500,
   "beamAngleDeg": 4.0,
-  "cri": 95,
+  "cri": 97,
   "dimmingType": "DMX",
   "lukaCompatible": false,
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "SECUNDARIO",
+  "optics": {
+   "spotDeg": 4,
+   "floodDeg": 60
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 2.9,
+   "ip": "IP40"
+  },
+  "sourceLabel": "Panavision — Dedolight DLED4 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hejyja0-40w-dled4-1---bi-color",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri"
+  ]
  },
  {
   "externalId": "nanlux_1200",
@@ -734,24 +1190,31 @@
   "model": "Vortex8",
   "lightType": "led_panel",
   "powerW": 650,
-  "colorTempMin": 2700,
-  "colorTempMax": 6500,
+  "colorTempMin": 2200,
+  "colorTempMax": 15000,
   "beamAngleDeg": 20,
   "cri": 95,
   "dimmingType": "DMX",
   "lukaCompatible": false,
   "vintage": false,
   "dataStatus": "SECUNDARIO",
-  "photometryLux": 13900,
-  "photometryDistanceM": 3,
   "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
    "haz_grados",
    "fotometria_lux",
    "fotometria_distancia_m"
   ],
-  "sourceLabel": "Panavision — Creamsource Vortex8 (ficha de alquiler) — 5600 K, haz nativo de 20°",
+  "sourceLabel": "Panavision — Creamsource Vortex8 (ficha de alquiler)",
   "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hknoqah-vortex8",
-  "verifiedAt": "2026-10-21",
+  "verifiedAt": "2026-12-19",
+  "tlci": 95,
+  "series": "Vortex",
+  "photometryLux": 13900,
+  "photometryDistanceM": 3,
   "optics": {
    "points": [
     {
@@ -760,6 +1223,12 @@
      "distanceM": 3
     }
    ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 13.7,
+   "ip": "IP65",
+   "photometryCondition": "5600 K, haz nativo de 20°"
   }
  },
  {
@@ -1013,7 +1482,7 @@
   "powerW": 600,
   "colorTempMin": 2700,
   "colorTempMax": 6500,
-  "beamAngleDeg": 120.0,
+  "beamAngleDeg": 55,
   "cri": 96,
   "lukaCompatible": false,
   "series": "LS",
@@ -1021,7 +1490,38 @@
   "rentalTags": [
    "LensRentals"
   ],
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "tlci": 96,
+  "photometryLux": 5610,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 55,
+     "lux": 5610,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "drawW": 720,
+   "weightKg": 5.16,
+   "photometryCondition": "5600 K, Hyper Reflector"
+  },
+  "sourceLabel": "Aputure — ficha de LS 600x Pro",
+  "sourceUrl": "https://help.aputure.com/en/ls600x-pro/photometrics-and-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "nanlux_evoke_1200b",
@@ -1035,7 +1535,39 @@
   "lukaCompatible": false,
   "series": "Evoke",
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "SECUNDARIO",
+  "beamAngleDeg": 45,
+  "tlci": 97,
+  "photometryLux": 18570,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 45,
+     "lux": 18570,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 7.75,
+   "ip": "IP54",
+   "photometryCondition": "5600 K, 45°"
+  },
+  "sourceLabel": "Panavision — Nanlux Evoke 1200B (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hooqkal-evoke-1200b",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "cineo_matchstix",
@@ -1091,12 +1623,43 @@
   "powerW": 200,
   "colorTempMin": 2700,
   "colorTempMax": 10000,
-  "cri": 95,
-  "tlci": 96,
+  "cri": 98,
+  "tlci": 98,
   "lukaCompatible": false,
   "series": "Gemini",
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "SECUNDARIO",
+  "beamAngleDeg": 46,
+  "photometryLux": 3023,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 46,
+     "lux": 3023,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 4.9,
+   "ip": "IP20",
+   "photometryCondition": "5600 K"
+  },
+  "sourceLabel": "Panavision — Litepanels Gemini 1x1 Hard (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hdnsaab-gemini-1x1-hard",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "astera_nova",
@@ -1226,11 +1789,11 @@
  {
   "externalId": "litegear_litemat",
   "brand": "LiteGear",
-  "model": "LiteMat 4",
+  "model": "LiteMat 4 Plus",
   "lightType": "led_flex",
-  "powerW": 400,
-  "colorTempMin": 2700,
-  "colorTempMax": 6500,
+  "powerW": 200,
+  "colorTempMin": 2600,
+  "colorTempMax": 6000,
   "cri": 95,
   "lukaCompatible": false,
   "series": "LiteMat",
@@ -1238,7 +1801,37 @@
   "rentalTags": [
    "AbelCine"
   ],
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "SECUNDARIO",
+  "beamAngleDeg": 120,
+  "photometryLux": 858,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 120,
+     "lux": 858,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 2.81,
+   "ip": "IP23",
+   "photometryCondition": "5600 K"
+  },
+  "sourceLabel": "Panavision — LiteGear LiteMat 4 Plus (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hjlwlal-litemat-4-plus-hybrid",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "aputure_nova_p300c",
@@ -1252,7 +1845,26 @@
   "lukaCompatible": false,
   "series": "Nova",
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "tlci": 95,
+  "specs": {
+   "color": "rgb",
+   "drawW": 360,
+   "weightKg": 12.6,
+   "photometryCondition": "5500 K; haz no publicado",
+   "refLux": 1100,
+   "refDistanceM": 3
+  },
+  "sourceLabel": "Aputure — ficha de Nova P300c",
+  "sourceUrl": "https://help.aputure.com/en/nova-p600c-p300c/photometrics-technical-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
  },
  {
   "externalId": "nanlux_dyno_1200c",
@@ -1314,18 +1926,35 @@
   "brand": "ARRI",
   "model": "L5-C",
   "lightType": "led_fresnel",
-  "powerW": 150,
+  "powerW": 115,
   "colorTempMin": 2800,
   "colorTempMax": 10000,
   "lukaCompatible": false,
   "series": "L Series",
   "vintage": false,
-  "dataStatus": "PENDIENTE",
+  "dataStatus": "CONFIRMADO",
   "beamAngleDeg": 14,
+  "cri": 94,
+  "tlci": 90,
   "optics": {
    "spotDeg": 14,
    "floodDeg": 50
-  }
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 115,
+   "weightKg": 5
+  },
+  "sourceLabel": "ARRI — ficha de L5-C",
+  "sourceUrl": "https://www.arri.com/en/lighting/led-spotlights/discontinued/l-series-c/l5-c",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
  },
  {
   "externalId": "dedolight_tungsten_150",
@@ -1398,13 +2027,46 @@
   "brand": "Creamsource",
   "model": "Vortex4",
   "lightType": "led_panel",
-  "powerW": 400,
-  "colorTempMin": 2700,
-  "colorTempMax": 6500,
+  "powerW": 325,
+  "colorTempMin": 2200,
+  "colorTempMax": 15000,
   "lukaCompatible": false,
   "series": "Vortex",
   "vintage": false,
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "SECUNDARIO",
+  "beamAngleDeg": 20,
+  "cri": 95,
+  "tlci": 95,
+  "photometryLux": 7300,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 20,
+     "lux": 7300,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 11.8,
+   "ip": "IP65",
+   "photometryCondition": "5600 K, haz nativo de 20°"
+  },
+  "sourceLabel": "Panavision — Creamsource Vortex4 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/vortex4",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "aputure_storm_800",
@@ -1455,11 +2117,45 @@
   "brand": "Aputure",
   "model": "LS 600d Pro",
   "lightType": "led_cob",
-  "powerW": 720,
+  "powerW": 600,
   "colorTempMin": 5600,
   "colorTempMax": 5600,
   "dimmingType": "0–100%",
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "beamAngleDeg": 55,
+  "cri": 96,
+  "tlci": 96,
+  "series": "LS",
+  "photometryLux": 8500,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 55,
+     "lux": 8500,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "fixed",
+   "drawW": 720,
+   "weightKg": 4.64,
+   "photometryCondition": "5600 K, Hyper Reflector"
+  },
+  "sourceLabel": "Aputure — ficha de LS 600d Pro",
+  "sourceUrl": "https://help.aputure.com/en/ls600d-pro/photometrics-and-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "aputure_ls_1200d_pro",
@@ -1472,22 +2168,90 @@
   "colorTempMin": 5600,
   "colorTempMax": 5600,
   "dimmingType": "0–100%",
-  "dataStatus": "PENDIENTE",
+  "dataStatus": "CONFIRMADO",
+  "beamAngleDeg": 45,
   "cri": 96,
-  "series": "LS"
+  "tlci": 98,
+  "series": "LS",
+  "photometryLux": 22400,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 45,
+     "lux": 22400,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "fixed",
+   "drawW": 1440,
+   "weightKg": 8.95,
+   "photometryCondition": "5600 K, Hyper Reflector medio"
+  },
+  "sourceLabel": "Aputure — ficha de LS 1200d Pro",
+  "sourceUrl": "https://help.aputure.com/en/ls1200d-pro/photometrics-technical-specifications-ls-1200d-pro",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "aputure_infinibar_pb6",
   "vintage": false,
   "lukaCompatible": false,
   "brand": "Aputure",
-  "model": "Infinibar PB6",
+  "model": "INFINIBAR PB6",
   "lightType": "led_tube",
-  "powerW": 120,
-  "colorTempMin": 2500,
-  "colorTempMax": 7500,
+  "powerW": 14,
+  "colorTempMin": 2000,
+  "colorTempMax": 10000,
   "dimmingType": "0–100%",
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "CONFIRMADO",
+  "beamAngleDeg": 120,
+  "cri": 96,
+  "tlci": 98,
+  "series": "INFINIBAR",
+  "photometryLux": 317,
+  "photometryDistanceM": 1,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 120,
+     "lux": 317,
+     "distanceM": 1
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 20,
+   "lumens": 1110,
+   "weightKg": 1.0,
+   "battery": true,
+   "photometryCondition": "5600 K"
+  },
+  "sourceLabel": "Aputure — ficha de INFINIBAR PB6",
+  "sourceUrl": "https://help.aputure.com/en/infinibar/photometrics-and-technical-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "amaran_f22x",
@@ -1551,10 +2315,44 @@
   "model": "AX9 PowerPAR",
   "lightType": "led_open",
   "powerW": 105,
-  "colorTempMin": 3200,
-  "colorTempMax": 6500,
+  "colorTempMin": 1750,
+  "colorTempMax": 20000,
   "dimmingType": "0–100%",
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "SECUNDARIO",
+  "beamAngleDeg": 13,
+  "cri": 96,
+  "tlci": 96,
+  "photometryLux": 4928,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 13,
+     "lux": 4928,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 70,
+   "weightKg": 5.5,
+   "ip": "IP65",
+   "battery": true,
+   "photometryCondition": "5600 K"
+  },
+  "sourceLabel": "Panavision — Astera AX9 PowerPAR (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/xoon4a5-ax9-powerpar",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "litepanels_gemini_2x1_hard",
@@ -1563,11 +2361,45 @@
   "brand": "Litepanels",
   "model": "Gemini 2x1 Hard",
   "lightType": "led_panel",
-  "powerW": 325,
+  "powerW": 500,
   "colorTempMin": 2700,
   "colorTempMax": 10000,
   "dimmingType": "0–100%",
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "SECUNDARIO",
+  "beamAngleDeg": 20,
+  "cri": 95,
+  "tlci": 97,
+  "series": "Gemini",
+  "photometryLux": 23000,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 20,
+     "lux": 23000,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 11.3,
+   "ip": "IP20",
+   "photometryCondition": "5600 K"
+  },
+  "sourceLabel": "Panavision — Litepanels Gemini 2x1 Hard (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hdo3sab-gemini-2x1-hard",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "litepanels_gemini_2x1_soft",
@@ -1580,7 +2412,37 @@
   "colorTempMin": 2700,
   "colorTempMax": 10000,
   "dimmingType": "0–100%",
-  "dataStatus": "PENDIENTE"
+  "dataStatus": "SECUNDARIO",
+  "beamAngleDeg": 110,
+  "series": "Gemini",
+  "photometryLux": 1097,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 110,
+     "lux": 1097,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 10.1,
+   "ip": "IP20",
+   "photometryCondition": "5600 K"
+  },
+  "sourceLabel": "Panavision — Litepanels Gemini 2x1 Soft (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hdmfrab-gemini-2x1-soft-panel",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
  },
  {
   "externalId": "creamsource_vortex24",
@@ -1602,25 +2464,2775 @@
   "brand": "Aputure",
   "model": "STORM 1200x",
   "lightType": "led_cob",
-  "powerW": 1450,
+  "powerW": 1200,
   "colorTempMin": 2500,
   "colorTempMax": 10000,
   "cri": 95,
   "tlci": 95,
   "dataStatus": "CONFIRMADO",
-  "confidence": "ALTA",
   "verifiedFields": [
    "potencia_w",
    "temp_min",
    "temp_max",
-   "cct",
    "cri",
    "tlci",
-   "ssi",
-   "control"
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
   ],
-  "sourceLabel": "Aputure — STORM 1200x Technical Specifications and Photometrics",
-  "sourceUrl": "https://help.aputure.com/en/storm-1200x-technical-specifications-and-photometries",
-  "verifiedAt": "2026-08-10"
+  "sourceLabel": "Aputure — ficha de STORM 1200x",
+  "sourceUrl": "https://help.aputure.com/en/storm-1200x-technical-specifications-and-photometrics",
+  "verifiedAt": "2026-12-19",
+  "beamAngleDeg": 45,
+  "series": "STORM",
+  "photometryLux": 19500,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 15,
+     "lux": 94600,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 30,
+     "lux": 41100,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 45,
+     "lux": 19500,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "drawW": 1450,
+   "weightKg": 9.8,
+   "ip": "IP65",
+   "photometryCondition": "3200 K, reflector BM7845 (45°)"
+  }
+ },
+ {
+  "externalId": "arri_skypanel_x21",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "ARRI",
+  "model": "SkyPanel X21",
+  "powerW": 800,
+  "colorTempMin": 1500,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 11,
+  "cri": 90,
+  "tlci": 93,
+  "series": "SkyPanel X",
+  "photometryLux": 4800,
+  "photometryDistanceM": 10,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 11,
+     "lux": 4800,
+     "distanceM": 10
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "lumens": 51809,
+   "lumensCondition": "sin óptica (121°)",
+   "weightKg": 15,
+   "ip": "IP66",
+   "photometryCondition": "5600 K, HyPer Optic (luz dura, 11°). Con Dome el haz es de 107°"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "ARRI — SkyPanel X Tech Data",
+  "sourceUrl": "https://www.arri.com/en/lighting/led/skypanel/x-series/tech-data",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "arri_skypanel_x22",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "ARRI",
+  "model": "SkyPanel X22",
+  "powerW": 1600,
+  "colorTempMin": 1500,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 11,
+  "cri": 90,
+  "tlci": 93,
+  "series": "SkyPanel X",
+  "photometryLux": 9600,
+  "photometryDistanceM": 10,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 11,
+     "lux": 9600,
+     "distanceM": 10
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "lumens": 103618,
+   "lumensCondition": "sin óptica (121°)",
+   "weightKg": 30,
+   "ip": "IP66",
+   "photometryCondition": "5600 K, HyPer Optic (luz dura, 11°). Con Dome el haz es de 107°"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "ARRI — SkyPanel X Tech Data",
+  "sourceUrl": "https://www.arri.com/en/lighting/led/skypanel/x-series/tech-data",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "arri_skypanel_x23",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "ARRI",
+  "model": "SkyPanel X23",
+  "powerW": 2400,
+  "colorTempMin": 1500,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 11,
+  "cri": 90,
+  "tlci": 93,
+  "series": "SkyPanel X",
+  "photometryLux": 14400,
+  "photometryDistanceM": 10,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 11,
+     "lux": 14400,
+     "distanceM": 10
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "lumens": 155427,
+   "lumensCondition": "sin óptica (121°)",
+   "weightKg": 45,
+   "ip": "IP66",
+   "photometryCondition": "5600 K, HyPer Optic (luz dura, 11°). Con Dome el haz es de 107°"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "ARRI — SkyPanel X Tech Data",
+  "sourceUrl": "https://www.arri.com/en/lighting/led/skypanel/x-series/tech-data",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "arri_skypanel_s60_pro",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "ARRI",
+  "model": "SkyPanel S60 Pro",
+  "powerW": 500,
+  "colorTempMin": 2800,
+  "colorTempMax": 10000,
+  "beamAngleDeg": 103,
+  "cri": 95,
+  "tlci": 90,
+  "series": "SkyPanel Pro",
+  "photometryLux": 680,
+  "photometryDistanceM": 5,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 103,
+     "lux": 680,
+     "distanceM": 5
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 500,
+   "weightKg": 11.6,
+   "ip": "IP20",
+   "photometryCondition": "5600 K, difusor estándar"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "ARRI — SkyPanel Pro Tech Data",
+  "sourceUrl": "https://www.arri.com/en/lighting/led-panel-lights/skypanel-pro/tech-data",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aputure_electro_storm_xt26",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Aputure",
+  "model": "Electro Storm XT26",
+  "powerW": 2600,
+  "colorTempMin": 2700,
+  "colorTempMax": 6500,
+  "beamAngleDeg": 50,
+  "cri": 96,
+  "tlci": 97,
+  "series": "Electro Storm",
+  "photometryLux": 30500,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 20,
+     "lux": 173900,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 35,
+     "lux": 58600,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 50,
+     "lux": 30500,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "drawW": 3500,
+   "weightKg": 15.2,
+   "ip": "IP65",
+   "photometryCondition": "5600 K, reflector de 50°"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de Electro Storm XT26",
+  "sourceUrl": "https://help.aputure.com/en/esxt26/photometrics-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aputure_electro_storm_cs15",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Aputure",
+  "model": "Electro Storm CS15",
+  "powerW": 1500,
+  "colorTempMin": 2000,
+  "colorTempMax": 10000,
+  "beamAngleDeg": 50,
+  "cri": 96,
+  "tlci": 97,
+  "series": "Electro Storm",
+  "photometryLux": 16740,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 20,
+     "lux": 94500,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 35,
+     "lux": 32600,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 50,
+     "lux": 16740,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 2200,
+   "weightKg": 15.2,
+   "ip": "IP65",
+   "photometryCondition": "5600 K, reflector de 50°"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de Electro Storm CS15",
+  "sourceUrl": "https://help.aputure.com/en/escs15/photometrics-and-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aputure_storm_cs32",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Aputure",
+  "model": "STORM CS32",
+  "powerW": 2600,
+  "colorTempMin": 1800,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 50,
+  "cri": 97,
+  "tlci": 98,
+  "series": "STORM",
+  "photometryLux": 41700,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 20,
+     "lux": 264200,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 25,
+     "lux": 138000,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 30,
+     "lux": 106000,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 35,
+     "lux": 82000,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 50,
+     "lux": 41700,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 3200,
+   "ip": "IP65",
+   "photometryCondition": "5600 K, reflector de 50°"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de STORM CS32",
+  "sourceUrl": "https://help.aputure.com/en/storm-cs32/technical-specifications-and-photometrics",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aputure_storm_1000c",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Aputure",
+  "model": "STORM 1000c",
+  "powerW": 1000,
+  "colorTempMin": 1800,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 45,
+  "cri": 97,
+  "tlci": 97,
+  "series": "STORM",
+  "photometryLux": 14200,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 15,
+     "lux": 70000,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 30,
+     "lux": 31000,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 45,
+     "lux": 14200,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 1300,
+   "weightKg": 9.66,
+   "ip": "IP65",
+   "photometryCondition": "5600 K, reflector BM7845 (45°)"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de STORM 1000c",
+  "sourceUrl": "https://help.aputure.com/en/storm-1000c/technical-specifications-and-photometrics",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aputure_storm_700x",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Aputure",
+  "model": "STORM 700x",
+  "powerW": 700,
+  "colorTempMin": 2500,
+  "colorTempMax": 10000,
+  "beamAngleDeg": 35,
+  "cri": 95,
+  "tlci": 95,
+  "series": "STORM",
+  "photometryLux": 18670,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 25,
+     "lux": 27190,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 35,
+     "lux": 18670,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "drawW": 850,
+   "weightKg": 5.15,
+   "ip": "IP65",
+   "photometryCondition": "5600 K, Hyper Reflector de 35°"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de STORM 700x",
+  "sourceUrl": "https://help.aputure.com/en/storm-700x/technical-specifications-and-photometrics",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aputure_storm_400x",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Aputure",
+  "model": "STORM 400x",
+  "powerW": 400,
+  "colorTempMin": 2500,
+  "colorTempMax": 10000,
+  "beamAngleDeg": 35,
+  "cri": 95,
+  "tlci": 95,
+  "series": "STORM",
+  "photometryLux": 5090,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 35,
+     "lux": 5090,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "drawW": 500,
+   "weightKg": 3.95,
+   "ip": "IP65",
+   "photometryCondition": "5600 K, Hyper Reflector de 35°"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de STORM 400x",
+  "sourceUrl": "https://help.aputure.com/en/storm-400x/technical-specifications-and-photometrics",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aputure_storm_80c",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Aputure",
+  "model": "STORM 80c",
+  "powerW": 80,
+  "colorTempMin": 1800,
+  "colorTempMax": 20000,
+  "cri": 97,
+  "tlci": 99,
+  "series": "STORM",
+  "specs": {
+   "color": "rgb",
+   "drawW": 100,
+   "weightKg": 1.01,
+   "ip": "IP65",
+   "photometryCondition": "5600 K, Hyper Reflector; haz no publicado",
+   "refLux": 1987,
+   "refDistanceM": 3
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de STORM 80c",
+  "sourceUrl": "https://help.aputure.com/en/storm-80c/technical-specifications-and-photometrics",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "aputure_ls600c_pro_ii",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Aputure",
+  "model": "LS 600c Pro II",
+  "powerW": 600,
+  "colorTempMin": 2300,
+  "colorTempMax": 10000,
+  "beamAngleDeg": 55,
+  "cri": 95,
+  "tlci": 98,
+  "series": "LS",
+  "photometryLux": 10167,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 55,
+     "lux": 10167,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 720,
+   "weightKg": 5.86,
+   "photometryCondition": "5600 K, Hyper Reflector"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de LS 600c Pro II",
+  "sourceUrl": "https://help.aputure.com/en/ls-600c-pro-ii/technical-specifications-and-photometrics",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aputure_ls300d_ii",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Aputure",
+  "model": "LS 300d II",
+  "powerW": 300,
+  "colorTempMin": 5500,
+  "colorTempMax": 5500,
+  "cri": 96,
+  "tlci": 96,
+  "series": "LS",
+  "specs": {
+   "color": "fixed",
+   "drawW": 350,
+   "photometryCondition": "5500 K; la ficha no dice accesorio ni haz",
+   "refLux": 3500,
+   "refDistanceM": 3
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de LS 300d II",
+  "sourceUrl": "https://help.aputure.com/en/ls300d-ii/photometrics-and-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "aputure_ls60x",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Aputure",
+  "model": "LS 60x",
+  "powerW": 60,
+  "colorTempMin": 2700,
+  "colorTempMax": 6500,
+  "beamAngleDeg": 45,
+  "cri": 96,
+  "tlci": 98,
+  "series": "LS",
+  "photometryLux": 703,
+  "photometryDistanceM": 3,
+  "optics": {
+   "spotDeg": 15,
+   "floodDeg": 45,
+   "points": [
+    {
+     "beamDeg": 15,
+     "lux": 4241,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 45,
+     "lux": 703,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "drawW": 90,
+   "weightKg": 2.0,
+   "photometryCondition": "5600 K, flood"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Aputure LS 60x (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hpp6zai-ls-60x",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aputure_vega",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_profile",
+  "brand": "Aputure",
+  "model": "VEGA",
+  "powerW": 375,
+  "colorTempMin": 1800,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 19,
+  "photometryLux": 12660,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 19,
+     "lux": 12660,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 26,
+     "lux": 8150,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 36,
+     "lux": 3880,
+     "distanceM": 3
+    },
+    {
+     "beamDeg": 50,
+     "lux": 2171,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 375,
+   "weightKg": 9.3,
+   "photometryCondition": "5600 K, lente Gazen de 19°"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de VEGA",
+  "sourceUrl": "https://help.aputure.com/en/vega/technical-specifications-and-photometrics",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aputure_nova_ii_1x1",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "Aputure",
+  "model": "NOVA II 1x1",
+  "powerW": 500,
+  "colorTempMin": 1800,
+  "colorTempMax": 20000,
+  "cri": 96,
+  "tlci": 96,
+  "series": "NOVA",
+  "specs": {
+   "color": "rgb",
+   "drawW": 650,
+   "weightKg": 9.55,
+   "photometryCondition": "5600 K, Flat Diffuser; haz no publicado (sin difusor, 13 300 lux)",
+   "refLux": 2466,
+   "refDistanceM": 3
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de NOVA II 1x1",
+  "sourceUrl": "https://help.aputure.com/en/nova-ii-1x1/product-specifications-photometrics",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "aputure_nova_ii_2x1",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "Aputure",
+  "model": "NOVA II 2x1",
+  "powerW": 1000,
+  "colorTempMin": 1800,
+  "colorTempMax": 20000,
+  "cri": 96,
+  "tlci": 96,
+  "series": "NOVA",
+  "specs": {
+   "color": "rgb",
+   "drawW": 1250,
+   "weightKg": 16.25,
+   "ip": "IP65",
+   "photometryCondition": "5600 K, Flat Diffuser; haz no publicado (sin difusor, 28 380 lux)",
+   "refLux": 5130,
+   "refDistanceM": 3
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de NOVA II 2x1",
+  "sourceUrl": "https://help.aputure.com/en/nova-ii-2x1/product-specifications-photometrics",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "aputure_nova_9_2x1",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "Aputure",
+  "model": "NOVA 9° 2x1",
+  "powerW": 650,
+  "colorTempMin": 1800,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 9,
+  "cri": 95,
+  "tlci": 95,
+  "series": "NOVA",
+  "photometryLux": 29730,
+  "photometryDistanceM": 5,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 9,
+     "lux": 29730,
+     "distanceM": 5
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 800,
+   "weightKg": 17.25,
+   "ip": "IP65",
+   "photometryCondition": "5600 K, sin accesorios"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de NOVA 9° 2x1",
+  "sourceUrl": "https://help.aputure.com/en/nova-9-2x1/product-specifications-photometrics",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aputure_nova_p600c",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "Aputure",
+  "model": "Nova P600c",
+  "powerW": 600,
+  "colorTempMin": 2000,
+  "colorTempMax": 10000,
+  "cri": 95,
+  "tlci": 95,
+  "series": "Nova",
+  "specs": {
+   "color": "rgb",
+   "drawW": 720,
+   "weightKg": 13.74,
+   "photometryCondition": "5600 K; haz no publicado",
+   "refLux": 2167,
+   "refDistanceM": 3
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de Nova P600c",
+  "sourceUrl": "https://help.aputure.com/en/nova-p600c-p300c/photometrics-technical-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "aputure_infinibar_pb3",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_tube",
+  "brand": "Aputure",
+  "model": "INFINIBAR PB3",
+  "powerW": 6,
+  "colorTempMin": 2000,
+  "colorTempMax": 10000,
+  "beamAngleDeg": 120,
+  "cri": 96,
+  "tlci": 98,
+  "series": "INFINIBAR",
+  "photometryLux": 145,
+  "photometryDistanceM": 1,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 120,
+     "lux": 145,
+     "distanceM": 1
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 10,
+   "lumens": 485,
+   "weightKg": 0.6,
+   "battery": true,
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de INFINIBAR PB3",
+  "sourceUrl": "https://help.aputure.com/en/infinibar/photometrics-and-technical-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aputure_mt_pro",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_tube",
+  "brand": "Aputure",
+  "model": "MT Pro",
+  "powerW": 8,
+  "colorTempMin": 2000,
+  "colorTempMax": 10000,
+  "cri": 95,
+  "tlci": 98,
+  "specs": {
+   "color": "rgb",
+   "drawW": 9,
+   "lumens": 770,
+   "battery": true
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de MT Pro",
+  "sourceUrl": "https://help.aputure.com/en/mt-pro/photometrics-and-technical-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "aputure_mc",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "Aputure",
+  "model": "MC",
+  "powerW": 5,
+  "colorTempMin": 3200,
+  "colorTempMax": 6500,
+  "cri": 96,
+  "tlci": 97,
+  "series": "MC",
+  "specs": {
+   "color": "rgb",
+   "weightKg": 0.13,
+   "battery": true
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Aputure MC (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hpnszai-mc",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "aputure_infinimat_1x2",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "Aputure",
+  "model": "INFINIMAT 1x2",
+  "powerW": 81,
+  "colorTempMin": 2000,
+  "colorTempMax": 10000,
+  "cri": 96,
+  "tlci": 97,
+  "series": "INFINIMAT",
+  "specs": {
+   "color": "rgb",
+   "drawW": 111,
+   "weightKg": 1.0,
+   "ip": "IP65",
+   "photometryCondition": "5600 K, softbox hinchable; haz no publicado",
+   "refLux": 319,
+   "refDistanceM": 3
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de INFINIMAT 1x2",
+  "sourceUrl": "https://help.aputure.com/en/infinimat/1x21x42x42x4-photometrics-and-technical-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "aputure_infinimat_1x4",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "Aputure",
+  "model": "INFINIMAT 1x4",
+  "powerW": 162,
+  "colorTempMin": 2000,
+  "colorTempMax": 10000,
+  "cri": 96,
+  "tlci": 97,
+  "series": "INFINIMAT",
+  "specs": {
+   "color": "rgb",
+   "drawW": 201,
+   "weightKg": 2.4,
+   "ip": "IP65"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de INFINIMAT 1x4",
+  "sourceUrl": "https://help.aputure.com/en/infinimat/1x21x42x42x4-photometrics-and-technical-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "aputure_infinimat_2x4",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "Aputure",
+  "model": "INFINIMAT 2x4",
+  "powerW": 324,
+  "colorTempMin": 2000,
+  "colorTempMax": 10000,
+  "cri": 96,
+  "tlci": 97,
+  "series": "INFINIMAT",
+  "specs": {
+   "color": "rgb",
+   "drawW": 400,
+   "weightKg": 4.8,
+   "ip": "IP65"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de INFINIMAT 2x4",
+  "sourceUrl": "https://help.aputure.com/en/infinimat/1x21x42x42x4-photometrics-and-technical-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "aputure_infinimat_4x4",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "Aputure",
+  "model": "INFINIMAT 4x4",
+  "powerW": 640,
+  "colorTempMin": 2000,
+  "colorTempMax": 10000,
+  "cri": 96,
+  "tlci": 97,
+  "series": "INFINIMAT",
+  "specs": {
+   "color": "rgb",
+   "drawW": 800,
+   "weightKg": 8.36,
+   "ip": "IP65"
+  },
+  "dataStatus": "CONFIRMADO",
+  "sourceLabel": "Aputure — ficha de INFINIMAT 4x4",
+  "sourceUrl": "https://help.aputure.com/en/infinimat/1x21x42x42x4-photometrics-and-technical-specifications",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "aputure_infinimat_8x8",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "Aputure",
+  "model": "INFINIMAT 8x8",
+  "powerW": 2000,
+  "colorTempMin": 2000,
+  "colorTempMax": 10000,
+  "cri": 96,
+  "tlci": 97,
+  "series": "INFINIMAT",
+  "specs": {
+   "color": "rgb",
+   "weightKg": 42,
+   "ip": "IP65"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Aputure INFINIMAT 8x8 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hpqebai-aputure-infinimat-8x8",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "nanlux_evoke_5000b",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Nanlux",
+  "model": "Evoke 5000B",
+  "powerW": 5000,
+  "colorTempMin": 2700,
+  "colorTempMax": 6500,
+  "cri": 97,
+  "tlci": 98,
+  "series": "Evoke",
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 44,
+   "ip": "IP66"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Nanlux Evoke 5000B (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hoppsal-evoke-5000b",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "nanlux_evoke_2400b",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Nanlux",
+  "model": "Evoke 2400B",
+  "powerW": 2400,
+  "colorTempMin": 2700,
+  "colorTempMax": 6500,
+  "beamAngleDeg": 45,
+  "cri": 96,
+  "tlci": 97,
+  "series": "Evoke",
+  "photometryLux": 41910,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 45,
+     "lux": 41910,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 15,
+   "ip": "IP55",
+   "photometryCondition": "5600 K, reflector de 45°"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Nanlux Evoke 2400B (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hop1eal-evoke-2400b",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "nanlux_evoke_900c",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Nanlux",
+  "model": "Evoke 900C",
+  "powerW": 900,
+  "colorTempMin": 1800,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 45,
+  "cri": 96,
+  "tlci": 96,
+  "series": "Evoke",
+  "photometryLux": 12940,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 45,
+     "lux": 12940,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 940,
+   "weightKg": 7.7,
+   "ip": "IP55",
+   "photometryCondition": "5600 K, 45°"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Nanlux Evoke 900C (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hoozwal-evoke-900c",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "nanlux_evoke_600c",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Nanlux",
+  "model": "Evoke 600C",
+  "powerW": 600,
+  "colorTempMin": 1000,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 65,
+  "cri": 98,
+  "tlci": 98,
+  "series": "Evoke",
+  "photometryLux": 2754,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 65,
+     "lux": 2754,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 7.4,
+   "ip": "IP66",
+   "photometryCondition": "5600 K, 65°"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Nanlux Evoke 600C (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/evoke-600c",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "nanlux_evoke_150c",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Nanlux",
+  "model": "Evoke 150C",
+  "powerW": 150,
+  "colorTempMin": 1000,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 47,
+  "cri": 98,
+  "tlci": 98,
+  "series": "Evoke",
+  "photometryLux": 1328,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 47,
+     "lux": 1328,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 2.2,
+   "ip": "IP66",
+   "photometryCondition": "5600 K, 47°"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Nanlux Evoke 150C (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/evoke-150c",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "nanlite_forza_60c",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Nanlite",
+  "model": "Forza 60C",
+  "powerW": 60,
+  "colorTempMin": 1800,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 45,
+  "cri": 96,
+  "tlci": 95,
+  "series": "Forza",
+  "photometryLux": 646,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 45,
+     "lux": 646,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "drawW": 88,
+   "weightKg": 1.2,
+   "photometryCondition": "5600 K, flood (45°)"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Nanlite Forza 60C (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hop0kal-forza-60c",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "litegear_litemat_3_plus",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "LiteGear",
+  "model": "LiteMat 3 Plus",
+  "powerW": 150,
+  "colorTempMin": 2600,
+  "colorTempMax": 6000,
+  "beamAngleDeg": 120,
+  "cri": 95,
+  "series": "LiteMat",
+  "photometryLux": 710,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 120,
+     "lux": 710,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 2.17,
+   "ip": "IP23",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — LiteGear LiteMat 3 Plus (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hjlwmal-litemat-3-plus-hybrid",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "litegear_litemat_2l_plus",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "LiteGear",
+  "model": "LiteMat 2L Plus",
+  "powerW": 100,
+  "colorTempMin": 2600,
+  "colorTempMax": 6000,
+  "beamAngleDeg": 120,
+  "cri": 95,
+  "series": "LiteMat",
+  "photometryLux": 548,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 120,
+     "lux": 548,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 1.72,
+   "ip": "IP23",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — LiteGear LiteMat 2L Plus (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hjlyhal-litemat-2l-plus-hybrid",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "litegear_litetile_4_plus",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "LiteGear",
+  "model": "LiteTile Plus 4",
+  "powerW": 200,
+  "colorTempMin": 2600,
+  "colorTempMax": 6000,
+  "beamAngleDeg": 120,
+  "cri": 95,
+  "series": "LiteTile",
+  "photometryLux": 858,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 120,
+     "lux": 858,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 2.0,
+   "ip": "IP23",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — LiteGear LiteTile Plus 4 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hjleial-litetile-plus-4-hybrid",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "litegear_litetile_8_plus",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "LiteGear",
+  "model": "LiteTile Plus 8",
+  "powerW": 400,
+  "colorTempMin": 2600,
+  "colorTempMax": 6000,
+  "beamAngleDeg": 120,
+  "cri": 95,
+  "series": "LiteTile",
+  "photometryLux": 1257,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 120,
+     "lux": 1257,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 3.5,
+   "ip": "IP23",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — LiteGear LiteTile Plus 8 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hjloaal-litetile-plus-8-hybrid",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "litegear_litemat_spectrum_1",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "LiteGear",
+  "model": "LiteMat Spectrum 1",
+  "powerW": 50,
+  "colorTempMin": 2000,
+  "colorTempMax": 11000,
+  "beamAngleDeg": 50,
+  "cri": 95,
+  "tlci": 95,
+  "series": "LiteMat",
+  "photometryLux": 216,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 50,
+     "lux": 216,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 2.1,
+   "ip": "IP20",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — LiteGear LiteMat Spectrum 1 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hjq54al-litegear-litemat-spectrum-1",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "litegear_litemat_spectrum_2",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "LiteGear",
+  "model": "LiteMat Spectrum 2",
+  "powerW": 100,
+  "colorTempMin": 2000,
+  "colorTempMax": 11000,
+  "beamAngleDeg": 56,
+  "cri": 95,
+  "tlci": 95,
+  "series": "LiteMat",
+  "photometryLux": 423,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 56,
+     "lux": 423,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 3.3,
+   "ip": "IP20",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — LiteGear LiteMat Spectrum 2 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hjq55al-litegear-litemat-spectrum-2",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "litegear_litemat_spectrum_2l",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "LiteGear",
+  "model": "LiteMat Spectrum 2L",
+  "powerW": 100,
+  "colorTempMin": 2000,
+  "colorTempMax": 11000,
+  "beamAngleDeg": 55,
+  "cri": 95,
+  "tlci": 95,
+  "series": "LiteMat",
+  "photometryLux": 424,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 55,
+     "lux": 424,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 3.4,
+   "ip": "IP20",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — LiteGear LiteMat Spectrum 2L (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hjq56al-litegear-litemat-spectrum-2l",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "litegear_litemat_spectrum_4",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "LiteGear",
+  "model": "LiteMat Spectrum 4",
+  "powerW": 200,
+  "colorTempMin": 2000,
+  "colorTempMax": 11000,
+  "beamAngleDeg": 53,
+  "cri": 95,
+  "tlci": 95,
+  "series": "LiteMat",
+  "photometryLux": 834,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 53,
+     "lux": 834,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 5.4,
+   "ip": "IP20",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — LiteGear LiteMat Spectrum 4 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hjq57al-litegear-litemat-spectrum-4",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "litegear_litemat_spectrum_8",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "LiteGear",
+  "model": "LiteMat Spectrum 8",
+  "powerW": 400,
+  "colorTempMin": 2000,
+  "colorTempMax": 11000,
+  "beamAngleDeg": 53,
+  "cri": 95,
+  "tlci": 95,
+  "series": "LiteMat",
+  "photometryLux": 1620,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 53,
+     "lux": 1620,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 9.6,
+   "ip": "IP20",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — LiteGear LiteMat Spectrum 8 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hjq58al-litegear-litemat-spectrum-8",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "velvet_kosmos_400_color",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_fresnel",
+  "brand": "Velvet",
+  "model": "Kosmos 400 Color",
+  "powerW": 400,
+  "colorTempMin": 2500,
+  "colorTempMax": 10000,
+  "beamAngleDeg": 56,
+  "cri": 95,
+  "tlci": 95,
+  "specs": {
+   "color": "rgb",
+   "weightKg": 10.5,
+   "ip": "IP30"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Velvet Kosmos 400 Color (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hjo8dac-kosmos-400-color-location",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "velvet_velvet_1",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "Velvet",
+  "model": "Velvet 1",
+  "powerW": 75,
+  "colorTempMin": 2700,
+  "colorTempMax": 6500,
+  "beamAngleDeg": 100,
+  "cri": 95,
+  "tlci": 97,
+  "photometryLux": 250,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 100,
+     "lux": 250,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 3.5,
+   "ip": "IP54",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Velvet Velvet 1 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/xjl3oac-velvet1",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "fomex_fl_600",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "Fomex",
+  "model": "FL-600 1x1",
+  "powerW": 60,
+  "colorTempMin": 3200,
+  "colorTempMax": 5600,
+  "beamAngleDeg": 120,
+  "cri": 95,
+  "photometryLux": 222,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 120,
+     "lux": 222,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 0.5,
+   "ip": "IP64",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Fomex FL-600 1x1 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hlktlap-fl-600-1x1-flexible",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "fomex_fl_1200",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "Fomex",
+  "model": "FL-1200 1x2",
+  "powerW": 120,
+  "colorTempMin": 2700,
+  "colorTempMax": 6500,
+  "beamAngleDeg": 120,
+  "cri": 96,
+  "tlci": 98,
+  "photometryLux": 444,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 120,
+     "lux": 444,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 0.76,
+   "ip": "IP64",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Fomex FL-1200 1x2 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hlltwap-fl-1200-1x2-flexible",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aladdin_a_lite",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "Aladdin",
+  "model": "A-Lite",
+  "powerW": 8,
+  "colorTempMin": 2900,
+  "colorTempMax": 6300,
+  "beamAngleDeg": 140,
+  "cri": 97,
+  "tlci": 95,
+  "photometryLux": 32,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 140,
+     "lux": 32,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 0.2,
+   "battery": true,
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Aladdin A-Lite (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hlky1ao-a-lite",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aladdin_fabric_lite_350",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "Aladdin",
+  "model": "Fabric-Lite 350",
+  "powerW": 350,
+  "colorTempMin": 3000,
+  "colorTempMax": 6000,
+  "beamAngleDeg": 140,
+  "cri": 97,
+  "tlci": 97,
+  "photometryLux": 1300,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 140,
+     "lux": 1300,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 1.6,
+   "ip": "IP32",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Aladdin Fabric-Lite 350 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hlnl1ao-aladdin-fabric-lite-350",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "aladdin_mosaic_4x4",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_flex",
+  "brand": "Aladdin",
+  "model": "Mosaic 4x4",
+  "powerW": 600,
+  "colorTempMin": 2200,
+  "colorTempMax": 12000,
+  "beamAngleDeg": 140,
+  "cri": 95,
+  "tlci": 95,
+  "specs": {
+   "color": "rgb",
+   "weightKg": 8.5,
+   "ip": "IP20"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Aladdin Mosaic 4x4 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hlp01ao-aladdin-mosaic-4x4-led-head",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "dmg_dash",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "DMG Lumière",
+  "model": "Dash",
+  "powerW": 14,
+  "colorTempMin": 1700,
+  "colorTempMax": 10000,
+  "cri": 95,
+  "tlci": 90,
+  "specs": {
+   "color": "rgb",
+   "weightKg": 0.4,
+   "ip": "IP65",
+   "battery": true
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — DMG Lumière Dash (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hlo53au-dmg-dash",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "dmg_sl1_switch",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "DMG Lumière",
+  "model": "SL1 Switch",
+  "powerW": 170,
+  "colorTempMin": 3000,
+  "colorTempMax": 5600,
+  "beamAngleDeg": 110,
+  "cri": 94,
+  "photometryLux": 547,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 110,
+     "lux": 547,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "bicolor",
+   "weightKg": 7.5,
+   "ip": "IP20",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — DMG Lumière SL1 Switch (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hlk4ja5-sl1-switch",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "kinoflo_freestyle_21",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "Kino Flo",
+  "model": "FreeStyle 21",
+  "powerW": 150,
+  "colorTempMin": 2500,
+  "colorTempMax": 9900,
+  "beamAngleDeg": 160,
+  "cri": 95,
+  "series": "FreeStyle",
+  "photometryLux": 288,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 160,
+     "lux": 288,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 5.3,
+   "ip": "IP23",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Kino Flo FreeStyle 21 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hqnbfa0-freestyle-21",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "kinoflo_freestyle_41",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "Kino Flo",
+  "model": "FreeStyle 41",
+  "powerW": 150,
+  "colorTempMin": 2500,
+  "colorTempMax": 9900,
+  "beamAngleDeg": 160,
+  "cri": 95,
+  "series": "FreeStyle",
+  "photometryLux": 325,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 160,
+     "lux": 325,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "ip": "IP23",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Kino Flo FreeStyle 41 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hqnbga0-freestyle-41",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "kinoflo_freestyle_mini",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "Kino Flo",
+  "model": "FreeStyle Mini",
+  "powerW": 100,
+  "colorTempMin": 2500,
+  "colorTempMax": 9900,
+  "beamAngleDeg": 160,
+  "cri": 95,
+  "series": "FreeStyle",
+  "photometryLux": 99,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 160,
+     "lux": 99,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 2.0,
+   "ip": "IP23",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Kino Flo FreeStyle Mini (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hqnwua0-freestyle-mini",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "kinoflo_freestyle_t44",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "Kino Flo",
+  "model": "FreeStyle T44",
+  "powerW": 150,
+  "colorTempMin": 2500,
+  "colorTempMax": 9900,
+  "beamAngleDeg": 160,
+  "cri": 95,
+  "series": "FreeStyle",
+  "photometryLux": 394,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 160,
+     "lux": 394,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 6.0,
+   "ip": "IP23",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Kino Flo FreeStyle T44 (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/homt5a5-freestyle-t44-tube",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "fiilex_q5_color",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_fresnel",
+  "brand": "Fiilex",
+  "model": "Q5 Color",
+  "powerW": 175,
+  "colorTempMin": 2000,
+  "colorTempMax": 10000,
+  "beamAngleDeg": 55,
+  "cri": 95,
+  "tlci": 90,
+  "photometryLux": 376,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 55,
+     "lux": 376,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 3.8,
+   "photometryCondition": "5600 K, flood"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Fiilex Q5 Color (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/honmfam-q5-color",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "astera_hydra_panel",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "Astera",
+  "model": "Hydra Panel",
+  "powerW": 17,
+  "colorTempMin": 1750,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 105,
+  "cri": 96,
+  "tlci": 96,
+  "photometryLux": 57,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 105,
+     "lux": 57,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 0.59,
+   "ip": "IP65",
+   "battery": true,
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Astera Hydra Panel (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hooppa5-fp6-hydra-panel",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "astera_nyx_bulb",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_practical",
+  "brand": "Astera",
+  "model": "NYX Bulb",
+  "powerW": 10,
+  "colorTempMin": 1750,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 155,
+  "cri": 96,
+  "tlci": 96,
+  "photometryLux": 13.7,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 155,
+     "lux": 13.7,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 0.24,
+   "ip": "IP44",
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Astera NYX Bulb (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/xonnja5-fp5-nyx-bulb",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "astera_ax5_triplepar",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_open",
+  "brand": "Astera",
+  "model": "AX5 TriplePAR",
+  "powerW": 45,
+  "colorTempMin": 1750,
+  "colorTempMax": 20000,
+  "beamAngleDeg": 13,
+  "cri": 92,
+  "tlci": 92,
+  "photometryLux": 2289,
+  "photometryDistanceM": 3,
+  "optics": {
+   "points": [
+    {
+     "beamDeg": 13,
+     "lux": 2289,
+     "distanceM": 3
+    }
+   ]
+  },
+  "specs": {
+   "color": "rgb",
+   "weightKg": 3.4,
+   "ip": "IP65",
+   "battery": true,
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Astera AX5 TriplePAR (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/xonoga5-ax5-triplepar",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci",
+   "haz_grados",
+   "fotometria_lux",
+   "fotometria_distancia_m"
+  ]
+ },
+ {
+  "externalId": "profoto_l600c",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Profoto",
+  "model": "L600C",
+  "powerW": 600,
+  "colorTempMin": 2000,
+  "colorTempMax": 15000,
+  "beamAngleDeg": 65,
+  "cri": 96,
+  "tlci": 99,
+  "specs": {
+   "color": "rgb",
+   "drawW": 690,
+   "weightKg": 6.1,
+   "ip": "IP20"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Profoto L600C (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/l600c",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "profoto_l1600d",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_cob",
+  "brand": "Profoto",
+  "model": "L1600D",
+  "powerW": 1600,
+  "colorTempMin": 5600,
+  "colorTempMax": 5600,
+  "cri": 97,
+  "tlci": 97,
+  "specs": {
+   "color": "fixed",
+   "weightKg": 11.7,
+   "ip": "IP54"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Profoto L1600D (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hbpl6av-l1600d",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "profoto_lp2000c",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "Profoto",
+  "model": "LP2000C",
+  "powerW": 2000,
+  "colorTempMin": 2000,
+  "colorTempMax": 15000,
+  "cri": 97,
+  "tlci": 97,
+  "specs": {
+   "color": "rgb",
+   "weightKg": 27,
+   "ip": "IP65"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — Profoto LP2000C (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/hbpr5av-lp2000c",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "etc_s4_series2_lustr",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_profile",
+  "brand": "ETC",
+  "model": "Source Four LED Series 2 Lustr",
+  "powerW": 190,
+  "colorTempMin": 2200,
+  "colorTempMax": 6500,
+  "specs": {
+   "color": "rgb",
+   "weightKg": 6.5,
+   "ip": "IP20"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Panavision — ETC Source Four LED Series 2 Lustr (ficha de alquiler)",
+  "sourceUrl": "https://www.panavision.com/lighting/lighting-products/heads/product-detail/halheau-source-four-series-2-lustr",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max"
+  ]
+ },
+ {
+  "externalId": "sunnyxiao_caster_c02p",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "SunnyXiao",
+  "model": "Caster C02P",
+  "powerW": 450,
+  "colorTempMin": 2700,
+  "colorTempMax": 10000,
+  "cri": 95,
+  "tlci": 95,
+  "series": "Caster",
+  "specs": {
+   "color": "rgb",
+   "drawW": 450,
+   "weightKg": 12.5,
+   "ip": "IP23",
+   "refLux": 1456,
+   "refDistanceM": 3,
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Camaleón Rental — SunnyXiao Caster C02P",
+  "sourceUrl": "https://www.camaleonrental.com/gb/sunnyxiao-rental/sunnyxiao-caster-c02p-450w-rgbw-rental",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
+ },
+ {
+  "externalId": "sunnyxiao_caster_c04p",
+  "vintage": false,
+  "lukaCompatible": false,
+  "lightType": "led_panel",
+  "brand": "SunnyXiao",
+  "model": "Caster C04P",
+  "powerW": 500,
+  "colorTempMin": 2700,
+  "colorTempMax": 10000,
+  "cri": 95,
+  "tlci": 95,
+  "series": "Caster",
+  "specs": {
+   "color": "rgb",
+   "drawW": 500,
+   "weightKg": 19.5,
+   "ip": "IP23",
+   "refLux": 1468,
+   "refDistanceM": 3,
+   "photometryCondition": "5600 K"
+  },
+  "dataStatus": "SECUNDARIO",
+  "sourceLabel": "Camaleón Rental — SunnyXiao Caster C04P",
+  "sourceUrl": "https://www.camaleonrental.com/gb/sunnyxiao-rental/sunnyxiao-caster-c04p-500w-rgbw-rental",
+  "verifiedAt": "2026-12-19",
+  "verifiedFields": [
+   "potencia_w",
+   "temp_min",
+   "temp_max",
+   "cri",
+   "tlci"
+  ]
  }
 ]

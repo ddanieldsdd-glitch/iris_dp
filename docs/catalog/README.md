@@ -35,6 +35,8 @@ El tipo de luz es un vocabulario cerrado, «tecnología_formato» (`led_fresnel`
 
 Entre la lista v1.8 y la salida hay una capa de revisión, `tools/catalog_base/lights_revision.json`: corrige tipos y potencias mal puestos en la lista (L7-C, L5-C y LED 20K eran «fresnel» y se calculaban como tungsteno; el LED 20K figuraba con 20 000 W), arregla LUKA, marca duplicados y añade haz y fotometría con su fuente. Lo que la revisión corrige sale en el informe como «corregir en el Excel». Los duplicados van a `assets/catalog/retired.json` (`lights`), y al importar, la app pasa el equipo de los proyectos y las luces de las plantas a la ficha que se queda antes de borrar la otra.
 
+Encima de la revisión va la capa LED, `tools/catalog_base/lights_led.json` (v11, 2026-12-19): 97 fichas con su fuente, del fabricante (CONFIRMADO) o de una casa de alquiler (SECUNDARIO). Corrige las que estaban mal y añade las que faltaban. `powerW` es la potencia nominal; en `specs` van el consumo máximo de red (`drawW`), el color (`fixed`, `bicolor`, `rgb`), los lúmenes, el peso y la protección. `specs` no pasa por la base: la app lo lee por `externalId` (`LightOpticsCatalog.specsOf`). Lo que la fuente no publica se deja vacío. Sus diferencias con la lista también salen en el informe como «corregir en el Excel».
+
 **Columnas que añadir a la hoja «Luces» de la lista** (el generador ya las lee y, rellenas, mandan sobre la revisión):
 
 | Columna | Qué lleva | Ejemplo |

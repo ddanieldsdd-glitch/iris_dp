@@ -1145,6 +1145,44 @@ class RentalReservations extends Table {
   ];
 }
 
+/// Una línea de la lista de material del proyecto: lo que hace falta, no lo
+/// que ya hay reservado (eso es [RentalItems]). Se borra con [deletedAt].
+@DataClassName('MaterialItem')
+class MaterialItems extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// Lo del catálogo lleva `light-<externalId>`: dos aparatos que añaden la
+  /// misma luz hablan de la misma línea. Lo escrito a mano, un uuid.
+  TextColumn get uid => text()();
+  IntColumn get projectId => integer().references(Projects, #id)();
+
+  /// Bloque: `lights`, `rigging`, `grip`, `diffusion`, `gels`, `other`.
+  TextColumn get block => text()();
+
+  /// Apartado dentro del bloque: `led`, `hmi`, `stands`…
+  TextColumn get kind => text().nullable()();
+
+  /// `externalId` del catálogo. No el id local, que cambia en cada aparato.
+  TextColumn get catalogRef => text().nullable()();
+  TextColumn get name => text()();
+  IntColumn get quantity => integer().withDefault(const Constant(1))();
+  TextColumn get house => text().nullable()();
+
+  /// `pending`, `ordered` o `confirmed`.
+  TextColumn get status => text().withDefault(const Constant('pending'))();
+  TextColumn get notes => text().nullable()();
+
+  /// Ficha en el momento de añadirla, por si este aparato no la tiene.
+  TextColumn get specsJson => text().nullable()();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  TextColumn get deletedAt => text().nullable()();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+}
+
 /// Un ítem de una reserva. Un kit es un ítem y su contenido apunta a él con
 /// [parentUid].
 @DataClassName('RentalItem')

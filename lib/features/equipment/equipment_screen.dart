@@ -20,6 +20,7 @@ import '../optics_lab/optics_lab_screen.dart';
 import '../storage_calculator/storage_calculator_screen.dart';
 import 'equipment_detail_screen.dart';
 import 'equipment_spec_helpers.dart';
+import 'material/material_tab.dart';
 import 'rentals/rentals_tab.dart';
 import 'widgets/light_quick_add_sheet.dart';
 import 'services/catalog_sync_service.dart';
@@ -42,7 +43,7 @@ class EquipmentScreen extends ConsumerStatefulWidget {
 
 class _EquipmentScreenState extends ConsumerState<EquipmentScreen>
     with SingleTickerProviderStateMixin, RouteAware {
-  static const _labTabIndex = 4;
+  static const _labTabIndex = 5;
 
   late final TabController _tabs;
   final _labKey = GlobalKey<OpticsLabScreenState>();
@@ -56,7 +57,7 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 6, vsync: this);
+    _tabs = TabController(length: 7, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _ensureCatalog());
   }
 
@@ -340,6 +341,7 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen>
           indicatorColor: palette.accent,
           isScrollable: true,
           tabs: [
+            const Tab(text: 'Material'),
             const Tab(text: 'Reservas'),
             const Tab(text: 'Cámaras'),
             const Tab(text: 'Ópticas'),
@@ -379,6 +381,7 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen>
             child: TabBarView(
               controller: _tabs,
               children: [
+                MaterialTab(projectId: widget.projectId),
                 RentalsTab(projectId: widget.projectId),
                 StreamBuilder<List<Camera>>(
                   stream: db.watchAllCameras(),

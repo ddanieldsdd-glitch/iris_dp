@@ -98,6 +98,7 @@ flutter:
     - assets/catalog/cameras.json
     - assets/catalog/lenses.json
     - assets/catalog/lights.json
+    - assets/catalog/gear.json
     - assets/catalog/recording.json
     - assets/catalog/retired.json
     - assets/luka/manifest.json
