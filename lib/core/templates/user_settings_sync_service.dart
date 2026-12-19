@@ -25,6 +25,18 @@ abstract final class UserSettingsSyncService {
     await prefs.setString(_lastSyncKey, at.toUtc().toIso8601String());
   }
 
+  /// Este aparato escribió otra parte de la fila ([ProjectMyRoleSync]): si
+  /// estaba al día, sigue al día. Sin esto, la próxima pasada bajaría otra vez
+  /// las plantillas encima de las de aquí.
+  static Future<void> noteOwnWrite({
+    required DateTime? seen,
+    required DateTime? written,
+  }) async {
+    final last = await lastSyncAt();
+    if (seen == null || written == null || last == null) return;
+    if (!seen.isAfter(last)) await _markSynced(written);
+  }
+
   static Future<bool> push({
     required AppDatabase db,
     required SupabaseClient client,
@@ -51,7 +63,17 @@ abstract final class UserSettingsSyncService {
         )
         .toList();
 
+    // Lo que otros guardan en la misma fila (p. ej. tu papel en cada
+    // proyecto, ProjectMyRoleSync) se conserva.
+    final current = await client
+        .from('user_settings')
+        .select('preferences_json')
+        .eq('user_id', userId)
+        .maybeSingle();
+    final currentPrefs = current?['preferences_json'];
+
     final preferencesJson = {
+      if (currentPrefs is Map) ...Map<String, dynamic>.from(currentPrefs),
       'defaultBibleLayoutTemplateId': prefs.defaultBibleLayoutTemplateId,
       'defaultShootDocTemplateId': prefs.defaultShootDocTemplateId,
       'bibleAutoApply': prefs.bibleAutoApply.storageKey,

@@ -1225,8 +1225,9 @@ class AppDatabase extends _$AppDatabase {
   Future<Project?> getProject(int id) =>
       (select(projects)..where((p) => p.id.equals(id))).getSingleOrNull();
 
-  /// Tu papel en el proyecto (LZ.2). Es solo de este aparato: no toca
-  /// `updatedAt`, para no pedir una subida.
+  /// Tu papel en el proyecto (LZ.2). Es tuyo, no del proyecto: no toca
+  /// `updatedAt`, para no pedir una subida. Entre tus aparatos lo lleva
+  /// `ProjectMyRoleSync`, con los ajustes de la cuenta.
   Future<void> setProjectMyRole(int id, String? role) =>
       (update(projects)..where((p) => p.id.equals(id))).write(
         ProjectsCompanion(myRole: Value(role)),
