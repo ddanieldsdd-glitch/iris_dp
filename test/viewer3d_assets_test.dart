@@ -16,7 +16,7 @@ void main() {
     final sources = RegExp(
       r'<script src="([^"]+)"',
     ).allMatches(html).map((m) => m[1]!).toList();
-    expect(sources, ['vendor/three.iris.js', 'viewer.js']);
+    expect(sources, ['vendor/three.iris.js', 'viewer.js', 'rigging.js']);
     for (final src in sources) {
       expect(File('assets/viewer3d/$src').existsSync(), isTrue, reason: src);
     }

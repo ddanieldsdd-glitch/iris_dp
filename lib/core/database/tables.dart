@@ -1145,6 +1145,26 @@ class RentalReservations extends Table {
   ];
 }
 
+/// Un montaje explicado por pasos (un top light…), para enseñarlo en 3D al
+/// equipo. Se borra con [deletedAt], como [MaterialItems].
+@DataClassName('RigPlanRow')
+class RigPlans extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get uid => text()();
+  IntColumn get projectId => integer().references(Projects, #id)();
+  TextColumn get name => text()();
+
+  /// Medidas, focos y pasos (`RigPlan.toJson`).
+  TextColumn get dataJson => text()();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  TextColumn get deletedAt => text().nullable()();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+}
+
 /// Una línea de la lista de material del proyecto: lo que hace falta, no lo
 /// que ya hay reservado (eso es [RentalItems]). Se borra con [deletedAt].
 @DataClassName('MaterialItem')

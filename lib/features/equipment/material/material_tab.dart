@@ -12,6 +12,8 @@ import '../../../core/widgets/app_snackbar.dart';
 import '../../../shared/equipment/light_optics.dart';
 import '../../camera_plan/plan_gear_list.dart';
 import 'material_catalog_panel.dart';
+import '../rigging/rigging_page.dart';
+import 'material_export_dialog.dart';
 import 'material_gear.dart';
 import 'material_import_page.dart';
 import 'material_item_sheet.dart';
@@ -207,6 +209,9 @@ class _MaterialListViewState extends State<MaterialListView> {
               builder: (_) => MaterialImportPage(projectId: projectId),
             ),
           ),
+          onExport: () =>
+              showMaterialExport(context, projectId: projectId, lines: lines),
+          onRigging: () => RiggingPage.open(context, projectId),
           onlyUndecided: only,
           onOnlyUndecided: (v) => setState(() => _onlyUndecided = v),
         ),
@@ -327,6 +332,8 @@ class _TotalsBar extends StatelessWidget {
   final void Function(MaterialBlock block)? onAdd;
 
   final VoidCallback onPaste;
+  final VoidCallback onExport;
+  final VoidCallback onRigging;
   final bool onlyUndecided;
   final ValueChanged<bool> onOnlyUndecided;
 
@@ -334,6 +341,8 @@ class _TotalsBar extends StatelessWidget {
     required this.lines,
     required this.onAdd,
     required this.onPaste,
+    required this.onExport,
+    required this.onRigging,
     required this.onlyUndecided,
     required this.onOnlyUndecided,
   });
@@ -378,6 +387,17 @@ class _TotalsBar extends StatelessWidget {
                 onPressed: onPaste,
                 icon: const Icon(Icons.content_paste, size: 18),
                 label: const Text('Pegar una lista'),
+              ),
+              if (lines.isNotEmpty)
+                OutlinedButton.icon(
+                  onPressed: onExport,
+                  icon: const Icon(Icons.ios_share, size: 18),
+                  label: const Text('PDF o Word'),
+                ),
+              OutlinedButton.icon(
+                onPressed: onRigging,
+                icon: const Icon(Icons.view_in_ar_outlined, size: 18),
+                label: const Text('Montajes 3D'),
               ),
               if (totals.undecided > 0)
                 FilterChip(

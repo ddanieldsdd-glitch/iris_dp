@@ -74,7 +74,7 @@ class TechnicalScriptPdfExporter {
         : PdfPageFormat.a4;
 
     pw.Widget rich(String text, {required bool centered}) {
-      final spans = parseScriptMarkup(text);
+      final spans = doc.markup ? parseScriptMarkup(text) : [ScriptSpan(text)];
       return pw.RichText(
         textAlign: centered ? pw.TextAlign.center : pw.TextAlign.left,
         text: pw.TextSpan(

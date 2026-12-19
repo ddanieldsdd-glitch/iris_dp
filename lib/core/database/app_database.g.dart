@@ -42359,6 +42359,457 @@ class MaterialItemsCompanion extends UpdateCompanion<MaterialItem> {
   }
 }
 
+class $RigPlansTable extends RigPlans
+    with TableInfo<$RigPlansTable, RigPlanRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RigPlansTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _uidMeta = const VerificationMeta('uid');
+  @override
+  late final GeneratedColumn<String> uid = GeneratedColumn<String>(
+    'uid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _projectIdMeta = const VerificationMeta(
+    'projectId',
+  );
+  @override
+  late final GeneratedColumn<int> projectId = GeneratedColumn<int>(
+    'project_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES projects (id)',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dataJsonMeta = const VerificationMeta(
+    'dataJson',
+  );
+  @override
+  late final GeneratedColumn<String> dataJson = GeneratedColumn<String>(
+    'data_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<String> deletedAt = GeneratedColumn<String>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    uid,
+    projectId,
+    name,
+    dataJson,
+    sortOrder,
+    deletedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'rig_plans';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RigPlanRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('uid')) {
+      context.handle(
+        _uidMeta,
+        uid.isAcceptableOrUnknown(data['uid']!, _uidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_uidMeta);
+    }
+    if (data.containsKey('project_id')) {
+      context.handle(
+        _projectIdMeta,
+        projectId.isAcceptableOrUnknown(data['project_id']!, _projectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_projectIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('data_json')) {
+      context.handle(
+        _dataJsonMeta,
+        dataJson.isAcceptableOrUnknown(data['data_json']!, _dataJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dataJsonMeta);
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+  @override
+  RigPlanRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RigPlanRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      uid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}uid'],
+      )!,
+      projectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}project_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      dataJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}data_json'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}deleted_at'],
+      ),
+    );
+  }
+
+  @override
+  $RigPlansTable createAlias(String alias) {
+    return $RigPlansTable(attachedDatabase, alias);
+  }
+}
+
+class RigPlanRow extends DataClass implements Insertable<RigPlanRow> {
+  final int id;
+  final String uid;
+  final int projectId;
+  final String name;
+
+  /// Medidas, focos y pasos (`RigPlan.toJson`).
+  final String dataJson;
+  final int sortOrder;
+  final String? deletedAt;
+  const RigPlanRow({
+    required this.id,
+    required this.uid,
+    required this.projectId,
+    required this.name,
+    required this.dataJson,
+    required this.sortOrder,
+    this.deletedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['uid'] = Variable<String>(uid);
+    map['project_id'] = Variable<int>(projectId);
+    map['name'] = Variable<String>(name);
+    map['data_json'] = Variable<String>(dataJson);
+    map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<String>(deletedAt);
+    }
+    return map;
+  }
+
+  RigPlansCompanion toCompanion(bool nullToAbsent) {
+    return RigPlansCompanion(
+      id: Value(id),
+      uid: Value(uid),
+      projectId: Value(projectId),
+      name: Value(name),
+      dataJson: Value(dataJson),
+      sortOrder: Value(sortOrder),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+    );
+  }
+
+  factory RigPlanRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RigPlanRow(
+      id: serializer.fromJson<int>(json['id']),
+      uid: serializer.fromJson<String>(json['uid']),
+      projectId: serializer.fromJson<int>(json['projectId']),
+      name: serializer.fromJson<String>(json['name']),
+      dataJson: serializer.fromJson<String>(json['dataJson']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      deletedAt: serializer.fromJson<String?>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'uid': serializer.toJson<String>(uid),
+      'projectId': serializer.toJson<int>(projectId),
+      'name': serializer.toJson<String>(name),
+      'dataJson': serializer.toJson<String>(dataJson),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'deletedAt': serializer.toJson<String?>(deletedAt),
+    };
+  }
+
+  RigPlanRow copyWith({
+    int? id,
+    String? uid,
+    int? projectId,
+    String? name,
+    String? dataJson,
+    int? sortOrder,
+    Value<String?> deletedAt = const Value.absent(),
+  }) => RigPlanRow(
+    id: id ?? this.id,
+    uid: uid ?? this.uid,
+    projectId: projectId ?? this.projectId,
+    name: name ?? this.name,
+    dataJson: dataJson ?? this.dataJson,
+    sortOrder: sortOrder ?? this.sortOrder,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+  );
+  RigPlanRow copyWithCompanion(RigPlansCompanion data) {
+    return RigPlanRow(
+      id: data.id.present ? data.id.value : this.id,
+      uid: data.uid.present ? data.uid.value : this.uid,
+      projectId: data.projectId.present ? data.projectId.value : this.projectId,
+      name: data.name.present ? data.name.value : this.name,
+      dataJson: data.dataJson.present ? data.dataJson.value : this.dataJson,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RigPlanRow(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('name: $name, ')
+          ..write('dataJson: $dataJson, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, uid, projectId, name, dataJson, sortOrder, deletedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RigPlanRow &&
+          other.id == this.id &&
+          other.uid == this.uid &&
+          other.projectId == this.projectId &&
+          other.name == this.name &&
+          other.dataJson == this.dataJson &&
+          other.sortOrder == this.sortOrder &&
+          other.deletedAt == this.deletedAt);
+}
+
+class RigPlansCompanion extends UpdateCompanion<RigPlanRow> {
+  final Value<int> id;
+  final Value<String> uid;
+  final Value<int> projectId;
+  final Value<String> name;
+  final Value<String> dataJson;
+  final Value<int> sortOrder;
+  final Value<String?> deletedAt;
+  const RigPlansCompanion({
+    this.id = const Value.absent(),
+    this.uid = const Value.absent(),
+    this.projectId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.dataJson = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+  });
+  RigPlansCompanion.insert({
+    this.id = const Value.absent(),
+    required String uid,
+    required int projectId,
+    required String name,
+    required String dataJson,
+    this.sortOrder = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+  }) : uid = Value(uid),
+       projectId = Value(projectId),
+       name = Value(name),
+       dataJson = Value(dataJson);
+  static Insertable<RigPlanRow> custom({
+    Expression<int>? id,
+    Expression<String>? uid,
+    Expression<int>? projectId,
+    Expression<String>? name,
+    Expression<String>? dataJson,
+    Expression<int>? sortOrder,
+    Expression<String>? deletedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (uid != null) 'uid': uid,
+      if (projectId != null) 'project_id': projectId,
+      if (name != null) 'name': name,
+      if (dataJson != null) 'data_json': dataJson,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+    });
+  }
+
+  RigPlansCompanion copyWith({
+    Value<int>? id,
+    Value<String>? uid,
+    Value<int>? projectId,
+    Value<String>? name,
+    Value<String>? dataJson,
+    Value<int>? sortOrder,
+    Value<String?>? deletedAt,
+  }) {
+    return RigPlansCompanion(
+      id: id ?? this.id,
+      uid: uid ?? this.uid,
+      projectId: projectId ?? this.projectId,
+      name: name ?? this.name,
+      dataJson: dataJson ?? this.dataJson,
+      sortOrder: sortOrder ?? this.sortOrder,
+      deletedAt: deletedAt ?? this.deletedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (uid.present) {
+      map['uid'] = Variable<String>(uid.value);
+    }
+    if (projectId.present) {
+      map['project_id'] = Variable<int>(projectId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (dataJson.present) {
+      map['data_json'] = Variable<String>(dataJson.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<String>(deletedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RigPlansCompanion(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('name: $name, ')
+          ..write('dataJson: $dataJson, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -42441,6 +42892,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $RentalReservationsTable(this);
   late final $RentalItemsTable rentalItems = $RentalItemsTable(this);
   late final $MaterialItemsTable materialItems = $MaterialItemsTable(this);
+  late final $RigPlansTable rigPlans = $RigPlansTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -42496,6 +42948,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     rentalReservations,
     rentalItems,
     materialItems,
+    rigPlans,
   ];
 }
 
@@ -43363,6 +43816,24 @@ final class $$ProjectsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$RigPlansTable, List<RigPlanRow>>
+  _rigPlansRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.rigPlans,
+    aliasName: $_aliasNameGenerator(db.projects.id, db.rigPlans.projectId),
+  );
+
+  $$RigPlansTableProcessedTableManager get rigPlansRefs {
+    final manager = $$RigPlansTableTableManager(
+      $_db,
+      $_db.rigPlans,
+    ).filter((f) => f.projectId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_rigPlansRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$ProjectsTableFilterComposer
@@ -44135,6 +44606,31 @@ class $$ProjectsTableFilterComposer
           }) => $$MaterialItemsTableFilterComposer(
             $db: $db,
             $table: $db.materialItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> rigPlansRefs(
+    Expression<bool> Function($$RigPlansTableFilterComposer f) f,
+  ) {
+    final $$RigPlansTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.rigPlans,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RigPlansTableFilterComposer(
+            $db: $db,
+            $table: $db.rigPlans,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -45084,6 +45580,31 @@ class $$ProjectsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> rigPlansRefs<T extends Object>(
+    Expression<T> Function($$RigPlansTableAnnotationComposer a) f,
+  ) {
+    final $$RigPlansTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.rigPlans,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RigPlansTableAnnotationComposer(
+            $db: $db,
+            $table: $db.rigPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ProjectsTableTableManager
@@ -45125,6 +45646,7 @@ class $$ProjectsTableTableManager
             bool rentalReservationsRefs,
             bool rentalItemsRefs,
             bool materialItemsRefs,
+            bool rigPlansRefs,
           })
         > {
   $$ProjectsTableTableManager(_$AppDatabase db, $ProjectsTable table)
@@ -45301,6 +45823,7 @@ class $$ProjectsTableTableManager
                 rentalReservationsRefs = false,
                 rentalItemsRefs = false,
                 materialItemsRefs = false,
+                rigPlansRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -45330,6 +45853,7 @@ class $$ProjectsTableTableManager
                     if (rentalReservationsRefs) db.rentalReservations,
                     if (rentalItemsRefs) db.rentalItems,
                     if (materialItemsRefs) db.materialItems,
+                    if (rigPlansRefs) db.rigPlans,
                   ],
                   addJoins:
                       <
@@ -45869,6 +46393,27 @@ class $$ProjectsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (rigPlansRefs)
+                        await $_getPrefetchedData<
+                          Project,
+                          $ProjectsTable,
+                          RigPlanRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProjectsTableReferences
+                              ._rigPlansRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProjectsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).rigPlansRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.projectId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -45915,6 +46460,7 @@ typedef $$ProjectsTableProcessedTableManager =
         bool rentalReservationsRefs,
         bool rentalItemsRefs,
         bool materialItemsRefs,
+        bool rigPlansRefs,
       })
     >;
 typedef $$LocationSitesTableCreateCompanionBuilder =
@@ -76786,6 +77332,355 @@ typedef $$MaterialItemsTableProcessedTableManager =
       MaterialItem,
       PrefetchHooks Function({bool projectId})
     >;
+typedef $$RigPlansTableCreateCompanionBuilder =
+    RigPlansCompanion Function({
+      Value<int> id,
+      required String uid,
+      required int projectId,
+      required String name,
+      required String dataJson,
+      Value<int> sortOrder,
+      Value<String?> deletedAt,
+    });
+typedef $$RigPlansTableUpdateCompanionBuilder =
+    RigPlansCompanion Function({
+      Value<int> id,
+      Value<String> uid,
+      Value<int> projectId,
+      Value<String> name,
+      Value<String> dataJson,
+      Value<int> sortOrder,
+      Value<String?> deletedAt,
+    });
+
+final class $$RigPlansTableReferences
+    extends BaseReferences<_$AppDatabase, $RigPlansTable, RigPlanRow> {
+  $$RigPlansTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ProjectsTable _projectIdTable(_$AppDatabase db) => db.projects
+      .createAlias($_aliasNameGenerator(db.rigPlans.projectId, db.projects.id));
+
+  $$ProjectsTableProcessedTableManager get projectId {
+    final $_column = $_itemColumn<int>('project_id')!;
+
+    final manager = $$ProjectsTableTableManager(
+      $_db,
+      $_db.projects,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_projectIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$RigPlansTableFilterComposer
+    extends Composer<_$AppDatabase, $RigPlansTable> {
+  $$RigPlansTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dataJson => $composableBuilder(
+    column: $table.dataJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProjectsTableFilterComposer get projectId {
+    final $$ProjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$RigPlansTableOrderingComposer
+    extends Composer<_$AppDatabase, $RigPlansTable> {
+  $$RigPlansTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dataJson => $composableBuilder(
+    column: $table.dataJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProjectsTableOrderingComposer get projectId {
+    final $$ProjectsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableOrderingComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$RigPlansTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RigPlansTable> {
+  $$RigPlansTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get uid =>
+      $composableBuilder(column: $table.uid, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get dataJson =>
+      $composableBuilder(column: $table.dataJson, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  $$ProjectsTableAnnotationComposer get projectId {
+    final $$ProjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$RigPlansTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RigPlansTable,
+          RigPlanRow,
+          $$RigPlansTableFilterComposer,
+          $$RigPlansTableOrderingComposer,
+          $$RigPlansTableAnnotationComposer,
+          $$RigPlansTableCreateCompanionBuilder,
+          $$RigPlansTableUpdateCompanionBuilder,
+          (RigPlanRow, $$RigPlansTableReferences),
+          RigPlanRow,
+          PrefetchHooks Function({bool projectId})
+        > {
+  $$RigPlansTableTableManager(_$AppDatabase db, $RigPlansTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RigPlansTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RigPlansTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RigPlansTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> uid = const Value.absent(),
+                Value<int> projectId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> dataJson = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> deletedAt = const Value.absent(),
+              }) => RigPlansCompanion(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                name: name,
+                dataJson: dataJson,
+                sortOrder: sortOrder,
+                deletedAt: deletedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String uid,
+                required int projectId,
+                required String name,
+                required String dataJson,
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> deletedAt = const Value.absent(),
+              }) => RigPlansCompanion.insert(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                name: name,
+                dataJson: dataJson,
+                sortOrder: sortOrder,
+                deletedAt: deletedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$RigPlansTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({projectId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (projectId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.projectId,
+                                referencedTable: $$RigPlansTableReferences
+                                    ._projectIdTable(db),
+                                referencedColumn: $$RigPlansTableReferences
+                                    ._projectIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$RigPlansTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RigPlansTable,
+      RigPlanRow,
+      $$RigPlansTableFilterComposer,
+      $$RigPlansTableOrderingComposer,
+      $$RigPlansTableAnnotationComposer,
+      $$RigPlansTableCreateCompanionBuilder,
+      $$RigPlansTableUpdateCompanionBuilder,
+      (RigPlanRow, $$RigPlansTableReferences),
+      RigPlanRow,
+      PrefetchHooks Function({bool projectId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -76906,4 +77801,6 @@ class $AppDatabaseManager {
       $$RentalItemsTableTableManager(_db, _db.rentalItems);
   $$MaterialItemsTableTableManager get materialItems =>
       $$MaterialItemsTableTableManager(_db, _db.materialItems);
+  $$RigPlansTableTableManager get rigPlans =>
+      $$RigPlansTableTableManager(_db, _db.rigPlans);
 }

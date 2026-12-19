@@ -326,7 +326,11 @@ class TechnicalScriptDocxExporter {
             content = paragraphs.isEmpty ? _paragraph('') : '$paragraphs';
           } else {
             content = _paragraph(
-              _runs(row.cells[column.key] ?? '', size: bodySize),
+              _runs(
+                row.cells[column.key] ?? '',
+                size: bodySize,
+                markup: doc.markup,
+              ),
               centered: column.centered,
             );
           }

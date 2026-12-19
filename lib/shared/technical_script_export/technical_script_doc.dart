@@ -38,6 +38,10 @@ class TechnicalScriptDoc {
   final ScriptDocPaper paper;
   final bool landscape;
 
+  /// El texto de las celdas lleva las marcas de formato del guion. Falso en
+  /// otras tablas: un asterisco de un nombre sale tal cual.
+  final bool markup;
+
   /// Cuerpo del texto de la tabla, en puntos. Nulo: el de cada formato
   /// (8,5 en el PDF, 9 en el Word).
   final double? fontSize;
@@ -61,6 +65,7 @@ class TechnicalScriptDoc {
     this.includeIndex = true,
     this.paper = ScriptDocPaper.a4,
     this.landscape = true,
+    this.markup = true,
     this.fontSize,
   });
 
@@ -81,6 +86,7 @@ class TechnicalScriptDoc {
     includeIndex: includeIndex ?? this.includeIndex,
     paper: paper ?? this.paper,
     landscape: landscape ?? this.landscape,
+    markup: markup,
     fontSize: fontSize ?? this.fontSize,
   );
 

@@ -86,6 +86,7 @@ abstract final class BundleMerge {
     'rentalReservations',
     'rentalItems',
     'materialItems',
+    'rigPlans',
   ];
 
   /// La clave propia de cada colección a la que otras apuntan.

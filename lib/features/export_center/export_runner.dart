@@ -35,6 +35,12 @@ class ExportFile {
 String _safe(String text) =>
     text.replaceAll(RegExp(r'[^\w\s-]', unicode: true), '').trim();
 
+/// Nombre de archivo con lo que no esté vacío de [parts].
+String exportFileName(List<String> parts) => parts
+    .map((p) => _safe(p.replaceAll('×', 'x')))
+    .where((p) => p.isNotEmpty)
+    .join('_');
+
 /// Monta los documentos de lo elegido.
 class ExportRunner {
   final AppDatabase db;

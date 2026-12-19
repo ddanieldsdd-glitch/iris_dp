@@ -98,6 +98,7 @@ typedef WorkspaceScene = ({
     RentalReservations,
     RentalItems,
     MaterialItems,
+    RigPlans,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -808,8 +809,9 @@ class AppDatabase extends _$AppDatabase {
         await add(projects, projects.memberRole);
       }
       if (from < 67) {
-        // Lista de material del proyecto.
+        // Lista de material del proyecto y montajes por pasos.
         await m.createTable(materialItems);
+        await m.createTable(rigPlans);
       }
     },
     // Las tablas de la mezcla van en SQL directo y no las comprueba Drift:
@@ -1054,6 +1056,7 @@ class AppDatabase extends _$AppDatabase {
       }
       await (delete(shootDocuments)..where((d) => d.projectId.equals(id))).go();
 
+      await (delete(rigPlans)..where((r) => r.projectId.equals(id))).go();
       await (delete(materialItems)..where((r) => r.projectId.equals(id))).go();
       await (delete(rentalItems)..where((r) => r.projectId.equals(id))).go();
       await (delete(

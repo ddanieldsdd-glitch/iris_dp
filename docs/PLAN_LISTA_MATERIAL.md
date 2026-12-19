@@ -41,3 +41,20 @@ Tras cada fase, Daniel la prueba y se corrige.
 
 - `projectEquipment` viaja en el bundle con el **id local** de la luz, que puede ser otro en otro aparato. Al conectar las plantas, usar la lista (por `externalId`) y arreglar eso.
 - El reparto eléctrico de la planta usa la potencia nominal; pasarlo al consumo máximo.
+
+## Adelantado: lista en papel y montajes en 3D (2026-12-19)
+
+- **PDF y Word** de la lista (`material_export.dart`): una tabla por apartado,
+  lo por definir en amarillo, totales arriba; toda la lista o solo lo que
+  falta.
+- **Montajes 3D** (`features/equipment/rigging/`, `assets/viewer3d/rigging.js`):
+  un top light contado en 10 pasos con animación, texto y qué comprobar. Se
+  cambian foco (de la lista), cantidad, medidas, alturas, orden y textos; se ve
+  en un suelo vacío o dentro de un esquema de luz; los pasos salen en PDF o
+  Word con una imagen cada uno. Tabla `RigPlans` (esquema 67, viaja en la
+  sincronización).
+- El orden es el del gaffer; el cableado va tras colgar los focos y «Probar
+  abajo» lo añade IRIS. El peso que se enseña es solo el conocido (focos, big
+  ben y palio): no es un cálculo de carga.
+- Pendiente: otros montajes (solo hay top light cuadrado) y sacar del montaje
+  el material que falta en la lista.

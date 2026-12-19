@@ -57,6 +57,7 @@ abstract final class BundleChanges {
     'shootDocuments',
     'rentalReservations',
     'materialItems',
+    'rigPlans',
   ];
 
   /// Colecciones hijas que cuentan como un campo de su padre.
@@ -384,6 +385,8 @@ abstract final class BundleChanges {
         return 'Reserva ${rec['name'] ?? rec['houseName'] ?? ''}'.trim();
       case 'materialItems':
         return 'Material ${rec['name'] ?? ''}'.trim();
+      case 'rigPlans':
+        return 'Montaje ${rec['name'] ?? ''}'.trim();
     }
     return rec['name'] as String?;
   }

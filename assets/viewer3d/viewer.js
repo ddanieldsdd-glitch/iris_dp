@@ -3935,11 +3935,38 @@
     fxDraw(fx.rt, camP, cocScale, camView ? camView.focusM : 3, falseColor);
   }
 
+  // Lo que necesita rigging.js (el montaje por pasos) del visor.
+  let onFrame = null;
+  const kit = {
+    scene, controls, trussOf, post, msg, clamp, lerp,
+    trussMaterials: [steel, lattice],
+    camera: () => camP,
+    center: () => center,
+    onFrame: (f) => { onFrame = f; },
+    // Una imagen del encuadre actual, sin cubo ni marcos.
+    snapshot(w, h) {
+      const ratio = renderer.getPixelRatio(), aspect = camP.aspect;
+      renderer.setPixelRatio(1);
+      renderer.setSize(w, h, false);
+      renderer.setViewport(0, 0, w, h);
+      camP.aspect = w / h;
+      camP.updateProjectionMatrix();
+      renderer.clear();
+      renderer.render(scene, camP);
+      const url = renderer.domElement.toDataURL('image/jpeg', 0.88);
+      renderer.setPixelRatio(ratio);
+      camP.aspect = aspect;
+      resize();
+      return url;
+    },
+  };
+
   function loop(now) {
     requestAnimationFrame(loop);
     if (paused) return;
     if (frames && now) watchFrames(now);
     if (anim) anim(now || performance.now());
+    if (onFrame) onFrame(now || performance.now());
     stepRecording(now || performance.now());
     if (play) stepPlaying(now || performance.now());
     else if (fly) stepFly(now || performance.now());
@@ -4311,6 +4338,7 @@
   }
 
   window.iris = {
+    kit,
     // La animación de las marcas (UI.14): [{id, at:[x,y], dir:[x,y]}].
     pose(list) {
       setPoses(list);
