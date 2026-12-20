@@ -827,10 +827,46 @@ class AppDatabase extends _$AppDatabase {
     // hubo una base que llegó a 53 sin ellas (una build intermedia) y el
     // paso de arriba ya no vuelve a correr. Crearlas es idempotente.
     beforeOpen: (details) async {
-      if (!details.wasCreated) await SyncMergeTables.create(this);
+      if (!details.wasCreated) {
+        await _createMissingTables();
+        await SyncMergeTables.create(this);
+      }
       await _createQueryIndexes();
     },
   );
+
+  /// Tablas del esquema que no están en la base. Vacío, salvo que una
+  /// actualización se quedara a medias (ver [SchemaGuard]).
+  Future<List<TableInfo>> missingTables() async {
+    final rows = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    ).get();
+    final present = {for (final row in rows) row.read<String>('name')};
+    return [
+      for (final table in allTables)
+        if (!present.contains(table.actualTableName)) table,
+    ];
+  }
+
+  Future<void> _createMissingTables() async {
+    final migrator = createMigrator();
+    for (final table in await missingTables()) {
+      await migrator.createTable(table);
+    }
+  }
+
+  /// Termina una actualización que se quedó en el esquema [from]. Repite los
+  /// pasos desde ahí, que no rehacen lo que ya está, y solo entonces anota la
+  /// versión. Lo usa [SchemaGuard].
+  Future<void> finishUpgrade(int from) async {
+    if (from < kSchemaVersion) {
+      await migration.onUpgrade(createMigrator(), from, kSchemaVersion);
+    }
+    await _createMissingTables();
+    await SyncMergeTables.create(this);
+    await _createQueryIndexes();
+    await customStatement('PRAGMA user_version = $kSchemaVersion');
+  }
 
   /// Índices de las consultas de cada pantalla: sin ellos, cada consulta por
   /// proyecto, escena o plano recorre la tabla entera. Cada escritura repite

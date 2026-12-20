@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/access/app_access_gate.dart';
+import 'core/database/database_provider.dart';
+import 'core/database/schema_guard.dart';
 import 'core/navigation/route_observer.dart';
 import 'core/settings/app_prefs.dart';
 import 'core/cloud/cloud_providers.dart';
@@ -26,9 +28,14 @@ import 'core/utils/error_log.dart';
 import 'shared/annotations/brushes/auto_import.dart';
 import 'core/notifications/rental_reminders_host.dart';
 
-Future<void> _bootstrapApp() async {
+Future<void> _bootstrapApp(ProviderContainer container) async {
   await AppStorageConfig.ensureLoaded();
   await AppPrefs.ensureLoaded();
+  // La base se abre y se actualiza aquí, con el logo, sin nadie más usándola.
+  // En la primera instalación aún no se ha elegido dónde va: no se abre.
+  if (AppStorageConfig.isConfigured) {
+    await SchemaGuard.ensure(container.read(databaseProvider));
+  }
   await initializeCloud();
   // Pinceles, papeles y paletas dejados en Documents/Importar: en segundo
   // plano, sin retrasar el arranque.
@@ -38,7 +45,13 @@ Future<void> _bootstrapApp() async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   ErrorLog.install();
-  runApp(ProviderScope(child: IrisDPApp(bootstrap: _bootstrapApp())));
+  final container = ProviderContainer();
+  runApp(
+    UncontrolledProviderScope(
+      container: container,
+      child: IrisDPApp(bootstrap: _bootstrapApp(container)),
+    ),
+  );
 }
 
 class IrisDPApp extends StatelessWidget {
