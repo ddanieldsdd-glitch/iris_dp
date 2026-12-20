@@ -15,6 +15,7 @@ import 'media_sync_providers.dart';
 import 'media_upload_queue.dart';
 import 'primary_reference_repair.dart';
 import 'project_content_sync_service.dart';
+import 'project_my_role_sync.dart';
 import 'project_sync_service.dart';
 import 'sync_plan.dart';
 import 'sync_plan_applier.dart';
@@ -644,6 +645,23 @@ class SyncEngine {
           e,
           st,
           context: 'Sincronizar los ajustes del usuario',
+        );
+      }
+    }
+
+    // También en las ligeras: un proyecto creado en otro aparato cae en su
+    // página sin esperar a volver a abrir la app.
+    final userId = client?.auth.currentUser?.id;
+    if (client != null && userId != null) {
+      try {
+        await ProjectMyRoleSync.sync(db: db, client: client, userId: userId);
+      } catch (e, st) {
+        unawaited(
+          ErrorLog.recordUnlessOffline(
+            e,
+            st,
+            context: 'Sincronizar tu papel en los proyectos',
+          ),
         );
       }
     }
