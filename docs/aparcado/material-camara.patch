@@ -1,0 +1,787 @@
+diff --git a/lib/features/equipment/material/camera_match.dart b/lib/features/equipment/material/camera_match.dart
+new file mode 100644
+index 0000000..ecb60f6
+--- /dev/null
++++ b/lib/features/equipment/material/camera_match.dart
+@@ -0,0 +1,151 @@
++import 'material_camera.dart';
++import 'material_models.dart';
++
++enum MatchLevel { ok, check, problem }
++
++typedef MatchNote = ({MatchLevel level, String text});
++
++/// Si una óptica monta en una cámara y si llena su sensor.
++abstract final class CameraFit {
++  /// Distancia de la montura al sensor, en mm. Una óptica solo se puede
++  /// adaptar a una montura más corta que la suya.
++  static const _flange = {
++    'PV': 57.15,
++    'PL': 52.0,
++    'EF': 44.0,
++    'LPL': 44.0,
++    'RF': 20.0,
++    'L': 20.0,
++    'MFT': 19.25,
++    'E': 18.0,
++  };
++
++  /// «PL/i, LPL» son dos; «PL LDS» es una PL con contactos.
++  static Set<String> mounts(String? raw) => {
++    for (final part in (raw ?? '').toUpperCase().split(RegExp(r'[,;]')))
++      if (part.trim().isNotEmpty) part.trim().split(RegExp(r'[/ ]')).first,
++  };
++
++  /// `null` = monta directamente.
++  static MatchNote? mount(MaterialCamera camera, MaterialLens lens) {
++    final own = mounts(lens.lens.mountType);
++    final body = mounts(camera.mount);
++    if (own.isEmpty || body.isEmpty) {
++      return (level: MatchLevel.check, text: 'Montura sin comprobar.');
++    }
++    if (own.any(body.contains)) return null;
++    final from = own.join(' o '), to = body.join(' o ');
++    final known =
++        own.every(_flange.containsKey) && body.every(_flange.containsKey);
++    if (!known) {
++      return (
++        level: MatchLevel.check,
++        text: 'Montura $from en cámara $to: sin comprobar.',
++      );
++    }
++    final adapts = own.any(
++      (o) => body.any((b) => _flange[o]! - _flange[b]! >= 4),
++    );
++    return adapts
++        ? (level: MatchLevel.check, text: 'Necesita adaptador de $from a $to.')
++        : (
++            level: MatchLevel.problem,
++            text:
++                'Montura $from en cámara $to: no hay adaptador. Pregunta si '
++                'la cámara puede llevar montura $from.',
++          );
++  }
++
++  /// `null` = consta que llena el sensor entero. El catálogo solo lo
++  /// confirma si trae el círculo de imagen; el formato declarado no basta.
++  static MatchNote? coverage(MaterialCamera camera, MaterialLens lens) {
++    final circle = lens.lens.imageCircleMm;
++    if (circle != null) {
++      if (circle >= camera.diagonalMm * 0.98) return null;
++      return (
++        level: MatchLevel.problem,
++        text:
++            'No llega a las esquinas con el sensor entero. Puede valer con un '
++            'modo recortado.',
++      );
++    }
++    final limit = switch (lens.lens.formatCoverage) {
++      'S16' => SensorClass.s16.max,
++      'S35' => SensorClass.s35.max,
++      'FF' => SensorClass.ff.max,
++      'LF' => 47.0,
++      _ => null,
++    };
++    if (limit != null && camera.diagonalMm > limit) {
++      return (
++        level: MatchLevel.problem,
++        text:
++            'Es una óptica de ${lens.formatLabel} y el sensor es mayor: puede '
++            'viñetear con el sensor entero.',
++      );
++    }
++    return (
++      level: MatchLevel.check,
++      text: 'Cobertura sin comprobar: falta el círculo de imagen.',
++    );
++  }
++}
++
++/// Un juego (o una óptica suelta) de la lista en una cámara de la lista.
++class CameraMatch {
++  final String camera;
++  final String optics;
++
++  /// Vacío = monta directamente y llena el sensor entero.
++  final List<MatchNote> notes;
++
++  const CameraMatch(this.camera, this.optics, this.notes);
++
++  MatchLevel get level => notes.fold(
++    MatchLevel.ok,
++    (worst, n) => n.level.index > worst.index ? n.level : worst,
++  );
++
++  static List<CameraMatch> of(Iterable<MaterialLine> lines) {
++    final cameras = <MaterialCamera>{};
++    final groups = <String, List<MaterialLens>>{};
++    for (final l in lines) {
++      switch (l.shot) {
++        case final MaterialCamera c:
++          cameras.add(c);
++        case final MaterialLens o:
++          (groups[o.isZoom ? o.ref : o.setKey] ??= []).add(o);
++        case null:
++      }
++    }
++    return [
++      for (final c in cameras)
++        for (final own in groups.values)
++          CameraMatch(
++            c.name,
++            own.length == 1 ? own.first.name : own.first.setName,
++            _notes(c, own..sort((a, b) => a.focal.compareTo(b.focal))),
++          ),
++    ];
++  }
++
++  static List<MatchNote> _notes(MaterialCamera c, List<MaterialLens> own) {
++    final byNote = <MatchNote, List<MaterialLens>>{};
++    for (final check in [CameraFit.mount, CameraFit.coverage]) {
++      for (final l in own) {
++        if (check(c, l) case final note?) (byNote[note] ??= []).add(l);
++      }
++    }
++    return [
++      for (final MapEntry(key: n, value: which) in byNote.entries)
++        which.length == own.length
++            ? n
++            : (
++                level: n.level,
++                text:
++                    '${[for (final l in which) formatNumber(l.focal)].join(', ')}'
++                    ' mm: ${n.text[0].toLowerCase()}${n.text.substring(1)}',
++              ),
++    ];
++  }
++}
+diff --git a/lib/features/equipment/material/material_camera.dart b/lib/features/equipment/material/material_camera.dart
+new file mode 100644
+index 0000000..d6fff45
+--- /dev/null
++++ b/lib/features/equipment/material/material_camera.dart
+@@ -0,0 +1,391 @@
++import 'dart:convert';
++import 'dart:math' as math;
++
++import 'package:flutter/services.dart' show AssetBundle, rootBundle;
++
++import '../../../core/database/app_database.dart';
++import '../../../shared/equipment/catalog_data_status.dart';
++import '../../../shared/equipment/light_quick_add.dart';
++import '../lens_set_utils.dart';
++import 'material_models.dart';
++import 'material_text.dart';
++
++/// Un cuerpo de cámara o una óptica del catálogo de IRIS.
++sealed class MaterialShot {
++  const MaterialShot();
++
++  MaterialBlock get block;
++  String get kind;
++  String get brand;
++  String get name;
++  String get summary;
++  CatalogProvenance get provenance;
++
++  /// Como se guarda en la línea, y su uid: igual en todos los aparatos. El
++  /// prefijo lo separa de las luces y los utensilios.
++  String get ref;
++  List<MaterialFact> get facts;
++
++  /// Lo justo para enseñarla en un aparato que no tenga su ficha.
++  String get snapshot => jsonEncode({'summary': summary});
++
++  bool matches(String query) {
++    final text = plainText(name);
++    final joined = text.replaceAll(' ', '');
++    return plainText(query)
++        .split(' ')
++        .where((w) => w.isNotEmpty)
++        .every((w) => text.contains(w) || joined.contains(w));
++  }
++
++  /// Lo que el usuario dio de alta puede no tener identificador.
++  static String _id(String? externalId, String brand, String model) =>
++      externalId ?? 'own_${LightQuickAdd.externalIdFor(brand, model)}';
++
++  MaterialFact _fact(String label, String? value, String field) => (
++    label: label,
++    value: value ?? 'Sin dato',
++    origin: value == null ? null : DataOrigin.of(provenance, field),
++  );
++}
++
++class MaterialCamera extends MaterialShot {
++  final Camera camera;
++
++  MaterialCamera(this.camera);
++
++  @override
++  MaterialBlock get block => MaterialBlock.cameras;
++  @override
++  String get kind => 'bodies';
++  @override
++  String get brand => camera.brand;
++  @override
++  String get name => '${camera.brand} ${camera.model}';
++  @override
++  late final String ref =
++      'camera-${MaterialShot._id(camera.externalId, camera.brand, camera.model)}';
++
++  String? get mount => camera.mountType;
++  late final double diagonalMm = math.sqrt(
++    camera.sensorWidthMm * camera.sensorWidthMm +
++        camera.sensorHeightMm * camera.sensorHeightMm,
++  );
++
++  SensorClass get sensor => SensorClass.of(diagonalMm);
++
++  String get _size =>
++      '${formatNumber(camera.sensorWidthMm)} × '
++      '${formatNumber(camera.sensorHeightMm)} mm';
++
++  @override
++  String get summary => [
++    sensor.label,
++    _size,
++    if (mount != null) 'montura $mount',
++  ].join(' · ');
++
++  @override
++  late final CatalogProvenance provenance = CatalogProvenance.fromColumns(
++    dataStatus: camera.dataStatus,
++    confidence: camera.confidence,
++    verifiedFieldsJson: camera.verifiedFieldsJson,
++    sourceLabel: camera.sourceLabel,
++    sourceUrl: camera.sourceUrl,
++    verifiedAt: camera.verifiedAt,
++  );
++
++  @override
++  List<MaterialFact> get facts => [
++    _fact(
++      'Sensor',
++      '$_size · diagonal ${formatNumber(_round1(diagonalMm))} mm',
++      'sensor_ancho_mm',
++    ),
++    _fact('Montura', mount, 'mount'),
++    _fact(
++      'ISO nativo',
++      camera.nativeIso == null ? null : '${camera.nativeIso}',
++      'iso_base_1',
++    ),
++    _fact(
++      'Rango dinámico',
++      camera.dynamicRangeStops == null
++          ? null
++          : '${formatNumber(camera.dynamicRangeStops!)} stops',
++      'rango_dinamico_stops',
++    ),
++    if (camera.logFormats case final log?) _fact('Log', log, 'gamma_log'),
++    if (camera.recordingFormats case final formats?)
++      _fact('Graba', formats, 'formatos_grabacion'),
++    _fact(
++      'Peso del cuerpo',
++      camera.weightKg == null ? null : '${formatNumber(camera.weightKg!)} kg',
++      'peso_kg',
++    ),
++    _fact(
++      'Consumo',
++      camera.powerDrawW == null ? null : '${formatNumber(camera.powerDrawW!)} W',
++      'consumo_w',
++    ),
++  ];
++}
++
++/// El tamaño del sensor, a ojo de rodaje.
++enum SensorClass {
++  s16('S16 o menor', 0, 20),
++  s35('S35', 20, 36),
++  ff('Full frame', 36, 45),
++  large('Gran formato', 45, 1000);
++
++  const SensorClass(this.label, this.min, this.max);
++  final String label;
++  final double min;
++  final double max;
++
++  static SensorClass of(double diagonalMm) =>
++      values.lastWhere((c) => diagonalMm > c.min, orElse: () => s16);
++}
++
++class MaterialLens extends MaterialShot {
++  final Lense lens;
++
++  MaterialLens(this.lens);
++
++  @override
++  MaterialBlock get block => MaterialBlock.optics;
++  @override
++  String get brand => lens.brand;
++
++  /// Las referencias de mirar de cerca o especiales las apunta cada uno a
++  /// mano: el catálogo no las distingue.
++  @override
++  String get kind => isZoom
++      ? 'zooms'
++      : lens.isAnamorphic
++      ? 'anamorphic'
++      : 'primes';
++
++  bool get isZoom =>
++      lens.focalMin != null &&
++      lens.focalMax != null &&
++      lens.focalMax! > lens.focalMin!;
++
++  double get focal => lens.focalLength > 0
++      ? lens.focalLength
++      : (lens.focalMin ?? lens.focalLength);
++
++  String get focalLabel => isZoom
++      ? '${formatNumber(lens.focalMin!)}–${formatNumber(lens.focalMax!)} mm'
++      : '${formatNumber(focal)} mm';
++
++  /// Hay fichas que se llaman solo como su juego («Standard Speed MKII»).
++  @override
++  late final String name = () {
++    final base = '${lens.brand} ${lens.model}';
++    return isZoom || RegExp(r'\d\s*mm').hasMatch(lens.model)
++        ? base
++        : '$base $focalLabel';
++  }();
++
++  @override
++  late final String ref =
++      'lens-${MaterialShot._id(lens.externalId, lens.brand, lens.model)}';
++
++  String get setName => '${lens.brand} ${LensSetUtils.setName(lens)}';
++
++  /// «Zeiss» y «ZEISS» son la misma casa.
++  late final String setKey = plainText(setName);
++
++  String get tLabel => 'T${lens.minTStop.toString().replaceAll('.', ',')}';
++
++  String get formatLabel => switch (lens.formatCoverage) {
++    'FF' => 'full frame',
++    'LF' => 'gran formato',
++    final other => other,
++  };
++
++  @override
++  String get summary => [
++    if (isZoom) focalLabel,
++    tLabel,
++    if (lens.mountType case final mount?) mount,
++    formatLabel,
++    if (lens.isAnamorphic)
++      lens.squeezeRatio == null
++          ? 'anamórfica'
++          : 'anamórfica ${formatNumber(lens.squeezeRatio!)}x',
++  ].join(' · ');
++
++  @override
++  String get snapshot => jsonEncode({
++    'summary': summary,
++    if (!isZoom) ...{'set': setName, 'focal': focal},
++  });
++
++  @override
++  late final CatalogProvenance provenance = CatalogProvenance.fromColumns(
++    dataStatus: lens.dataStatus,
++    confidence: lens.confidence,
++    verifiedFieldsJson: lens.verifiedFieldsJson,
++    sourceLabel: lens.sourceLabel,
++    sourceUrl: lens.sourceUrl,
++    verifiedAt: lens.verifiedAt,
++  );
++
++  @override
++  List<MaterialFact> get facts {
++    String? mm(double? v) => v == null ? null : '${formatNumber(v)} mm';
++    final body = LensBodyCatalog.of(lens.externalId);
++    return [
++      _fact('Focal', focalLabel, 'distancia_focal'),
++      _fact('Apertura', tLabel, 't_stop_min'),
++      _fact('Montura', lens.mountType, 'mount'),
++      _fact('Pensada para', formatLabel, 'cobertura_formato'),
++      _fact('Círculo de imagen', mm(lens.imageCircleMm), 'image_circle_mm'),
++      _fact(
++        'Foco mínimo',
++        lens.closeFocusM == null
++            ? null
++            : '${formatNumber(lens.closeFocusM!)} m',
++        'min_focus_m',
++      ),
++      _fact('Diámetro frontal', mm(lens.frontDiameterMm), 'front_diameter_mm'),
++      if (body?.lengthMm != null)
++        _fact('Largo', mm(body!.lengthMm), 'longitud_mm'),
++      _fact(
++        'Peso',
++        body?.weightKg == null ? null : '${formatNumber(body!.weightKg!)} kg',
++        'peso_g',
++      ),
++      if (lens.isAnamorphic)
++        _fact(
++          'Squeeze',
++          lens.squeezeRatio == null
++              ? null
++              : '${formatNumber(lens.squeezeRatio!)}x',
++          'squeeze',
++        ),
++    ];
++  }
++}
++
++double _round1(double v) => (v * 10).round() / 10;
++
++/// El peso y el largo de las ópticas: están en `lenses.json`, pero no en la
++/// base.
++abstract final class LensBodyCatalog {
++  static Map<String, ({double? weightKg, double? lengthMm})> _byId = const {};
++
++  static ({double? weightKg, double? lengthMm})? of(String? externalId) =>
++      _byId[externalId];
++
++  static Future<void> ensureLoaded([AssetBundle? bundle]) async {
++    if (_byId.isNotEmpty) return;
++    final data = await (bundle ?? rootBundle).load(
++      'assets/catalog/lenses.json',
++    );
++    load(utf8.decode(data.buffer.asUint8List()));
++  }
++
++  static void load(String json) {
++    _byId = {
++      for (final e in (jsonDecode(json) as List).cast<Map<String, dynamic>>())
++        if (e['weightKg'] != null || e['lengthMm'] != null)
++          e['externalId'] as String: (
++            weightKg: (e['weightKg'] as num?)?.toDouble(),
++            lengthMm: (e['lengthMm'] as num?)?.toDouble(),
++          ),
++    };
++  }
++}
++
++/// Un juego de ópticas fijas: lo que se alquila junto.
++class LensSet {
++  final String key;
++  final String name;
++
++  /// De menor a mayor focal, una por focal.
++  final List<MaterialLens> lenses;
++
++  const LensSet(this.key, this.name, this.lenses);
++
++  bool get anamorphic => lenses.any((l) => l.lens.isAnamorphic);
++
++  /// «14 focales · 12–135 mm · T1,3 · PL · full frame».
++  String get summary {
++    final t = {for (final l in lenses) l.lens.minTStop}.toList()..sort();
++    String join(Iterable<String?> values) => {...values.nonNulls}.join(' / ');
++    String dec(double v) => v.toString().replaceAll('.', ',');
++    return [
++      lenses.length == 1 ? '1 focal' : '${lenses.length} focales',
++      lenses.length == 1
++          ? lenses.first.focalLabel
++          : '${formatNumber(lenses.first.focal)}–'
++                '${formatNumber(lenses.last.focal)} mm',
++      t.length == 1 ? 'T${dec(t.first)}' : 'T${dec(t.first)}–${dec(t.last)}',
++      join(lenses.map((l) => l.lens.mountType)),
++      join(lenses.map((l) => l.formatLabel)),
++    ].where((v) => v.isNotEmpty).join(' · ');
++  }
++
++  bool matches(String query) =>
++      plainText(query).split(' ').every(plainText(name).contains) ||
++      lenses.any((l) => l.matches(query));
++}
++
++/// Las cámaras y las ópticas que tiene este aparato.
++class CameraCatalog {
++  final List<MaterialCamera> cameras;
++  final List<MaterialLens> lenses;
++
++  CameraCatalog({List<Camera> cameras = const [], List<Lense> lenses = const []})
++    : cameras = [for (final c in cameras) MaterialCamera(c)]
++        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
++      lenses = [for (final l in lenses) MaterialLens(l)];
++
++  static final empty = CameraCatalog();
++
++  late final Map<String, MaterialShot> _byRef = {
++    for (final c in cameras) c.ref: c,
++    for (final l in lenses) l.ref: l,
++  };
++
++  MaterialShot? of(String? ref) => ref == null ? null : _byRef[ref];
++
++  late final List<MaterialLens> zooms = [
++    for (final l in lenses)
++      if (l.isZoom) l,
++  ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
++
++  late final List<LensSet> sets = () {
++    final groups = <String, Map<double, MaterialLens>>{};
++    for (final l in lenses) {
++      if (l.isZoom) continue;
++      final own = groups[l.setKey] ??= {};
++      // El catálogo repite alguna focal, de dos fuentes: se enseña la ficha
++      // más completa.
++      final other = own[l.focal];
++      if (other == null || _worth(l) > _worth(other)) own[l.focal] = l;
++    }
++    return [
++      for (final e in groups.entries)
++        () {
++          final own = e.value.values.toList()
++            ..sort((a, b) => a.focal.compareTo(b.focal));
++          return LensSet(e.key, own.first.setName, own);
++        }(),
++    ]..sort((a, b) => a.key.compareTo(b.key));
++  }();
++
++  late final List<MaterialEntry> entries = [
++    for (final c in cameras) MaterialEntry.shot(c),
++    for (final s in sets)
++      for (final l in s.lenses) MaterialEntry.shot(l),
++    for (final z in zooms) MaterialEntry.shot(z),
++  ];
++
++  static int _worth(MaterialLens l) =>
++      (l.lens.imageCircleMm == null ? 0 : 2) +
++      (DataOrigin.of(l.provenance, 'mount') == DataOrigin.manufacturer ? 1 : 0);
++}
+diff --git a/lib/features/equipment/material/material_gear.dart b/lib/features/equipment/material/material_gear.dart
+index 7016801..1213d3d 100644
+--- a/lib/features/equipment/material/material_gear.dart
++++ b/lib/features/equipment/material/material_gear.dart
+@@ -150,25 +150,29 @@ class GearCatalog {
+   }
+ }
+ 
+-/// Algo del catálogo que se puede poner en la lista: una luz o un utensilio.
++/// Algo del catálogo que se puede poner en la lista: una luz, un utensilio,
++/// una cámara o una óptica.
+ class MaterialEntry {
+   final MaterialLight? light;
+   final MaterialGear? gear;
++  final MaterialShot? shot;
+ 
+-  const MaterialEntry.light(MaterialLight this.light) : gear = null;
+-  const MaterialEntry.gear(MaterialGear this.gear) : light = null;
++  const MaterialEntry.light(MaterialLight this.light) : gear = null, shot = null;
++  const MaterialEntry.gear(MaterialGear this.gear) : light = null, shot = null;
++  const MaterialEntry.shot(MaterialShot this.shot) : light = null, gear = null;
+ 
+-  String get ref => light?.ref ?? gear!.ref;
++  String get ref => light?.ref ?? gear?.ref ?? shot!.ref;
+ 
+   /// El mismo en todos los aparatos, para que hablen de la misma línea.
+   String get uid => light == null ? ref : 'light-$ref';
+-  MaterialBlock get block => light == null ? gear!.block : MaterialBlock.lights;
+-  String get kind => light?.kind ?? gear!.kind;
+-  String get name => light?.name ?? gear!.name;
+-  String get summary => light?.summary ?? gear!.summary;
+-  String? get snapshot => light?.snapshot;
+-
+-  bool matches(String query) => light == null
+-      ? gear!.matches(query)
+-      : MaterialFilter(query: query).matches(light!);
++  MaterialBlock get block =>
++      light != null ? MaterialBlock.lights : gear?.block ?? shot!.block;
++  String get kind => light?.kind ?? gear?.kind ?? shot!.kind;
++  String get name => light?.name ?? gear?.name ?? shot!.name;
++  String get summary => light?.summary ?? gear?.summary ?? shot!.summary;
++  String? get snapshot => light?.snapshot ?? shot?.snapshot;
++
++  bool matches(String query) => light != null
++      ? MaterialFilter(query: query).matches(light!)
++      : gear?.matches(query) ?? shot!.matches(query);
+ }
+diff --git a/lib/features/equipment/material/material_models.dart b/lib/features/equipment/material/material_models.dart
+index 2168b7d..889cd2a 100644
+--- a/lib/features/equipment/material/material_models.dart
++++ b/lib/features/equipment/material/material_models.dart
+@@ -11,9 +11,27 @@ import '../../../shared/equipment/light_specs.dart';
+ import '../../camera_plan/light/plan_light.dart';
+ import '../../camera_plan/plan_equipment.dart';
+ import '../../camera_plan/plan_gear_list.dart';
++import 'material_camera.dart';
+ import 'material_gear.dart';
++import 'material_text.dart';
+ 
+-/// Los bloques en que un gaffer divide el material, con sus apartados.
++export 'material_camera.dart';
++
++/// Las dos listas: suelen ir a departamentos y a casas de alquiler distintos.
++enum MaterialDepartment {
++  light('Luz y grip'),
++  camera('Cámara');
++
++  const MaterialDepartment(this.label);
++  final String label;
++
++  List<MaterialBlock> get blocks => [
++    for (final b in MaterialBlock.values)
++      if (b.department == this) b,
++  ];
++}
++
++/// Los bloques en que se divide el material, con sus apartados.
+ enum MaterialBlock {
+   lights('lights', 'Fuentes de luz', Icons.lightbulb_outline, {
+     'led': 'LED',
+@@ -59,9 +77,43 @@ enum MaterialBlock {
+     'generators': 'Grupos',
+     'effects': 'Humo y efectos',
+     'expendables': 'Consumibles',
+-  });
+-
+-  const MaterialBlock(this.code, this.label, this.icon, this.kinds);
++  }),
++  cameras('cameras', 'Cámaras', Icons.videocam_outlined, {
++    'bodies': 'Cuerpos',
++    'media': 'Tarjetas',
++    'power': 'Baterías',
++  }, MaterialDepartment.camera),
++  optics('optics', 'Ópticas', Icons.camera_outlined, {
++    'primes': 'Fijas',
++    'anamorphic': 'Anamórficas',
++    'zooms': 'Zooms',
++    'special': 'Macro y especiales',
++  }, MaterialDepartment.camera),
++  filters('filters', 'Filtros', Icons.filter_outlined, {
++    'nd': 'ND',
++    'diffusion': 'Difusión',
++    'polarizers': 'Polarizadores',
++    'diopters': 'Diopters',
++  }, MaterialDepartment.camera),
++  cameraGear('camera_gear', 'Accesorios', Icons.settings_input_component, {
++    'mattebox': 'Mattebox',
++    'focus': 'Follow focus',
++    'video': 'Vídeo inalámbrico',
++    'monitors': 'Monitores',
++  }, MaterialDepartment.camera),
++  support('support', 'Soporte', Icons.control_camera, {
++    'tripods': 'Trípodes y cabezas',
++    'slider': 'Slider',
++    'gimbal': 'Gimbal y Easyrig',
++  }, MaterialDepartment.camera);
++
++  const MaterialBlock(
++    this.code,
++    this.label,
++    this.icon,
++    this.kinds, [
++    this.department = MaterialDepartment.light,
++  ]);
+ 
+   final String code;
+   final String label;
+@@ -69,6 +121,7 @@ enum MaterialBlock {
+ 
+   /// Apartados: código guardado → nombre.
+   final Map<String, String> kinds;
++  final MaterialDepartment department;
+ 
+   /// Un bloque que no se conoce (de una versión posterior) va a Otros.
+   static MaterialBlock parse(String code) => values.firstWhere(
+@@ -104,6 +157,15 @@ enum DataOrigin {
+ 
+   const DataOrigin(this.label);
+   final String label;
++
++  static DataOrigin of(CatalogProvenance provenance, String field) =>
++      switch (provenance.statusForField(field)) {
++        CatalogDataStatus.confirmado ||
++        CatalogDataStatus.contrastado => manufacturer,
++        CatalogDataStatus.secundario => secondary,
++        CatalogDataStatus.calculado => estimated,
++        _ => unverified,
++      };
+ }
+ 
+ /// Una fila de la ficha: el dato y de dónde sale.
+@@ -154,14 +216,7 @@ class MaterialLight {
+     verifiedAt: light.verifiedAt,
+   );
+ 
+-  DataOrigin originOf(String field) =>
+-      switch (provenance.statusForField(field)) {
+-        CatalogDataStatus.confirmado ||
+-        CatalogDataStatus.contrastado => DataOrigin.manufacturer,
+-        CatalogDataStatus.secundario => DataOrigin.secondary,
+-        CatalogDataStatus.calculado => DataOrigin.estimated,
+-        _ => DataOrigin.unverified,
+-      };
++  DataOrigin originOf(String field) => DataOrigin.of(provenance, field);
+ 
+   /// Los datos de `specs` vienen todos de la misma fuente que la ficha.
+   DataOrigin get _specsOrigin => switch (provenance.status) {
+@@ -302,10 +357,26 @@ class MaterialLine {
+   final MaterialItem item;
+   final MaterialLight? light;
+   final MaterialGear? gear;
++  final MaterialShot? shot;
++
++  const MaterialLine(this.item, {this.light, this.gear, this.shot});
+ 
+-  const MaterialLine(this.item, {this.light, this.gear});
++  bool get inCatalog => light != null || gear != null || shot != null;
+ 
+-  bool get inCatalog => light != null || gear != null;
++  /// El juego al que pertenece y su focal, si es una óptica fija.
++  ({String key, String name, double focal})? get lensSet {
++    if (shot case final MaterialLens l) {
++      return l.isZoom ? null : (key: l.setKey, name: l.setName, focal: l.focal);
++    }
++    return switch (_snapshot) {
++      {'set': final String name, 'focal': final num focal} => (
++        key: plainText(name),
++        name: name,
++        focal: focal.toDouble(),
++      ),
++      _ => null,
++    };
++  }
+ 
+   /// Le falta el modelo o la cantidad.
+   bool get undecided =>
+@@ -313,7 +384,7 @@ class MaterialLine {
+ 
+   MaterialBlock get block => MaterialBlock.parse(item.block);
+   MaterialStatus get status => MaterialStatus.parse(item.status);
+-  String get name => light?.name ?? gear?.name ?? item.name;
++  String get name => light?.name ?? gear?.name ?? shot?.name ?? item.name;
+ 
+   Map<String, dynamic> get _snapshot {
+     try {
+@@ -331,14 +402,17 @@ class MaterialLine {
+   String? get summary {
+     if (light != null) return light!.summary;
+     if (gear != null) return gear!.summary.isEmpty ? null : gear!.summary;
++    if (shot != null) return shot!.summary;
++    if (_snapshot['summary'] case final String text) return text;
+     final watts = _snapshot['powerW'] as num?;
+     return watts == null ? null : formatWatts(watts.toDouble());
+   }
+ 
+   static List<MaterialLine> resolve(
+     List<MaterialItem> items,
+-    List<MaterialLight> catalog,
+-  ) {
++    List<MaterialLight> catalog, [
++    CameraCatalog? camera,
++  ]) {
+     final byRef = {for (final l in catalog) l.ref: l};
+     return [
+       for (final i in items)
+@@ -346,6 +420,7 @@ class MaterialLine {
+           i,
+           light: byRef[i.catalogRef],
+           gear: GearCatalog.of(i.catalogRef),
++          shot: camera?.of(i.catalogRef),
+         ),
+     ];
+   }
