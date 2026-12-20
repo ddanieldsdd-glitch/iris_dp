@@ -199,6 +199,8 @@ abstract final class UserTemplateService {
             ..where((t) => t.type.equals(type.storageKey)))
           .get();
       for (final row in all) {
+        // Solo las que cambian: la fecha decide quién gana al sincronizar.
+        if (row.isDefault == (row.id == templateId)) continue;
         await (db.update(db.userTemplates)..where((t) => t.id.equals(row.id)))
             .write(
           UserTemplatesCompanion(

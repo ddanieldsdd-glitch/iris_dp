@@ -1,10 +1,7 @@
-import 'dart:convert';
-
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../database/app_database.dart';
-import '../templates/user_settings_sync_service.dart';
+import 'user_sync_base.dart';
 
 /// Lleva «Tu papel» de cada proyecto entre los aparatos de la misma cuenta.
 ///
@@ -17,7 +14,7 @@ abstract final class ProjectMyRoleSync {
   /// Clave dentro de `preferences_json`: id del proyecto en la nube → papel.
   static const cloudKey = 'projectMyRoles';
 
-  static String _baseKey(String userId) => 'iris_project_my_roles_$userId';
+  static String _baseKey(String userId) => 'project_my_roles:$userId';
 
   /// Pasada completa y ligera: una lectura pequeña, y solo escribe en la nube
   /// si aquí se ha cambiado algún papel. Devuelve si algo se movió.
@@ -33,8 +30,7 @@ abstract final class ProjectMyRoleSync {
         .maybeSingle();
     final cloud = decode(row?['roles']);
 
-    final prefs = await SharedPreferences.getInstance();
-    final base = _loadBase(prefs, userId);
+    final base = decode(await UserSyncBase.load(db, _baseKey(userId)));
     final merged = {...cloud};
     var adopted = false;
     for (final p in await db.select(db.projects).get()) {
@@ -65,7 +61,7 @@ abstract final class ProjectMyRoleSync {
     // Solo cuando la nube ya lo tiene: si la subida falla, lo cambiado aquí
     // sigue contando como cambiado.
     if (!_same(merged, base)) {
-      await prefs.setString(_baseKey(userId), jsonEncode(merged));
+      await UserSyncBase.save(db, _baseKey(userId), merged);
     }
     return adopted || toPush;
   }
@@ -94,12 +90,7 @@ abstract final class ProjectMyRoleSync {
         .eq('user_id', userId)
         .eq('updated_at', seenAt)
         .select('updated_at');
-    if (written.isEmpty) return false;
-    await UserSettingsSyncService.noteOwnWrite(
-      seen: DateTime.tryParse(seenAt),
-      written: DateTime.tryParse(written.first['updated_at'] as String? ?? ''),
-    );
-    return true;
+    return written.isNotEmpty;
   }
 
   static Map<String, String> decode(Object? raw) => {
@@ -108,16 +99,6 @@ abstract final class ProjectMyRoleSync {
         if (e.value case final String role when role.isNotEmpty)
           e.key.toString(): role,
   };
-
-  static Map<String, String> _loadBase(SharedPreferences prefs, String userId) {
-    final raw = prefs.getString(_baseKey(userId));
-    if (raw == null) return const {};
-    try {
-      return decode(jsonDecode(raw));
-    } on FormatException {
-      return const {};
-    }
-  }
 
   static bool _same(Map<String, String> a, Map<String, String> b) =>
       a.length == b.length && a.entries.every((e) => b[e.key] == e.value);

@@ -7,8 +7,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:iris_dp/core/database/app_database.dart';
 import 'package:iris_dp/core/sync/project_my_role_sync.dart';
-import 'package:iris_dp/core/templates/user_settings_sync_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// La fila de `user_settings` de una cuenta, como la serviría PostgREST.
@@ -66,10 +64,9 @@ class _Cloud {
   );
 }
 
-/// Un aparato: su base y sus preferencias, que en la prueba son globales.
+/// Un aparato.
 class _Device {
   final db = AppDatabase.forTesting(NativeDatabase.memory());
-  Map<String, Object> _prefs = {};
 
   Future<int> project(String cloudId, [String? role]) async {
     final id = await db.insertProject(
@@ -81,19 +78,8 @@ class _Device {
 
   Future<String?> role(int id) async => (await db.getProject(id))!.myRole;
 
-  Future<bool> sync(_Cloud cloud) async {
-    SharedPreferences.setMockInitialValues(_prefs);
-    try {
-      return await ProjectMyRoleSync.sync(
-        db: db,
-        client: cloud.client,
-        userId: 'yo',
-      );
-    } finally {
-      final p = await SharedPreferences.getInstance();
-      _prefs = {for (final k in p.getKeys()) k: p.get(k)!};
-    }
-  }
+  Future<bool> sync(_Cloud cloud) =>
+      ProjectMyRoleSync.sync(db: db, client: cloud.client, userId: 'yo');
 }
 
 void main() {
@@ -206,25 +192,6 @@ void main() {
     cloud.prefs = {};
     await mac.sync(cloud);
     expect(cloud.roles, {'caseta': 'gaffer'});
-  });
-
-  test('escribir el papel no hace volver a bajar las plantillas', () async {
-    await mac.project('caseta', 'gaffer');
-    // Al día con lo que hay en la nube.
-    mac._prefs = {'iris_user_settings_last_sync': cloud.updatedAt};
-    await mac.sync(cloud);
-    expect(
-      await UserSettingsSyncService.lastSyncAt(),
-      DateTime.parse(cloud.updatedAt),
-    );
-    // Con algo de otro aparato por bajar, se sigue bajando.
-    await mac.project('otra', 'dp');
-    mac._prefs['iris_user_settings_last_sync'] = '2026-12-01T00:00:00Z';
-    await mac.sync(cloud);
-    expect(
-      await UserSettingsSyncService.lastSyncAt(),
-      DateTime.parse('2026-12-01T00:00:00Z'),
-    );
   });
 
   test('los proyectos sin nube no suben papel', () async {
