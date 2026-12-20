@@ -192,6 +192,37 @@ class CustomBrushStore {
     } catch (_) {}
   }
 
+  /// El folio se mueve solo con dos dedos: ni un roce de la mano lo mueve.
+  bool twoFingers = false;
+
+  /// Los pinceles a mano en la barra del cuaderno (vacío: los de fábrica).
+  final List<String> notebookPens = [];
+
+  Future<void> setTwoFingers(bool on) async {
+    twoFingers = on;
+    await _saveNotebook();
+  }
+
+  Future<void> setNotebookPens(List<String> ids) async {
+    final next = [...ids];
+    notebookPens
+      ..clear()
+      ..addAll(next);
+    await _saveNotebook();
+  }
+
+  Future<void> _saveNotebook() async {
+    try {
+      final dir = await _root();
+      dir.createSync(recursive: true);
+      File(p.join(dir.path, 'cuaderno.json')).writeAsStringSync(
+        jsonEncode({'twoFingers': twoFingers, 'pens': notebookPens}),
+      );
+    } catch (_) {
+      // Sin carpeta de datos (pruebas): dura la sesión.
+    }
+  }
+
   Future<void> markPencilSeen() async {
     if (pencilSeen) return;
     pencilSeen = true;
@@ -225,6 +256,16 @@ class CustomBrushStore {
     }
     pencilSeen = File(p.join(dir.path, 'pencil.json')).existsSync();
     onionSkinOn = File(p.join(dir.path, 'cebolla.json')).existsSync();
+    try {
+      final file = File(p.join(dir.path, 'cuaderno.json'));
+      if (file.existsSync()) {
+        final json = jsonDecode(file.readAsStringSync()) as Map;
+        twoFingers = json['twoFingers'] == true;
+        notebookPens
+          ..clear()
+          ..addAll((json['pens'] as List? ?? []).whereType<String>());
+      }
+    } catch (_) {}
     try {
       final fav = File(p.join(dir.path, 'favoritos.json'));
       if (fav.existsSync()) {

@@ -18,7 +18,12 @@ class _OpenPage {
 
   _OpenPage(this.uid, this.revision, AnnotationDocument document)
     : controller = AnnotationCanvasController(document: document)
-        ..bakeOldStrokes = true,
+        ..bakeOldStrokes = true
+        // Una hoja escrita tiene cientos de trazos cortos: se dejan sueltos
+        // para poder borrarlos enteros.
+        ..bakeLimit = 320
+        ..bakeKeep = 240
+        ..bakePoints = 14000,
       saved = document,
       autosaved = document;
 
@@ -172,6 +177,7 @@ extension _NotebookPagesView on _SketchSheetScreenState {
   }
 
   Future<bool> _flushBook() async {
+    _finishTyping();
     var ok = true;
     for (final page in _open.values.toList()) {
       // Una hoja eliminada no se vuelve a escribir.
@@ -361,6 +367,7 @@ extension _NotebookPagesView on _SketchSheetScreenState {
       _pan = Offset(_pan.dx, view.height / 2 - at * _zoom);
     }
     _pan = _clampPan(_pan);
+    _keepTypingVisible();
   }
 
   double _topFor(_PageSlot slot) =>
@@ -410,6 +417,7 @@ extension _NotebookPagesView on _SketchSheetScreenState {
       _hand || (_lastKind == PointerDeviceKind.touch && !_fingerDraws);
 
   void _onBookScaleStart(ScaleStartDetails details) {
+    _startGesture();
     _glide.stop();
     _baseZoom = _zoom;
     _basePan = _pan;
@@ -419,7 +427,10 @@ extension _NotebookPagesView on _SketchSheetScreenState {
   }
 
   void _onBookScaleUpdate(ScaleUpdateDetails details) {
-    if (details.pointerCount < 2 && !_handMoves) return;
+    if (_ignoresGesture) return;
+    if (details.pointerCount < 2 && (!_handMoves || (_twoFingers && !_hand))) {
+      return;
+    }
     final zoom = (_baseZoom * details.scale).clamp(0.5, 6.0);
     // Lo que había bajo los dedos sigue bajo los dedos.
     final wanted =
@@ -438,6 +449,11 @@ extension _NotebookPagesView on _SketchSheetScreenState {
 
   void _onBookScaleEnd(ScaleEndDetails details) {
     _onScaleEnd(details);
+    if (_ignoresGesture) {
+      if (_pull > 0) setState(() => _pull = 0);
+      _settle();
+      return;
+    }
     if (_pull > 0) {
       final add = _pull >= _pullToAdd;
       setState(() => _pull = 0);
@@ -699,6 +715,38 @@ extension _NotebookPagesView on _SketchSheetScreenState {
     if (uid != null && mounted) _goToPage(uid);
   }
 
+  Future<void> _openOverview() async {
+    setState(() {
+      _panel = null;
+      _strip = false;
+      _overview = true;
+    });
+    // Que las miniaturas enseñen lo último.
+    await _flushBook();
+  }
+
+  Widget _buildOverview() => NotebookOverview(
+    pages: _book,
+    current: _activeUid,
+    onClose: () => setState(() => _overview = false),
+    onOpen: (uid) {
+      _glide.stop();
+      _activate(uid);
+      setState(() {
+        _overview = false;
+        _reveal = uid;
+      });
+    },
+    onAdd: (after) => _addPage(after: after),
+    onDuplicate: _duplicatePage,
+    onDelete: _deletePage,
+    onExport: _exportBook,
+    onSections: () {
+      setState(() => _overview = false);
+      unawaited(_organizeBook());
+    },
+  );
+
   // ─── Construcción ──────────────────────────────────────────────────────────
 
   Widget _buildBook() => LayoutBuilder(
@@ -713,11 +761,12 @@ extension _NotebookPagesView on _SketchSheetScreenState {
         onPointerUp: _onAnyPointerUp,
         onPointerCancel: _onAnyPointerUp,
         onPointerSignal: _onBookSignal,
-        child: GestureDetector(
+        child: _SheetGestures(
           behavior: HitTestBehavior.opaque,
-          onScaleStart: _onBookScaleStart,
-          onScaleUpdate: _onBookScaleUpdate,
-          onScaleEnd: _onBookScaleEnd,
+          allow: _movesSheet,
+          onStart: _onBookScaleStart,
+          onUpdate: _onBookScaleUpdate,
+          onEnd: _onBookScaleEnd,
           child: ClipRect(
             child: OverflowBox(
               alignment: Alignment.topLeft,
@@ -867,6 +916,7 @@ extension _NotebookPagesView on _SketchSheetScreenState {
                           : const SizedBox.shrink(),
                     ),
                     if (active) ..._buildPerspective(),
+                    ..._buildTyping(page.controller),
                     if (_eyedropper)
                       Positioned.fill(
                         child: MouseRegion(
@@ -966,7 +1016,7 @@ extension _NotebookPagesView on _SketchSheetScreenState {
                     visualDensity: VisualDensity.compact,
                     tooltip: 'Ver por apartados',
                     color: Colors.white70,
-                    icon: const Icon(Icons.grid_view_outlined, size: 20),
+                    icon: const Icon(Icons.bookmarks_outlined, size: 20),
                     onPressed: _organizeBook,
                   ),
                 ],

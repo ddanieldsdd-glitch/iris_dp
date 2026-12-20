@@ -205,6 +205,8 @@ void main() {
     );
     expect(_controllerOf(tester).document.strokes, hasLength(1));
 
+    // Recién levantado el lápiz, un toque es la mano que dibuja.
+    await tester.pump(const Duration(seconds: 1));
     final before = tester.getRect(find.byType(AnnotationCanvas));
     final finger = await tester.startGesture(
       sheet.center + const Offset(0, 80),
