@@ -19,6 +19,13 @@ import 'user_template_preferences.dart';
 abstract final class UserSettingsSyncService {
   UserSettingsSyncService._();
 
+  /// La plantilla asignada a cada proyecto, por su id en la nube. Aquí se
+  /// guarda con el id local, que es distinto en cada aparato: las claves de
+  /// antes (`projectBibleTemplateIds`, `projectShootDocTemplateIds`) viajaban
+  /// con él y podían acabar en otro proyecto, así que ya no se leen.
+  static const _bibleByProject = 'projectBibleTemplates';
+  static const _shootDocByProject = 'projectShootDocTemplates';
+
   static String _baseKey(String userId) => 'user_settings:$userId';
 
   /// [pulled]: cambió algo aquí; [pushed]: cambió algo en la nube.
@@ -66,8 +73,9 @@ abstract final class UserSettingsSyncService {
       return merged;
     });
 
-    final localPrefs = _prefsJson(await UserTemplatePreferences.load());
-    final prefs = {
+    final saved = await UserTemplatePreferences.load();
+    final localPrefs = _prefsJson(saved);
+    final prefs = <String, dynamic>{
       for (final key in localPrefs.keys)
         key: _mergePreference(
           local: localPrefs[key],
@@ -76,8 +84,31 @@ abstract final class UserSettingsSyncService {
           hasBase: base.preferences != null,
         ),
     };
-    if (!_equal(prefs, localPrefs)) {
-      await _prefsFromJson(prefs).save();
+    final cloudIds = {
+      for (final p in await db.select(db.projects).get())
+        if (p.cloudId case final cloudId?) p.id: cloudId,
+    };
+    var assigned = false;
+    for (final (key, mine) in [
+      (_bibleByProject, saved.projectBibleTemplateIds),
+      (_shootDocByProject, saved.projectShootDocTemplateIds),
+    ]) {
+      final merged = _mergeAssignments(
+        local: mine,
+        cloud: _stringMap(cloudPrefs[key]),
+        base: _stringMap(base.preferences?[key]),
+        cloudIds: cloudIds,
+      );
+      assigned |= merged.changed;
+      prefs[key] = merged.byCloudId;
+    }
+    if (assigned ||
+        localPrefs.keys.any((k) => !_equal(prefs[k], localPrefs[k]))) {
+      await _prefsFromJson(
+        prefs,
+        bibleByProject: saved.projectBibleTemplateIds,
+        shootDocByProject: saved.projectShootDocTemplateIds,
+      ).save();
       pulled = true;
     }
 
@@ -178,6 +209,32 @@ abstract final class UserSettingsSyncService {
     _ => a == b,
   };
 
+  /// Pone en [local] lo elegido en otro aparato y devuelve lo que debe haber
+  /// en la nube, con lo de los proyectos que no están aquí. Una asignación se
+  /// cambia pero no se quita: si aquí falta, es un proyecto recién bajado.
+  static ({Map<String, String> byCloudId, bool changed}) _mergeAssignments({
+    required Map<int, String> local,
+    required Map<String, String> cloud,
+    required Map<String, String> base,
+    required Map<int, String> cloudIds,
+  }) {
+    final byCloudId = {...cloud};
+    var changed = false;
+    for (final MapEntry(key: id, value: cloudId) in cloudIds.entries) {
+      final mine = local[id];
+      final theirs = cloud[cloudId];
+      final known = base[cloudId];
+      final changedHere = known != null && mine != known;
+      if (mine != null && (theirs == null || changedHere)) {
+        byCloudId[cloudId] = mine;
+      } else if (theirs != null && theirs != mine) {
+        local[id] = theirs;
+        changed = true;
+      }
+    }
+    return (byCloudId: byCloudId, changed: changed);
+  }
+
   static DateTime _updatedAt(Map<String, dynamic> t) =>
       DateTime.tryParse('${t['updatedAt']}') ??
       DateTime.fromMillisecondsSinceEpoch(0);
@@ -240,34 +297,29 @@ abstract final class UserSettingsSyncService {
     'defaultShootDocTemplateId': prefs.defaultShootDocTemplateId,
     'bibleAutoApply': prefs.bibleAutoApply.storageKey,
     'shootDocAutoApply': prefs.shootDocAutoApply.storageKey,
-    'projectBibleTemplateIds': prefs.projectBibleTemplateIds.map(
-      (k, v) => MapEntry(k.toString(), v),
-    ),
-    'projectShootDocTemplateIds': prefs.projectShootDocTemplateIds.map(
-      (k, v) => MapEntry(k.toString(), v),
-    ),
   };
 
-  static UserTemplatePreferences _prefsFromJson(Map<String, dynamic> map) =>
-      UserTemplatePreferences(
-        defaultBibleLayoutTemplateId:
-            map['defaultBibleLayoutTemplateId'] as String?,
-        defaultShootDocTemplateId: map['defaultShootDocTemplateId'] as String?,
-        bibleAutoApply: TemplateAutoApplyModeX.fromStorageKey(
-          map['bibleAutoApply'] as String?,
-        ),
-        shootDocAutoApply: TemplateAutoApplyModeX.fromStorageKey(
-          map['shootDocAutoApply'] as String?,
-        ),
-        projectBibleTemplateIds: _decodeIntMap(map['projectBibleTemplateIds']),
-        projectShootDocTemplateIds: _decodeIntMap(
-          map['projectShootDocTemplateIds'],
-        ),
-      );
+  static UserTemplatePreferences _prefsFromJson(
+    Map<String, dynamic> map, {
+    required Map<int, String> bibleByProject,
+    required Map<int, String> shootDocByProject,
+  }) => UserTemplatePreferences(
+    defaultBibleLayoutTemplateId:
+        map['defaultBibleLayoutTemplateId'] as String?,
+    defaultShootDocTemplateId: map['defaultShootDocTemplateId'] as String?,
+    bibleAutoApply: TemplateAutoApplyModeX.fromStorageKey(
+      map['bibleAutoApply'] as String?,
+    ),
+    shootDocAutoApply: TemplateAutoApplyModeX.fromStorageKey(
+      map['shootDocAutoApply'] as String?,
+    ),
+    projectBibleTemplateIds: bibleByProject,
+    projectShootDocTemplateIds: shootDocByProject,
+  );
 
-  static Map<int, String> _decodeIntMap(dynamic raw) => {
+  static Map<String, String> _stringMap(Object? raw) => {
     if (raw is Map)
-      for (final e in raw.entries) ?int.tryParse('${e.key}'): '${e.value}',
+      for (final e in raw.entries) '${e.key}': '${e.value}',
   };
 
   static Future<

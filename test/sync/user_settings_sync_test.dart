@@ -287,6 +287,77 @@ void main() {
     }
   });
 
+  group('plantilla de cada proyecto', () {
+    Future<int> project(_Device device, String? cloudId) =>
+        device.db.insertProject(
+          ProjectsCompanion.insert(name: 'p', cloudId: Value(cloudId)),
+        );
+    Future<void> assign(_Device device, int id, String template) =>
+        device.run(() async {
+          final p = await UserTemplatePreferences.load();
+          p.projectBibleTemplateIds[id] = template;
+          p.projectShootDocTemplateIds[id] = template;
+          await p.save();
+        });
+    Future<Map<int, String>> assigned(_Device device) async {
+      final p = await device.run(UserTemplatePreferences.load);
+      expect(p.projectShootDocTemplateIds, p.projectBibleTemplateIds);
+      return p.projectBibleTemplateIds;
+    }
+
+    test('llega al mismo proyecto aunque tenga otro número', () async {
+      // En el Mac «caseta» es el 1 y en el iPad, el 2.
+      final onMac = await project(mac, 'caseta');
+      final other = await project(ipad, 'bosque');
+      final onIpad = await project(ipad, 'caseta');
+      expect(onMac, other);
+      await assign(mac, onMac, 'a');
+      await everyone();
+      expect(await assigned(mac), {onMac: 'a'});
+      expect(await assigned(ipad), {onIpad: 'a'});
+
+      await assign(ipad, onIpad, 'b');
+      await ipad.sync();
+      await everyone();
+      expect(await assigned(mac), {onMac: 'b'});
+      expect(await assigned(ipad), {onIpad: 'b'});
+      final writes = cloud.writes;
+      await everyone();
+      expect(cloud.writes, writes);
+    });
+
+    test('un proyecto que aún no estaba la recibe al bajarlo', () async {
+      await assign(mac, await project(mac, 'caseta'), 'a');
+      await everyone();
+      expect(await assigned(ipad), isEmpty);
+      final id = await project(ipad, 'caseta');
+      await ipad.sync();
+      expect(await assigned(ipad), {id: 'a'});
+    });
+
+    test('lo que viajaba con el número local no se aplica', () async {
+      cloud.store({
+        'templates_json': <Object>[],
+        'preferences_json': {
+          'projectBibleTemplateIds': {'1': 'ajena'},
+          'projectShootDocTemplateIds': {'1': 'ajena'},
+        },
+      });
+      await project(ipad, 'bosque');
+      await ipad.sync();
+      expect(await assigned(ipad), isEmpty);
+    });
+
+    test('la de un proyecto sin nube se queda en su aparato', () async {
+      final id = await project(mac, null);
+      await assign(mac, id, 'a');
+      await project(ipad, 'bosque');
+      await everyone();
+      expect(await assigned(mac), {id: 'a'});
+      expect(await assigned(ipad), isEmpty);
+    });
+  });
+
   test('conserva tu papel en los proyectos, que va en la misma fila', () async {
     cloud.store({
       'templates_json': <Object>[],
