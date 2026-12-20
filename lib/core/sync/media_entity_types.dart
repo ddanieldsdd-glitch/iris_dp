@@ -16,6 +16,8 @@ abstract final class MediaEntityType {
   static const shotMainReference = 'shot_main_reference';
   static const lightSketch = 'light_sketch';
   static const planImage = 'plan_image';
+  static const notebookPage = 'notebook_page';
+  static const notebookImage = 'notebook_image';
   static const lightingReference = 'lighting_reference';
   static const setPlan = 'set_plan';
   static const bibleEvidence = 'bible_evidence';

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'annotation_document.dart';
 import 'annotation_raster.dart';
 import 'live_drawing_link.dart';
+import 'notebook_sheet.dart';
 import 'sketch_sheet_screen.dart';
 
 export 'sketch_sheet_screen.dart' show SketchSheetPurpose;
@@ -62,6 +63,7 @@ Future<SketchResult?> showSketchPad(
   LiveDrawingLink? live,
   ImageProvider? underlay,
   String? underlayLabel,
+  SheetImagePicker? imagePicker,
 }) async {
   final result = await SketchSheetScreen.open(
     context,
@@ -75,6 +77,7 @@ Future<SketchResult?> showSketchPad(
     live: live,
     underlay: underlay,
     underlayLabel: underlayLabel,
+    imagePicker: imagePicker,
   );
   final png = result?.png;
   if (result == null || png == null) return null;

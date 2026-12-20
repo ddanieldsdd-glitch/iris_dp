@@ -99,6 +99,10 @@ typedef WorkspaceScene = ({
     RentalItems,
     MaterialItems,
     RigPlans,
+    Notebooks,
+    NotebookSections,
+    NotebookPages,
+    NotebookImages,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -812,6 +816,11 @@ class AppDatabase extends _$AppDatabase {
         // Lista de material del proyecto y montajes por pasos.
         await m.createTable(materialItems);
         await m.createTable(rigPlans);
+        // Cuadernos (docs/PLAN_BLOC.md).
+        await m.createTable(notebooks);
+        await m.createTable(notebookSections);
+        await m.createTable(notebookPages);
+        await m.createTable(notebookImages);
       }
     },
     // Las tablas de la mezcla van en SQL directo y no las comprueba Drift:
@@ -1057,6 +1066,14 @@ class AppDatabase extends _$AppDatabase {
       await (delete(shootDocuments)..where((d) => d.projectId.equals(id))).go();
 
       await (delete(rigPlans)..where((r) => r.projectId.equals(id))).go();
+      await (delete(notebooks)..where((r) => r.projectId.equals(id))).go();
+      await (delete(
+        notebookSections,
+      )..where((r) => r.projectId.equals(id))).go();
+      await (delete(notebookPages)..where((r) => r.projectId.equals(id))).go();
+      await (delete(
+        notebookImages,
+      )..where((r) => r.projectId.equals(id))).go();
       await (delete(materialItems)..where((r) => r.projectId.equals(id))).go();
       await (delete(rentalItems)..where((r) => r.projectId.equals(id))).go();
       await (delete(

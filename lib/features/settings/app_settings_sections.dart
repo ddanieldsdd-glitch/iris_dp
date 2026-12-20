@@ -173,13 +173,13 @@ List<SettingsSectionSpec> appSettingsSections({bool admin = false}) => [
   ),
   SettingsSectionSpec(
     id: SettingsSectionIds.shootDocuments,
-    title: 'Documentos de rodaje',
+    title: 'Documentos',
     icon: Icons.description_outlined,
     color: const Color(0xFFBF5AF2),
     group: SettingsGroup.screens,
     description: 'Con qué nace un documento nuevo y sus plantillas.',
     prefKeys: ShootDocumentPrefs.all,
-    keywords: const ['plantilla', 'portada', 'pdf'],
+    keywords: const ['plantilla', 'portada', 'pdf', 'rodaje'],
     builder: (context, scope) => ShootDocumentsSettingsSection(scope: scope),
   ),
   SettingsSectionSpec(

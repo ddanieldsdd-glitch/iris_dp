@@ -359,6 +359,15 @@ void main() {
           projectName: 'Kebab Khaled con nombre largo',
         ),
       );
+      // Dos partes: en preproducción abre por la de pre.
+      expect(find.text('Cuadernos'), findsOneWidget);
+      expect(find.text('Plan de rodaje'), findsNothing);
+      expect(layoutProblems(tester), isEmpty);
+      await tester.tap(find.text('De rodaje'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Cuadernos'), findsNothing);
+      expect(find.text('Plan de rodaje'), findsWidgets);
       await auditAndUnmount(tester);
     });
   }

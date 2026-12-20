@@ -61,6 +61,9 @@ import '../../core/utils/shot_technical_options.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/scene_meta_display.dart';
 import '../../core/utils/platform_keys.dart';
+import '../notebooks/notebook_entry.dart';
+import '../notebooks/notebook_links.dart';
+import '../notebooks/notebook_models.dart';
 
 // Re-export para compatibilidad con imports existentes.
 const kMovements = kShotMovements;
@@ -913,7 +916,7 @@ Future<void> _showShootDays(
           ? Padding(
               padding: const EdgeInsets.all(AppSpacing.xl),
               child: Text(
-                'Aún no hay jornadas. Créalas en Documentos de rodaje.',
+                'Aún no hay jornadas. Créalas en Documentos › Rodaje.',
                 style: AppTypography.bodyMedium(palette),
               ),
             )
@@ -2053,6 +2056,13 @@ class _SceneHeader extends ConsumerWidget {
                   ref.read(databaseProvider).moveSceneBy(scene.id, 1),
             ),
           ],
+          NotebookButton(
+            projectId: scene.projectId,
+            place: notebookScenePlace(scene),
+            links: [?notebookSceneLink(scene)],
+            title: notebookSceneLabel(scene),
+            iconSize: 18,
+          ),
           IconButton(
             tooltip: 'Editar escena',
             icon: Icon(
@@ -2764,6 +2774,8 @@ class _ShotRowState extends ConsumerState<_ShotRow> {
                     _MoveShotButton(shot: shot),
                     const SizedBox(height: 10),
                     _DeleteShotButton(shot: shot),
+                    const SizedBox(height: 10),
+                    _ShotNotebookButton(shot: shot),
                   ],
                 ),
               ),
@@ -3108,6 +3120,40 @@ class _MoveAllShotsButton extends ConsumerWidget {
           color: shotCount > 0 ? palette.textSecondary : palette.textTertiary,
         ),
       ),
+    );
+  }
+}
+
+/// Fuera de la hoja: las páginas de cuaderno vinculadas al plano.
+class _ShotNotebookButton extends StatelessWidget {
+  final Shot shot;
+
+  const _ShotNotebookButton({required this.shot});
+
+  @override
+  Widget build(BuildContext context) {
+    final data = PlanDataScope.of(context);
+    final scene = data.scene(shot.sceneId);
+    final uid = shot.uid;
+    if (scene == null || uid == null) return const SizedBox.shrink();
+    final label =
+        'Esc ${scene.number}${scene.numberSuffix ?? ''} · '
+        'Plano ${shot.number}';
+    final link = NotebookLink(
+      type: NotebookLinkType.shot,
+      uid: uid,
+      label: label,
+    );
+    return NotebookButton(
+      projectId: shot.projectId,
+      place: notebookScenePlace(
+        scene,
+        links: [link, ?notebookSceneLink(scene)],
+      ),
+      links: [link],
+      title: label,
+      iconSize: 18,
+      compact: true,
     );
   }
 }

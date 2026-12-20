@@ -96,9 +96,9 @@ List<ProjectHubDestination> buildProjectHubDestinations() {
     ProjectHubDestination(
       id: ProjectHubDestinationId.dailyOrder,
       icon: Icons.description_outlined,
-      title: 'Documentos para el rodaje',
+      title: 'Documentos',
       subtitle: (_) =>
-          'Tu referencia en set — guion, planos, personajes y refs visuales',
+          'De pre: cuadernos y material. De rodaje: plan, jornadas y guion',
       accentColor: const Color(0xFFBF5AF2),
       isAvailable: (_) => true,
       highlight: (s) => s.isShooting,

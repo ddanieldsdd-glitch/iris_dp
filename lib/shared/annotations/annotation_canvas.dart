@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'annotation_boxes.dart';
 import 'annotation_brush_engine.dart';
 import 'annotation_brushes.dart';
 import 'annotation_document.dart';
@@ -91,6 +92,9 @@ class AnnotationCanvasController extends ChangeNotifier {
   /// …y se dejan sueltos estos últimos: los que se pueden deshacer, mover
   /// o borrar uno a uno.
   static const keepEditable = 40;
+
+  /// Cada vez que hay un paso nuevo que deshacer.
+  VoidCallback? onUndoStep;
 
   bool _baking = false;
 
@@ -182,6 +186,7 @@ class AnnotationCanvasController extends ChangeNotifier {
   void selectStamp(String? id) {
     if (_selectedStampId == id &&
         _selStrokes.isEmpty &&
+        _selBoxes.isEmpty &&
         _selStamps.length == (id == null ? 0 : 1)) {
       return;
     }
@@ -192,13 +197,68 @@ class AnnotationCanvasController extends ChangeNotifier {
 
   final Set<String> _selStrokes = {};
   final Set<String> _selStamps = {};
+  final Set<String> _selBoxes = {};
   bool _lifted = false;
   Offset _liftOffset = Offset.zero;
 
   Set<String> get selectedStrokeIds => Set.unmodifiable(_selStrokes);
   Set<String> get selectedStampIds => Set.unmodifiable(_selStamps);
-  bool get hasSelection => _selStrokes.isNotEmpty || _selStamps.isNotEmpty;
-  int get selectionCount => _selStrokes.length + _selStamps.length;
+  Set<String> get selectedBoxIds => Set.unmodifiable(_selBoxes);
+  bool get hasSelection =>
+      _selStrokes.isNotEmpty || _selStamps.isNotEmpty || _selBoxes.isNotEmpty;
+  int get selectionCount =>
+      _selStrokes.length + _selStamps.length + _selBoxes.length;
+
+  /// La imagen o el texto seleccionado, si es lo único seleccionado.
+  AnnotationBox? get selectedBox {
+    if (_selBoxes.length != 1 || selectionCount != 1) return null;
+    return _document.boxes.where((b) => b.id == _selBoxes.first).firstOrNull;
+  }
+
+  void selectBox(String id) =>
+      setSelection(strokes: const [], stamps: const [], boxes: [id]);
+
+  /// Añade una imagen o un texto y lo deja seleccionado.
+  void addBox(AnnotationBox box) {
+    _commit(_document.copyWith(boxes: [..._document.boxes, box]));
+    selectBox(box.id);
+  }
+
+  void updateBox(AnnotationBox box, {bool commit = true}) {
+    if (!_document.boxes.any((b) => b.id == box.id)) return;
+    final document = _document.copyWith(
+      boxes: [for (final b in _document.boxes) b.id == box.id ? box : b],
+    );
+    if (commit) {
+      _commit(document);
+    } else {
+      _document = document;
+      notifyListeners();
+    }
+  }
+
+  /// Pasa una caja delante (o detrás) de las demás.
+  void reorderBox(String id, {required bool front}) {
+    final box = _document.boxes.where((b) => b.id == id).firstOrNull;
+    if (box == null) return;
+    final rest = _document.boxes.where((b) => b.id != id);
+    _commit(_document.copyWith(boxes: front ? [...rest, box] : [box, ...rest]));
+  }
+
+  void setRuling(AnnotationRuling ruling) {
+    if (_document.ruling == ruling) return;
+    _commit(_document.copyWith(ruling: ruling));
+  }
+
+  /// La caja de más arriba bajo [point] (píxeles de un folio de [size]).
+  String? hitTestBox(Offset point, Size size, {bool locked = false}) {
+    for (final box in _document.boxes.reversed) {
+      if (box.locked == locked && AnnotationBoxes.contains(box, size, point)) {
+        return box.id;
+      }
+    }
+    return null;
+  }
 
   /// Mientras se arrastra la selección, se pinta aparte y desplazada
   /// [liftOffset] (fracción del folio) sin tocar el documento.
@@ -208,7 +268,11 @@ class AnnotationCanvasController extends ChangeNotifier {
   void setSelection({
     required Iterable<String> strokes,
     required Iterable<String> stamps,
+    Iterable<String> boxes = const [],
   }) {
+    _selBoxes
+      ..clear()
+      ..addAll(boxes);
     _selStrokes
       ..clear()
       ..addAll(strokes);
@@ -216,7 +280,8 @@ class AnnotationCanvasController extends ChangeNotifier {
       ..clear()
       ..addAll(stamps);
     // Un sello solo conserva sus tiradores de giro y haz.
-    _selectedStampId = _selStrokes.isEmpty && _selStamps.length == 1
+    _selectedStampId =
+        _selStrokes.isEmpty && _selBoxes.isEmpty && _selStamps.length == 1
         ? _selStamps.first
         : null;
     notifyListeners();
@@ -260,6 +325,11 @@ class AnnotationCanvasController extends ChangeNotifier {
               _insidePolygon(Offset(stamp.x, stamp.y), polygon))
             stamp.id,
       ],
+      boxes: [
+        for (final box in doc.boxes)
+          if (!box.locked && _insidePolygon(Offset(box.x, box.y), polygon))
+            box.id,
+      ],
     );
   }
 
@@ -297,6 +367,11 @@ class AnnotationCanvasController extends ChangeNotifier {
           radius: AnnotationBrushes.stampRadius(stamp, size),
         ),
       );
+    }
+    for (final placed in _document.boxes) {
+      if (_selBoxes.contains(placed.id)) {
+        add(AnnotationBoxes.bounds(placed, size));
+      }
     }
     return box;
   }
@@ -356,6 +431,12 @@ class AnnotationCanvasController extends ChangeNotifier {
                 ? stamp.copyWith(x: stamp.x + d.dx, y: stamp.y + d.dy)
                 : stamp,
         ],
+        boxes: [
+          for (final box in _document.boxes)
+            _selBoxes.contains(box.id)
+                ? box.copyWith(x: box.x + d.dx, y: box.y + d.dy)
+                : box,
+        ],
       ),
     );
   }
@@ -364,8 +445,10 @@ class AnnotationCanvasController extends ChangeNotifier {
     if (!hasSelection) return;
     final strokes = Set.of(_selStrokes);
     final stamps = Set.of(_selStamps);
+    final boxes = Set.of(_selBoxes);
     _selStrokes.clear();
     _selStamps.clear();
+    _selBoxes.clear();
     _selectedStampId = null;
     _commit(
       _document.copyWith(
@@ -373,6 +456,7 @@ class AnnotationCanvasController extends ChangeNotifier {
             .where((s) => !strokes.contains(s.id))
             .toList(),
         stamps: _document.stamps.where((s) => !stamps.contains(s.id)).toList(),
+        boxes: _document.boxes.where((b) => !boxes.contains(b.id)).toList(),
       ),
     );
   }
@@ -799,6 +883,7 @@ class AnnotationCanvasController extends ChangeNotifier {
     _undo.add(baseline);
     if (_undo.length > 80) _undo.removeAt(0);
     _redo.clear();
+    onUndoStep?.call();
     notifyListeners();
   }
 
@@ -890,6 +975,7 @@ class AnnotationCanvasController extends ChangeNotifier {
         ],
         paper: _document.paper,
         paperImage: _document.paperImage,
+        ruling: _document.ruling,
       ),
     );
   }
@@ -916,12 +1002,15 @@ class AnnotationCanvasController extends ChangeNotifier {
     final stamps = {for (final s in _document.stamps) s.id};
     _selStrokes.removeWhere((id) => !strokes.contains(id));
     _selStamps.removeWhere((id) => !stamps.contains(id));
+    final boxes = {for (final b in _document.boxes) b.id};
+    _selBoxes.removeWhere((id) => !boxes.contains(id));
   }
 
   void _commit(AnnotationDocument next) {
     _undo.add(_document);
     if (_undo.length > 80) _undo.removeAt(0);
     _redo.clear();
+    onUndoStep?.call();
     _document = next;
     _dropStaleSelection();
     notifyListeners();
@@ -963,6 +1052,13 @@ class AnnotationCanvas extends StatefulWidget {
 
   /// Se llama al tocar un sello ya seleccionado (para ponerle nombre).
   final Future<void> Function(AnnotationStamp stamp)? onStampEditRequested;
+
+  /// Se llama al tocar un texto colocado ya seleccionado (para editarlo).
+  final Future<void> Function(AnnotationBox box)? onBoxEditRequested;
+
+  /// Dónde se ha tocado con la herramienta de texto (0–1). Con esto, el
+  /// texto se coloca como caja en vez de como sello.
+  final ValueChanged<Offset>? onTextPlaced;
 
   /// Pincel del catálogo con el que se pinta [tool] (su familia).
   final String? brushId;
@@ -1010,6 +1106,8 @@ class AnnotationCanvas extends StatefulWidget {
     this.straightenOnHold = true,
     this.onTextRequested,
     this.onStampEditRequested,
+    this.onBoxEditRequested,
+    this.onTextPlaced,
     this.brushId,
     this.layerId,
     this.alphaLocked = false,
@@ -1023,7 +1121,17 @@ class AnnotationCanvas extends StatefulWidget {
   State<AnnotationCanvas> createState() => _AnnotationCanvasState();
 }
 
-enum _StampDrag { move, rotate, beam, group, lasso }
+enum _StampDrag {
+  move,
+  rotate,
+  beam,
+  group,
+  lasso,
+  boxMove,
+  boxScale,
+  boxWidth,
+  boxRotate,
+}
 
 class _AnnotationCanvasState extends State<AnnotationCanvas> {
   static const _holdDelay = Duration(milliseconds: 450);
@@ -1044,6 +1152,9 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
   Offset? _downDoc;
   Offset _stampStart = Offset.zero;
   Offset _moveStart = Offset.zero;
+
+  /// La caja tal y como estaba al cogerla.
+  AnnotationBox? _boxStart;
   _StampDrag? _stampDrag;
 
   /// Lazo de selección en curso (píxeles de documento).
@@ -1073,6 +1184,7 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
         widget.controller.endLift();
       }
       _stampDrag = null;
+      _boxStart = null;
       _lasso = null;
       widget.controller.endGesture();
     }
@@ -1237,6 +1349,23 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
       controller.beginGesture();
       return;
     }
+    final box = controller.selectedBox;
+    if (box != null && !box.locked) {
+      final handle = AnnotationBoxes.hitHandle(box, _documentSize, docPoint);
+      if (handle != null) {
+        _startBoxDrag(box, docPoint, switch (handle) {
+          AnnotationBoxHandle.scale => _StampDrag.boxScale,
+          AnnotationBoxHandle.width => _StampDrag.boxWidth,
+          AnnotationBoxHandle.rotate => _StampDrag.boxRotate,
+        });
+        return;
+      }
+      if (AnnotationBoxes.contains(box, _documentSize, docPoint)) {
+        _tappedSelected = true;
+        _startBoxDrag(box, docPoint, _StampDrag.boxMove);
+        return;
+      }
+    }
     final hit = controller.hitTestStamp(docPoint, _documentSize);
     final bounds = controller.selectionBounds(_documentSize)?.inflate(8);
     final insideSelection =
@@ -1262,6 +1391,12 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
         _startGroupMove(docPoint);
         return;
       }
+      final boxId = controller.hitTestBox(docPoint, _documentSize);
+      if (boxId != null) {
+        controller.selectBox(boxId);
+        _startBoxDrag(controller.selectedBox!, docPoint, _StampDrag.boxMove);
+        return;
+      }
       // Nada debajo: lazo.
       controller.clearSelection();
       _stampDrag = _StampDrag.lasso;
@@ -1275,6 +1410,67 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
     _moveStart = docPoint;
     _stampDrag = _StampDrag.move;
     controller.beginGesture();
+  }
+
+  void _startBoxDrag(AnnotationBox box, Offset docPoint, _StampDrag drag) {
+    _boxStart = box;
+    _moveStart = docPoint;
+    _stampDrag = drag;
+    widget.controller.beginGesture();
+  }
+
+  void _dragBox(AnnotationBox start, Offset docPoint) {
+    final controller = widget.controller;
+    if ((docPoint - _moveStart).distance > 3) _stampDragMoved = true;
+    if (!_stampDragMoved) return;
+    final center = AnnotationBoxes.center(start, _documentSize);
+    final next = switch (_stampDrag) {
+      _StampDrag.boxRotate => start.copyWith(
+        rotation: _snapAngle((docPoint - center).direction + math.pi / 2),
+      ),
+      _StampDrag.boxScale => () {
+        final from = math.max(1.0, (_moveStart - center).distance);
+        final factor = (docPoint - center).distance / from;
+        final width = (start.width * factor).clamp(
+          AnnotationBoxes.minWidth,
+          4.0,
+        );
+        // Un texto crece con su letra.
+        return start.copyWith(
+          width: width,
+          fontSize: start.fontSize * width / start.width,
+        );
+      }(),
+      _StampDrag.boxWidth => () {
+        // El borde derecho sigue al lápiz y el izquierdo no se mueve; el
+        // texto se reparte en el ancho nuevo.
+        final size = AnnotationBoxes.boxSize(start, _documentSize);
+        final local = AnnotationBoxes.toLocal(start, _documentSize, docPoint);
+        final width = math.max(
+          AnnotationBoxes.minWidth * _documentSize.width,
+          local.dx + size.width / 2,
+        );
+        final resized = start.copyWith(width: width / _documentSize.width);
+        final grown = AnnotationBoxes.boxSize(resized, _documentSize);
+        final shift = Offset(
+          (grown.width - size.width) / 2,
+          (grown.height - size.height) / 2,
+        );
+        final c = math.cos(start.rotation), s = math.sin(start.rotation);
+        return resized.copyWith(
+          x: start.x + (shift.dx * c - shift.dy * s) / _documentSize.width,
+          y: start.y + (shift.dx * s + shift.dy * c) / _documentSize.height,
+        );
+      }(),
+      _ => () {
+        final delta = docPoint - _moveStart;
+        return start.copyWith(
+          x: (start.x + delta.dx / _documentSize.width).clamp(0.0, 1.0),
+          y: (start.y + delta.dy / _documentSize.height).clamp(0.0, 1.0),
+        );
+      }(),
+    };
+    controller.updateBox(next, commit: false);
   }
 
   void _startGroupMove(Offset docPoint) {
@@ -1350,6 +1546,11 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
       );
       return;
     }
+    final box = _boxStart;
+    if (box != null) {
+      _dragBox(box, docPoint);
+      return;
+    }
     final stamp = controller.selectedStamp;
     final down = _downDoc;
     if (stamp == null || _stampDrag == null || down == null) return;
@@ -1422,6 +1623,18 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
           _lasso = null;
           _stampDrag = null;
           final w = _documentSize.width, h = _documentSize.height;
+          // Un toque sobre una caja fija la selecciona (para soltarla).
+          final fixed = lasso.length < 3 && lasso.isNotEmpty
+              ? widget.controller.hitTestBox(
+                  lasso.first,
+                  _documentSize,
+                  locked: true,
+                )
+              : null;
+          if (fixed != null) {
+            widget.controller.selectBox(fixed);
+            return;
+          }
           widget.controller.selectInLasso([
             for (final q in lasso) Offset(q.dx / w, q.dy / h),
           ]);
@@ -1439,6 +1652,18 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
           return;
         }
         widget.controller.endGesture();
+        if (_boxStart != null) {
+          _boxStart = null;
+          _stampDrag = null;
+          final box = widget.controller.selectedBox;
+          if (_tappedSelected &&
+              !_stampDragMoved &&
+              box != null &&
+              box.isText) {
+            await widget.onBoxEditRequested?.call(box);
+          }
+          return;
+        }
         final stamp = widget.controller.selectedStamp;
         if (_tappedSelected && !_stampDragMoved && stamp != null) {
           await widget.onStampEditRequested?.call(stamp);
@@ -1456,6 +1681,10 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
       case AnnotationToolType.text:
         if (event is! PointerUpEvent) return;
         final p = _pointFor(event);
+        if (widget.onTextPlaced != null) {
+          widget.onTextPlaced!(Offset(p.x, p.y));
+          return;
+        }
         final text = (await widget.onTextRequested?.call())?.trim();
         if (text == null || text.isEmpty) return;
         widget.controller.addStamp(
@@ -1653,6 +1882,12 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
                   liftedStamps: widget.controller.isLifted
                       ? widget.controller.selectedStampIds
                       : const {},
+                  liftedBoxes: widget.controller.isLifted
+                      ? widget.controller.selectedBoxIds
+                      : const {},
+                  selectedBoxId: widget.tool == AnnotationToolType.select
+                      ? widget.controller.selectedBox?.id
+                      : null,
                   liftOffset: Offset(
                     widget.controller.liftOffset.dx * docSize.width,
                     widget.controller.liftOffset.dy * docSize.height,
@@ -1712,7 +1947,9 @@ class AnnotationPainter extends CustomPainter {
   /// Selección que se está arrastrando: se pinta desplazada [liftOffset].
   final Set<String> liftedStrokes;
   final Set<String> liftedStamps;
+  final Set<String> liftedBoxes;
   final Offset liftOffset;
+  final String? selectedBoxId;
 
   /// Caja de la selección y lazo en curso (píxeles de documento).
   final Rect? selectionRect;
@@ -1728,6 +1965,8 @@ class AnnotationPainter extends CustomPainter {
     this.compositor,
     this.liftedStrokes = const {},
     this.liftedStamps = const {},
+    this.liftedBoxes = const {},
+    this.selectedBoxId,
     this.liftOffset = Offset.zero,
     this.selectionRect,
     this.lasso,
@@ -1751,8 +1990,14 @@ class AnnotationPainter extends CustomPainter {
       selectedStampId: selectedStampId,
       liftedStrokes: liftedStrokes,
       liftedStamps: liftedStamps,
+      liftedBoxes: liftedBoxes,
       liftOffset: liftOffset,
     );
+    for (final box in document.boxes) {
+      if (box.id == selectedBoxId) {
+        AnnotationBoxes.paintSelection(canvas, documentSize, box);
+      }
+    }
     _paintSelection(canvas);
     if (live != null &&
         AnnotationBrushes.isAreaTool(live.tool) &&
@@ -1845,6 +2090,7 @@ class AnnotationPainter extends CustomPainter {
       oldDelegate.liveStroke != liveStroke ||
       oldDelegate.liveStamp != liveStamp ||
       oldDelegate.selectedStampId != selectedStampId ||
+      oldDelegate.selectedBoxId != selectedBoxId ||
       oldDelegate.viewport != viewport ||
       oldDelegate.paintNotes != paintNotes ||
       oldDelegate.compositor != compositor ||

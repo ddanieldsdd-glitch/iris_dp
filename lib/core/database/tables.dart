@@ -1165,6 +1165,112 @@ class RigPlans extends Table {
   ];
 }
 
+/// Un cuaderno del proyecto (docs/PLAN_BLOC.md). Los de cada zona de la app
+/// nacen con su primera página y llevan un uid fijo (`nb-general`,
+/// `nb-site-<uid>`…): dos equipos que empiecen el mismo crean uno solo.
+/// Cuadernos, apartados, páginas e imágenes se borran con `deletedAt`.
+@DataClassName('NotebookRow')
+class Notebooks extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get uid => text()();
+  IntColumn get projectId => integer().references(Projects, #id)();
+
+  /// inbox | general | site | plan | gear | custom.
+  TextColumn get area => text()();
+
+  /// Localización de un cuaderno de localización.
+  TextColumn get siteUid => text().nullable()();
+  TextColumn get name => text()();
+  IntColumn get colorArgb => integer().nullable()();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  TextColumn get deletedAt => text().nullable()();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+}
+
+/// Un apartado de un cuaderno: un set, una escena o el que se quiera.
+@DataClassName('NotebookSectionRow')
+class NotebookSections extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get uid => text()();
+  IntColumn get projectId => integer().references(Projects, #id)();
+  TextColumn get notebookUid => text()();
+  TextColumn get name => text()();
+
+  /// De qué es el apartado (`set` o `scene`) y su uid; nulo = libre.
+  TextColumn get linkType => text().nullable()();
+  TextColumn get linkUid => text().nullable()();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  TextColumn get deletedAt => text().nullable()();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+}
+
+/// Una página: su imagen en [imagePath] y, junto a ella, el dibujo editable
+/// (`<imagen>.trazos.json`), que no viaja en el bundle sino como archivo.
+@DataClassName('NotebookPageRow')
+class NotebookPages extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get uid => text()();
+  IntColumn get projectId => integer().references(Projects, #id)();
+  TextColumn get notebookUid => text()();
+  TextColumn get sectionUid => text().nullable()();
+  TextColumn get title => text().withDefault(const Constant(''))();
+
+  /// Ancho / alto del papel.
+  RealColumn get aspectRatio => real().withDefault(const Constant(0.7072))();
+  TextColumn get imagePath => text().nullable()();
+
+  /// Lo escrito con el teclado en la página, para buscarlo.
+  TextColumn get bodyText => text().withDefault(const Constant(''))();
+
+  /// Con qué está vinculada: `NotebookLink` en JSON.
+  TextColumn get linksJson => text().withDefault(const Constant('[]'))();
+
+  /// Por pasar a limpio.
+  BoolColumn get toClean => boolean().withDefault(const Constant(false))();
+
+  /// Tiene una duda por resolver.
+  BoolColumn get question => boolean().withDefault(const Constant(false))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  TextColumn get createdAt => text()();
+
+  /// Cambia con cada guardado: dice a los demás equipos que hay dibujo nuevo.
+  TextColumn get updatedAt => text()();
+  TextColumn get deletedAt => text().nullable()();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+}
+
+/// Una imagen colocada en una página (o en un boceto a mano). El dibujo la
+/// nombra por su [uid]; aquí está su archivo.
+@DataClassName('NotebookImageRow')
+class NotebookImages extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get uid => text()();
+  IntColumn get projectId => integer().references(Projects, #id)();
+
+  /// uid de la página, o `sketch:<uid>` de un boceto a mano.
+  TextColumn get ownerUid => text()();
+  TextColumn get path => text()();
+  TextColumn get source => text().nullable()();
+  TextColumn get deletedAt => text().nullable()();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+}
+
 /// Una línea de la lista de material del proyecto: lo que hace falta, no lo
 /// que ya hay reservado (eso es [RentalItems]). Se borra con [deletedAt].
 @DataClassName('MaterialItem')

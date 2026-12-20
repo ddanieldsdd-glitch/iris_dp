@@ -19,6 +19,7 @@ import 'location_site_form_sheet.dart';
 import 'location_site_tabs.dart';
 import 'site_place.dart';
 import '../../core/widgets/app_snackbar.dart';
+import '../notebooks/notebook_entry.dart';
 
 class LocationsScreen extends ConsumerStatefulWidget {
   final int projectId;
@@ -874,6 +875,12 @@ class _SiteDetailPanelState extends ConsumerState<_SiteDetailPanel> {
                     ],
                   ],
                 ),
+              ),
+              NotebookButton(
+                projectId: widget.projectId,
+                place: notebookSitePlace(site),
+                title: site.name,
+                iconSize: 20,
               ),
               IconButton(
                 tooltip: 'Editar',

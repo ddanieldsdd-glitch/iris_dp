@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:flutter/material.dart';
 
+import 'annotation_boxes.dart';
 import 'annotation_brush_engine.dart';
 import 'annotation_brushes.dart';
 import 'annotation_document.dart';
@@ -325,6 +326,7 @@ class AnnotationCompositor {
     bool paintPaper = true,
     Set<String> liftedStrokes = const {},
     Set<String> liftedStamps = const {},
+    Set<String> liftedBoxes = const {},
     Offset liftOffset = Offset.zero,
   }) {
     final paperTexture = PaperLibrary.paper(document.paperImage);
@@ -338,6 +340,16 @@ class AnnotationCompositor {
       BrushEngine.paintPaperImage(canvas, size, paperTexture.background);
     } else if (paintPaper && paper != null) {
       BrushEngine.paintPaper(canvas, size, paper);
+    }
+    if (paintPaper) AnnotationBoxes.paintRuling(canvas, size, document.ruling);
+    for (final box in document.boxes) {
+      final moving = liftedBoxes.contains(box.id);
+      if (moving) {
+        canvas.save();
+        canvas.translate(liftOffset.dx, liftOffset.dy);
+      }
+      AnnotationBoxes.paint(canvas, size, box);
+      if (moving) canvas.restore();
     }
     final previousGrain = BrushEngine.paperGrain;
     BrushEngine.paperGrain = paperTexture?.grain;

@@ -87,6 +87,12 @@ class ScriptSelectionToolbar extends StatelessWidget {
                   ),
                   _ActionChip(
                     palette: palette,
+                    icon: Icons.auto_stories_outlined,
+                    label: 'Al cuaderno',
+                    onTap: () => onAction(ScriptContextAction.toNotebook),
+                  ),
+                  _ActionChip(
+                    palette: palette,
                     icon: Icons.person_add_outlined,
                     label: 'Nuevo personaje',
                     onTap: () => onAction(ScriptContextAction.markAsCharacter),

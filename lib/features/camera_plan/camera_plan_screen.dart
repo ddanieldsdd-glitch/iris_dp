@@ -26,6 +26,8 @@ import 'plan_trash_ui.dart';
 import 'plan_workspace_screen.dart';
 import 'project_focus.dart';
 import 'project_jump.dart';
+import '../notebooks/notebook_entry.dart';
+import '../notebooks/notebook_models.dart';
 
 /// Entrada a las plantas de luz y cámara. A la izquierda, el índice
 /// (localizaciones, sets y escenas, o las escenas en orden de guion); a la
@@ -117,6 +119,11 @@ class _CameraPlanScreenState extends ConsumerState<CameraPlanScreen> {
               projectId: projectId,
               onPick: _open,
             ),
+          ),
+          NotebookButton(
+            projectId: projectId,
+            place: const NotebookPlace(area: NotebookArea.plan),
+            title: NotebookArea.plan.label,
           ),
           PopupMenuButton<String>(
             tooltip: 'Nuevo',

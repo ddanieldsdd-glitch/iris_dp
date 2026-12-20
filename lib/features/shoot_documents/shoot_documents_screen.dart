@@ -1,20 +1,27 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/database/database_provider.dart';
+import '../../core/settings/app_prefs.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_card.dart';
 import 'shoot_document_composer.dart';
 import 'shoot_document_editor_screen.dart';
+import 'shoot_document_prefs.dart';
 import 'shoot_document_service.dart';
 import 'shoot_document_template_picker.dart';
 import '../../core/templates/user_template_service.dart';
 import 'shoot_template_editor_screen.dart';
 import 'package:drift/drift.dart' show Value;
 import '../camera_plan/camera_plan_screen.dart';
+import '../notebooks/notebook_entry.dart';
+import '../notebooks/notebook_page_editor.dart';
+import '../notebooks/notebooks_screen.dart';
 import 'shoot_agenda.dart';
 import 'shoot_calendar_screen.dart';
 import 'shoot_day_widgets.dart';
@@ -29,7 +36,11 @@ import '../export_center/export_center_screen.dart';
 import '../export_center/export_selection.dart';
 import '../technical_script/technical_script_export.dart';
 
-/// Hub de documentos para el rodaje — referencia principal en set.
+/// Las dos partes de Documentos.
+enum _Part { pre, rodaje }
+
+/// Documentos del proyecto: los de pre (cuadernos, material, plantas) y los
+/// de rodaje (plan, jornadas, guion del día), que son la referencia en set.
 class ShootDocumentsScreen extends ConsumerStatefulWidget {
   final int projectId;
   final String projectName;
@@ -49,6 +60,27 @@ class ShootDocumentsScreen extends ConsumerStatefulWidget {
 
 class _ShootDocumentsScreenState extends ConsumerState<ShootDocumentsScreen> {
   String? _dateFilter;
+  late _Part _part = _initialPart();
+
+  _Part _initialPart() {
+    final last = AppPrefs.instance.get(
+      ShootDocumentPrefs.lastPart,
+      projectId: widget.projectId,
+    );
+    return _Part.values.where((p) => p.name == last).firstOrNull ??
+        (widget.projectStatus == 'shooting' ? _Part.rodaje : _Part.pre);
+  }
+
+  void _show(_Part part) {
+    setState(() => _part = part);
+    unawaited(
+      AppPrefs.instance.setIn(
+        ShootDocumentPrefs.lastPart,
+        SettingsScope.project(widget.projectId),
+        part.name,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -59,10 +91,7 @@ class _ShootDocumentsScreenState extends ConsumerState<ShootDocumentsScreen> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: palette.surface,
-        title: Text(
-          'Documentos para el rodaje',
-          style: AppTypography.titleMedium(palette),
-        ),
+        title: Text('Documentos', style: AppTypography.titleMedium(palette)),
         actions: [
           ScreenSettingsButton(
             sectionId: SettingsSectionIds.shootDocuments,
@@ -70,7 +99,125 @@ class _ShootDocumentsScreenState extends ConsumerState<ShootDocumentsScreen> {
           ),
         ],
       ),
-      body: StreamBuilder<List<ShootDocument>>(
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              0,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<_Part>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: _Part.pre, label: Text('De pre')),
+                    ButtonSegment(
+                      value: _Part.rodaje,
+                      label: Text('De rodaje'),
+                    ),
+                  ],
+                  selected: {_part},
+                  onSelectionChanged: (v) => _show(v.single),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: switch (_part) {
+              _Part.pre => _preBody(palette),
+              _Part.rodaje => _shootBody(palette, db, isShooting),
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Tarjetas de unos 320 px: una columna en el móvil.
+  static Widget _cards(double width, List<Widget> cards) {
+    final columns = (width / 320).floor().clamp(1, 4);
+    return Wrap(
+      spacing: AppSpacing.md,
+      runSpacing: AppSpacing.md,
+      children: [
+        for (final card in cards)
+          SizedBox(
+            width: (width - AppSpacing.md * (columns - 1)) / columns,
+            child: card,
+          ),
+      ],
+    );
+  }
+
+  /// Lo que se prepara antes de rodar.
+  Widget _preBody(AppPalette palette) => LayoutBuilder(
+    builder: (context, constraints) => ListView(
+      key: const PageStorageKey('documentos-pre'),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      children: [
+        _cards(constraints.maxWidth - AppSpacing.lg * 2, [
+          _CreateCard(
+            icon: Icons.auto_stories_outlined,
+            title: 'Cuadernos',
+            description:
+                'El bloc de notas del proyecto: apunta, dibuja y pega '
+                'imágenes, por localización, planta o equipo.',
+            highlighted: true,
+            opens: true,
+            onTap: () =>
+                NotebooksScreen.open(context, projectId: widget.projectId),
+          ),
+          _CreateCard(
+            icon: Icons.inventory_2_outlined,
+            title: 'Material',
+            description:
+                'La lista de material por bloques: luz, hierros, grip, telas '
+                'y gelatinas.',
+            opens: true,
+            onTap: () => openShootRentals(context, projectId: widget.projectId),
+          ),
+          _CreateCard(
+            icon: Icons.architecture_outlined,
+            title: 'Plantas',
+            description: 'Planta de cámara y luz de cada set y cada plano.',
+            opens: true,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => CameraPlanScreen(projectId: widget.projectId),
+              ),
+            ),
+          ),
+          _CreateCard(
+            icon: Icons.menu_book_outlined,
+            title: 'Guion técnico completo',
+            description:
+                'Todo el guion técnico en orden de guion, con índice. En PDF '
+                'o Word.',
+            opens: true,
+            onTap: () => _openExport(context),
+          ),
+          _CreateCard(
+            icon: Icons.ios_share,
+            title: 'Exportar',
+            description:
+                'Storyboard, plantas, hojas de luz y cuadernos en PDF.',
+            opens: true,
+            onTap: () =>
+                ExportCenterScreen.open(context, projectId: widget.projectId),
+          ),
+        ]),
+        _RecentNotes(projectId: widget.projectId),
+      ],
+    ),
+  );
+
+  Widget _shootBody(AppPalette palette, AppDatabase db, bool isShooting) =>
+      StreamBuilder<List<ShootDocument>>(
         stream: db.watchShootDocumentsForProject(widget.projectId),
         builder: (context, snap) {
           if (!snap.hasData) {
@@ -106,21 +253,10 @@ class _ShootDocumentsScreenState extends ConsumerState<ShootDocumentsScreen> {
               return LayoutBuilder(
                 builder: (context, constraints) {
                   final width = constraints.maxWidth - AppSpacing.lg * 2;
-                  // Tarjetas de unos 320 px: una columna en el móvil.
-                  final columns = (width / 320).floor().clamp(1, 4);
-                  final cardWidth =
-                      (width - AppSpacing.md * (columns - 1)) / columns;
-
-                  Widget grid(List<Widget> cards) => Wrap(
-                    spacing: AppSpacing.md,
-                    runSpacing: AppSpacing.md,
-                    children: [
-                      for (final card in cards)
-                        SizedBox(width: cardWidth, child: card),
-                    ],
-                  );
+                  Widget grid(List<Widget> cards) => _cards(width, cards);
 
                   return ListView(
+                    key: const PageStorageKey('documentos-rodaje'),
                     padding: const EdgeInsets.all(AppSpacing.lg),
                     children: [
                       ShootAgendaSection(projectId: widget.projectId),
@@ -151,25 +287,6 @@ class _ShootDocumentsScreenState extends ConsumerState<ShootDocumentsScreen> {
                             () => openShootPlanImport(
                               context,
                               projectId: widget.projectId,
-                            ),
-                          ),
-                          _Tool(
-                            Icons.inventory_2_outlined,
-                            'Material',
-                            () => openShootRentals(
-                              context,
-                              projectId: widget.projectId,
-                            ),
-                          ),
-                          _Tool(
-                            Icons.architecture_outlined,
-                            'Plantas',
-                            () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => CameraPlanScreen(
-                                  projectId: widget.projectId,
-                                ),
-                              ),
                             ),
                           ),
                           _Tool(
@@ -208,14 +325,6 @@ class _ShootDocumentsScreenState extends ConsumerState<ShootDocumentsScreen> {
                           onTap: () => _createShootDay(context),
                         ),
                         _CreateCard(
-                          icon: Icons.menu_book_outlined,
-                          title: 'Guion técnico completo',
-                          description:
-                              'Todo el guion técnico en orden de guion, con '
-                              'índice. En PDF o Word.',
-                          onTap: () => _openExport(context),
-                        ),
-                        _CreateCard(
                           icon: Icons.dashboard_customize_outlined,
                           title: 'Documento libre',
                           description:
@@ -248,7 +357,7 @@ class _ShootDocumentsScreenState extends ConsumerState<ShootDocumentsScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              'Documentos',
+                              'Jornadas y documentos',
                               style: AppTypography.titleMedium(palette),
                             ),
                           ),
@@ -380,9 +489,7 @@ class _ShootDocumentsScreenState extends ConsumerState<ShootDocumentsScreen> {
             },
           );
         },
-      ),
-    );
-  }
+      );
 
   /// «12/10» de una fecha "2026-10-12".
   static String _shortDate(String iso) {
@@ -703,11 +810,58 @@ class _DayGlance extends ConsumerWidget {
   }
 }
 
+/// Las últimas hojas tocadas de los cuadernos, para volver a ellas.
+class _RecentNotes extends ConsumerWidget {
+  final int projectId;
+
+  const _RecentNotes({required this.projectId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = context.palette;
+    final data = ref.watch(notebookDataProvider(projectId)).valueOrNull;
+    if (data == null || data.pages.isEmpty) return const SizedBox.shrink();
+    final pages = ([
+      ...data.pages,
+    ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt))).take(10).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: AppSpacing.lg),
+        Text('Lo último apuntado', style: AppTypography.label(palette)),
+        const SizedBox(height: AppSpacing.sm),
+        SizedBox(
+          height: 210,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: pages.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (_, i) => SizedBox(
+              width: 128,
+              child: NotebookPageCard(
+                page: pages[i],
+                onTap: () => openNotebookPage(
+                  context,
+                  ref.read(databaseProvider),
+                  pages[i],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _CreateCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final String description;
   final bool highlighted;
+
+  /// Abre algo que ya está, en vez de crear.
+  final bool opens;
   final VoidCallback onTap;
 
   const _CreateCard({
@@ -716,6 +870,7 @@ class _CreateCard extends StatelessWidget {
     required this.description,
     required this.onTap,
     this.highlighted = false,
+    this.opens = false,
   });
 
   @override
@@ -755,7 +910,11 @@ class _CreateCard extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.add, size: 18, color: palette.textSecondary),
+            Icon(
+              opens ? Icons.chevron_right : Icons.add,
+              size: 18,
+              color: palette.textSecondary,
+            ),
           ],
         ),
       ),

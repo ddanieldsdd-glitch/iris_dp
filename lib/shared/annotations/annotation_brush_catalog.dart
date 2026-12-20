@@ -753,6 +753,35 @@ abstract final class BrushCatalog {
     startLayerId: 'guia',
   );
 
+  /// Página de cuaderno: una sola capa, boli, lápiz y subrayador.
+  static const notebookStyle = SketchStyle(
+    id: 'notebook',
+    name: 'Cuaderno',
+    description: 'Boli, lápiz y subrayador.',
+    paper: AnnotationPaper.white,
+    palette: [
+      _ink,
+      0xFF1F3FBF,
+      0xFFD32F2F,
+      0xFF2E7D32,
+      0xFFEF6C00,
+      0xFF6E6E6E,
+      0xFFFFE03A,
+      0xFF8CF2A0,
+      0xFF9AD8FF,
+      0xFFFFB3D1,
+    ],
+    shelf: [
+      'fineliner.03',
+      'graphite.hb',
+      'ink.brushpen',
+      'marker.chisel',
+      'marker.tone',
+    ],
+    layers: [AnnotationLayer(id: 'pagina', name: 'Página')],
+    startLayerId: 'pagina',
+  );
+
   /// Los dos estilos que se eligen: dibujo y planta de cámara y luz.
   static const styles = [drawingStyle, planStyle];
 

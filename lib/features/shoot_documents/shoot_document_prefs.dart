@@ -15,6 +15,10 @@ abstract final class ShootDocumentPrefs {
   static const showAction = PrefKey<bool>('shootDocs.showAction', true);
   static const showScript = PrefKey<bool>('shootDocs.showScript', true);
 
+  /// La parte de Documentos que se vio la última vez («pre» o «rodaje»);
+  /// vacío, la que toque por el estado del proyecto.
+  static const lastPart = PrefKey<String>('shootDocs.lastPart', '');
+
   static const all = <PrefKey>[
     layoutPreset,
     coverInPdf,

@@ -42810,6 +42810,2485 @@ class RigPlansCompanion extends UpdateCompanion<RigPlanRow> {
   }
 }
 
+class $NotebooksTable extends Notebooks
+    with TableInfo<$NotebooksTable, NotebookRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NotebooksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _uidMeta = const VerificationMeta('uid');
+  @override
+  late final GeneratedColumn<String> uid = GeneratedColumn<String>(
+    'uid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _projectIdMeta = const VerificationMeta(
+    'projectId',
+  );
+  @override
+  late final GeneratedColumn<int> projectId = GeneratedColumn<int>(
+    'project_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES projects (id)',
+    ),
+  );
+  static const VerificationMeta _areaMeta = const VerificationMeta('area');
+  @override
+  late final GeneratedColumn<String> area = GeneratedColumn<String>(
+    'area',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _siteUidMeta = const VerificationMeta(
+    'siteUid',
+  );
+  @override
+  late final GeneratedColumn<String> siteUid = GeneratedColumn<String>(
+    'site_uid',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _colorArgbMeta = const VerificationMeta(
+    'colorArgb',
+  );
+  @override
+  late final GeneratedColumn<int> colorArgb = GeneratedColumn<int>(
+    'color_argb',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<String> deletedAt = GeneratedColumn<String>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    uid,
+    projectId,
+    area,
+    siteUid,
+    name,
+    colorArgb,
+    sortOrder,
+    deletedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'notebooks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<NotebookRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('uid')) {
+      context.handle(
+        _uidMeta,
+        uid.isAcceptableOrUnknown(data['uid']!, _uidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_uidMeta);
+    }
+    if (data.containsKey('project_id')) {
+      context.handle(
+        _projectIdMeta,
+        projectId.isAcceptableOrUnknown(data['project_id']!, _projectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_projectIdMeta);
+    }
+    if (data.containsKey('area')) {
+      context.handle(
+        _areaMeta,
+        area.isAcceptableOrUnknown(data['area']!, _areaMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_areaMeta);
+    }
+    if (data.containsKey('site_uid')) {
+      context.handle(
+        _siteUidMeta,
+        siteUid.isAcceptableOrUnknown(data['site_uid']!, _siteUidMeta),
+      );
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('color_argb')) {
+      context.handle(
+        _colorArgbMeta,
+        colorArgb.isAcceptableOrUnknown(data['color_argb']!, _colorArgbMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+  @override
+  NotebookRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NotebookRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      uid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}uid'],
+      )!,
+      projectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}project_id'],
+      )!,
+      area: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}area'],
+      )!,
+      siteUid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}site_uid'],
+      ),
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      colorArgb: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}color_argb'],
+      ),
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}deleted_at'],
+      ),
+    );
+  }
+
+  @override
+  $NotebooksTable createAlias(String alias) {
+    return $NotebooksTable(attachedDatabase, alias);
+  }
+}
+
+class NotebookRow extends DataClass implements Insertable<NotebookRow> {
+  final int id;
+  final String uid;
+  final int projectId;
+
+  /// inbox | general | site | plan | gear | custom.
+  final String area;
+
+  /// Localización de un cuaderno de localización.
+  final String? siteUid;
+  final String name;
+  final int? colorArgb;
+  final int sortOrder;
+  final String? deletedAt;
+  const NotebookRow({
+    required this.id,
+    required this.uid,
+    required this.projectId,
+    required this.area,
+    this.siteUid,
+    required this.name,
+    this.colorArgb,
+    required this.sortOrder,
+    this.deletedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['uid'] = Variable<String>(uid);
+    map['project_id'] = Variable<int>(projectId);
+    map['area'] = Variable<String>(area);
+    if (!nullToAbsent || siteUid != null) {
+      map['site_uid'] = Variable<String>(siteUid);
+    }
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || colorArgb != null) {
+      map['color_argb'] = Variable<int>(colorArgb);
+    }
+    map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<String>(deletedAt);
+    }
+    return map;
+  }
+
+  NotebooksCompanion toCompanion(bool nullToAbsent) {
+    return NotebooksCompanion(
+      id: Value(id),
+      uid: Value(uid),
+      projectId: Value(projectId),
+      area: Value(area),
+      siteUid: siteUid == null && nullToAbsent
+          ? const Value.absent()
+          : Value(siteUid),
+      name: Value(name),
+      colorArgb: colorArgb == null && nullToAbsent
+          ? const Value.absent()
+          : Value(colorArgb),
+      sortOrder: Value(sortOrder),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+    );
+  }
+
+  factory NotebookRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NotebookRow(
+      id: serializer.fromJson<int>(json['id']),
+      uid: serializer.fromJson<String>(json['uid']),
+      projectId: serializer.fromJson<int>(json['projectId']),
+      area: serializer.fromJson<String>(json['area']),
+      siteUid: serializer.fromJson<String?>(json['siteUid']),
+      name: serializer.fromJson<String>(json['name']),
+      colorArgb: serializer.fromJson<int?>(json['colorArgb']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      deletedAt: serializer.fromJson<String?>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'uid': serializer.toJson<String>(uid),
+      'projectId': serializer.toJson<int>(projectId),
+      'area': serializer.toJson<String>(area),
+      'siteUid': serializer.toJson<String?>(siteUid),
+      'name': serializer.toJson<String>(name),
+      'colorArgb': serializer.toJson<int?>(colorArgb),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'deletedAt': serializer.toJson<String?>(deletedAt),
+    };
+  }
+
+  NotebookRow copyWith({
+    int? id,
+    String? uid,
+    int? projectId,
+    String? area,
+    Value<String?> siteUid = const Value.absent(),
+    String? name,
+    Value<int?> colorArgb = const Value.absent(),
+    int? sortOrder,
+    Value<String?> deletedAt = const Value.absent(),
+  }) => NotebookRow(
+    id: id ?? this.id,
+    uid: uid ?? this.uid,
+    projectId: projectId ?? this.projectId,
+    area: area ?? this.area,
+    siteUid: siteUid.present ? siteUid.value : this.siteUid,
+    name: name ?? this.name,
+    colorArgb: colorArgb.present ? colorArgb.value : this.colorArgb,
+    sortOrder: sortOrder ?? this.sortOrder,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+  );
+  NotebookRow copyWithCompanion(NotebooksCompanion data) {
+    return NotebookRow(
+      id: data.id.present ? data.id.value : this.id,
+      uid: data.uid.present ? data.uid.value : this.uid,
+      projectId: data.projectId.present ? data.projectId.value : this.projectId,
+      area: data.area.present ? data.area.value : this.area,
+      siteUid: data.siteUid.present ? data.siteUid.value : this.siteUid,
+      name: data.name.present ? data.name.value : this.name,
+      colorArgb: data.colorArgb.present ? data.colorArgb.value : this.colorArgb,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotebookRow(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('area: $area, ')
+          ..write('siteUid: $siteUid, ')
+          ..write('name: $name, ')
+          ..write('colorArgb: $colorArgb, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    uid,
+    projectId,
+    area,
+    siteUid,
+    name,
+    colorArgb,
+    sortOrder,
+    deletedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NotebookRow &&
+          other.id == this.id &&
+          other.uid == this.uid &&
+          other.projectId == this.projectId &&
+          other.area == this.area &&
+          other.siteUid == this.siteUid &&
+          other.name == this.name &&
+          other.colorArgb == this.colorArgb &&
+          other.sortOrder == this.sortOrder &&
+          other.deletedAt == this.deletedAt);
+}
+
+class NotebooksCompanion extends UpdateCompanion<NotebookRow> {
+  final Value<int> id;
+  final Value<String> uid;
+  final Value<int> projectId;
+  final Value<String> area;
+  final Value<String?> siteUid;
+  final Value<String> name;
+  final Value<int?> colorArgb;
+  final Value<int> sortOrder;
+  final Value<String?> deletedAt;
+  const NotebooksCompanion({
+    this.id = const Value.absent(),
+    this.uid = const Value.absent(),
+    this.projectId = const Value.absent(),
+    this.area = const Value.absent(),
+    this.siteUid = const Value.absent(),
+    this.name = const Value.absent(),
+    this.colorArgb = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+  });
+  NotebooksCompanion.insert({
+    this.id = const Value.absent(),
+    required String uid,
+    required int projectId,
+    required String area,
+    this.siteUid = const Value.absent(),
+    required String name,
+    this.colorArgb = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+  }) : uid = Value(uid),
+       projectId = Value(projectId),
+       area = Value(area),
+       name = Value(name);
+  static Insertable<NotebookRow> custom({
+    Expression<int>? id,
+    Expression<String>? uid,
+    Expression<int>? projectId,
+    Expression<String>? area,
+    Expression<String>? siteUid,
+    Expression<String>? name,
+    Expression<int>? colorArgb,
+    Expression<int>? sortOrder,
+    Expression<String>? deletedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (uid != null) 'uid': uid,
+      if (projectId != null) 'project_id': projectId,
+      if (area != null) 'area': area,
+      if (siteUid != null) 'site_uid': siteUid,
+      if (name != null) 'name': name,
+      if (colorArgb != null) 'color_argb': colorArgb,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+    });
+  }
+
+  NotebooksCompanion copyWith({
+    Value<int>? id,
+    Value<String>? uid,
+    Value<int>? projectId,
+    Value<String>? area,
+    Value<String?>? siteUid,
+    Value<String>? name,
+    Value<int?>? colorArgb,
+    Value<int>? sortOrder,
+    Value<String?>? deletedAt,
+  }) {
+    return NotebooksCompanion(
+      id: id ?? this.id,
+      uid: uid ?? this.uid,
+      projectId: projectId ?? this.projectId,
+      area: area ?? this.area,
+      siteUid: siteUid ?? this.siteUid,
+      name: name ?? this.name,
+      colorArgb: colorArgb ?? this.colorArgb,
+      sortOrder: sortOrder ?? this.sortOrder,
+      deletedAt: deletedAt ?? this.deletedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (uid.present) {
+      map['uid'] = Variable<String>(uid.value);
+    }
+    if (projectId.present) {
+      map['project_id'] = Variable<int>(projectId.value);
+    }
+    if (area.present) {
+      map['area'] = Variable<String>(area.value);
+    }
+    if (siteUid.present) {
+      map['site_uid'] = Variable<String>(siteUid.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (colorArgb.present) {
+      map['color_argb'] = Variable<int>(colorArgb.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<String>(deletedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotebooksCompanion(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('area: $area, ')
+          ..write('siteUid: $siteUid, ')
+          ..write('name: $name, ')
+          ..write('colorArgb: $colorArgb, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $NotebookSectionsTable extends NotebookSections
+    with TableInfo<$NotebookSectionsTable, NotebookSectionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NotebookSectionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _uidMeta = const VerificationMeta('uid');
+  @override
+  late final GeneratedColumn<String> uid = GeneratedColumn<String>(
+    'uid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _projectIdMeta = const VerificationMeta(
+    'projectId',
+  );
+  @override
+  late final GeneratedColumn<int> projectId = GeneratedColumn<int>(
+    'project_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES projects (id)',
+    ),
+  );
+  static const VerificationMeta _notebookUidMeta = const VerificationMeta(
+    'notebookUid',
+  );
+  @override
+  late final GeneratedColumn<String> notebookUid = GeneratedColumn<String>(
+    'notebook_uid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _linkTypeMeta = const VerificationMeta(
+    'linkType',
+  );
+  @override
+  late final GeneratedColumn<String> linkType = GeneratedColumn<String>(
+    'link_type',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _linkUidMeta = const VerificationMeta(
+    'linkUid',
+  );
+  @override
+  late final GeneratedColumn<String> linkUid = GeneratedColumn<String>(
+    'link_uid',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<String> deletedAt = GeneratedColumn<String>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    uid,
+    projectId,
+    notebookUid,
+    name,
+    linkType,
+    linkUid,
+    sortOrder,
+    deletedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'notebook_sections';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<NotebookSectionRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('uid')) {
+      context.handle(
+        _uidMeta,
+        uid.isAcceptableOrUnknown(data['uid']!, _uidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_uidMeta);
+    }
+    if (data.containsKey('project_id')) {
+      context.handle(
+        _projectIdMeta,
+        projectId.isAcceptableOrUnknown(data['project_id']!, _projectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_projectIdMeta);
+    }
+    if (data.containsKey('notebook_uid')) {
+      context.handle(
+        _notebookUidMeta,
+        notebookUid.isAcceptableOrUnknown(
+          data['notebook_uid']!,
+          _notebookUidMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_notebookUidMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('link_type')) {
+      context.handle(
+        _linkTypeMeta,
+        linkType.isAcceptableOrUnknown(data['link_type']!, _linkTypeMeta),
+      );
+    }
+    if (data.containsKey('link_uid')) {
+      context.handle(
+        _linkUidMeta,
+        linkUid.isAcceptableOrUnknown(data['link_uid']!, _linkUidMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+  @override
+  NotebookSectionRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NotebookSectionRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      uid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}uid'],
+      )!,
+      projectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}project_id'],
+      )!,
+      notebookUid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notebook_uid'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      linkType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}link_type'],
+      ),
+      linkUid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}link_uid'],
+      ),
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}deleted_at'],
+      ),
+    );
+  }
+
+  @override
+  $NotebookSectionsTable createAlias(String alias) {
+    return $NotebookSectionsTable(attachedDatabase, alias);
+  }
+}
+
+class NotebookSectionRow extends DataClass
+    implements Insertable<NotebookSectionRow> {
+  final int id;
+  final String uid;
+  final int projectId;
+  final String notebookUid;
+  final String name;
+
+  /// De qué es el apartado (`set` o `scene`) y su uid; nulo = libre.
+  final String? linkType;
+  final String? linkUid;
+  final int sortOrder;
+  final String? deletedAt;
+  const NotebookSectionRow({
+    required this.id,
+    required this.uid,
+    required this.projectId,
+    required this.notebookUid,
+    required this.name,
+    this.linkType,
+    this.linkUid,
+    required this.sortOrder,
+    this.deletedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['uid'] = Variable<String>(uid);
+    map['project_id'] = Variable<int>(projectId);
+    map['notebook_uid'] = Variable<String>(notebookUid);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || linkType != null) {
+      map['link_type'] = Variable<String>(linkType);
+    }
+    if (!nullToAbsent || linkUid != null) {
+      map['link_uid'] = Variable<String>(linkUid);
+    }
+    map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<String>(deletedAt);
+    }
+    return map;
+  }
+
+  NotebookSectionsCompanion toCompanion(bool nullToAbsent) {
+    return NotebookSectionsCompanion(
+      id: Value(id),
+      uid: Value(uid),
+      projectId: Value(projectId),
+      notebookUid: Value(notebookUid),
+      name: Value(name),
+      linkType: linkType == null && nullToAbsent
+          ? const Value.absent()
+          : Value(linkType),
+      linkUid: linkUid == null && nullToAbsent
+          ? const Value.absent()
+          : Value(linkUid),
+      sortOrder: Value(sortOrder),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+    );
+  }
+
+  factory NotebookSectionRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NotebookSectionRow(
+      id: serializer.fromJson<int>(json['id']),
+      uid: serializer.fromJson<String>(json['uid']),
+      projectId: serializer.fromJson<int>(json['projectId']),
+      notebookUid: serializer.fromJson<String>(json['notebookUid']),
+      name: serializer.fromJson<String>(json['name']),
+      linkType: serializer.fromJson<String?>(json['linkType']),
+      linkUid: serializer.fromJson<String?>(json['linkUid']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      deletedAt: serializer.fromJson<String?>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'uid': serializer.toJson<String>(uid),
+      'projectId': serializer.toJson<int>(projectId),
+      'notebookUid': serializer.toJson<String>(notebookUid),
+      'name': serializer.toJson<String>(name),
+      'linkType': serializer.toJson<String?>(linkType),
+      'linkUid': serializer.toJson<String?>(linkUid),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'deletedAt': serializer.toJson<String?>(deletedAt),
+    };
+  }
+
+  NotebookSectionRow copyWith({
+    int? id,
+    String? uid,
+    int? projectId,
+    String? notebookUid,
+    String? name,
+    Value<String?> linkType = const Value.absent(),
+    Value<String?> linkUid = const Value.absent(),
+    int? sortOrder,
+    Value<String?> deletedAt = const Value.absent(),
+  }) => NotebookSectionRow(
+    id: id ?? this.id,
+    uid: uid ?? this.uid,
+    projectId: projectId ?? this.projectId,
+    notebookUid: notebookUid ?? this.notebookUid,
+    name: name ?? this.name,
+    linkType: linkType.present ? linkType.value : this.linkType,
+    linkUid: linkUid.present ? linkUid.value : this.linkUid,
+    sortOrder: sortOrder ?? this.sortOrder,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+  );
+  NotebookSectionRow copyWithCompanion(NotebookSectionsCompanion data) {
+    return NotebookSectionRow(
+      id: data.id.present ? data.id.value : this.id,
+      uid: data.uid.present ? data.uid.value : this.uid,
+      projectId: data.projectId.present ? data.projectId.value : this.projectId,
+      notebookUid: data.notebookUid.present
+          ? data.notebookUid.value
+          : this.notebookUid,
+      name: data.name.present ? data.name.value : this.name,
+      linkType: data.linkType.present ? data.linkType.value : this.linkType,
+      linkUid: data.linkUid.present ? data.linkUid.value : this.linkUid,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotebookSectionRow(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('notebookUid: $notebookUid, ')
+          ..write('name: $name, ')
+          ..write('linkType: $linkType, ')
+          ..write('linkUid: $linkUid, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    uid,
+    projectId,
+    notebookUid,
+    name,
+    linkType,
+    linkUid,
+    sortOrder,
+    deletedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NotebookSectionRow &&
+          other.id == this.id &&
+          other.uid == this.uid &&
+          other.projectId == this.projectId &&
+          other.notebookUid == this.notebookUid &&
+          other.name == this.name &&
+          other.linkType == this.linkType &&
+          other.linkUid == this.linkUid &&
+          other.sortOrder == this.sortOrder &&
+          other.deletedAt == this.deletedAt);
+}
+
+class NotebookSectionsCompanion extends UpdateCompanion<NotebookSectionRow> {
+  final Value<int> id;
+  final Value<String> uid;
+  final Value<int> projectId;
+  final Value<String> notebookUid;
+  final Value<String> name;
+  final Value<String?> linkType;
+  final Value<String?> linkUid;
+  final Value<int> sortOrder;
+  final Value<String?> deletedAt;
+  const NotebookSectionsCompanion({
+    this.id = const Value.absent(),
+    this.uid = const Value.absent(),
+    this.projectId = const Value.absent(),
+    this.notebookUid = const Value.absent(),
+    this.name = const Value.absent(),
+    this.linkType = const Value.absent(),
+    this.linkUid = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+  });
+  NotebookSectionsCompanion.insert({
+    this.id = const Value.absent(),
+    required String uid,
+    required int projectId,
+    required String notebookUid,
+    required String name,
+    this.linkType = const Value.absent(),
+    this.linkUid = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+  }) : uid = Value(uid),
+       projectId = Value(projectId),
+       notebookUid = Value(notebookUid),
+       name = Value(name);
+  static Insertable<NotebookSectionRow> custom({
+    Expression<int>? id,
+    Expression<String>? uid,
+    Expression<int>? projectId,
+    Expression<String>? notebookUid,
+    Expression<String>? name,
+    Expression<String>? linkType,
+    Expression<String>? linkUid,
+    Expression<int>? sortOrder,
+    Expression<String>? deletedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (uid != null) 'uid': uid,
+      if (projectId != null) 'project_id': projectId,
+      if (notebookUid != null) 'notebook_uid': notebookUid,
+      if (name != null) 'name': name,
+      if (linkType != null) 'link_type': linkType,
+      if (linkUid != null) 'link_uid': linkUid,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+    });
+  }
+
+  NotebookSectionsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? uid,
+    Value<int>? projectId,
+    Value<String>? notebookUid,
+    Value<String>? name,
+    Value<String?>? linkType,
+    Value<String?>? linkUid,
+    Value<int>? sortOrder,
+    Value<String?>? deletedAt,
+  }) {
+    return NotebookSectionsCompanion(
+      id: id ?? this.id,
+      uid: uid ?? this.uid,
+      projectId: projectId ?? this.projectId,
+      notebookUid: notebookUid ?? this.notebookUid,
+      name: name ?? this.name,
+      linkType: linkType ?? this.linkType,
+      linkUid: linkUid ?? this.linkUid,
+      sortOrder: sortOrder ?? this.sortOrder,
+      deletedAt: deletedAt ?? this.deletedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (uid.present) {
+      map['uid'] = Variable<String>(uid.value);
+    }
+    if (projectId.present) {
+      map['project_id'] = Variable<int>(projectId.value);
+    }
+    if (notebookUid.present) {
+      map['notebook_uid'] = Variable<String>(notebookUid.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (linkType.present) {
+      map['link_type'] = Variable<String>(linkType.value);
+    }
+    if (linkUid.present) {
+      map['link_uid'] = Variable<String>(linkUid.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<String>(deletedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotebookSectionsCompanion(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('notebookUid: $notebookUid, ')
+          ..write('name: $name, ')
+          ..write('linkType: $linkType, ')
+          ..write('linkUid: $linkUid, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $NotebookPagesTable extends NotebookPages
+    with TableInfo<$NotebookPagesTable, NotebookPageRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NotebookPagesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _uidMeta = const VerificationMeta('uid');
+  @override
+  late final GeneratedColumn<String> uid = GeneratedColumn<String>(
+    'uid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _projectIdMeta = const VerificationMeta(
+    'projectId',
+  );
+  @override
+  late final GeneratedColumn<int> projectId = GeneratedColumn<int>(
+    'project_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES projects (id)',
+    ),
+  );
+  static const VerificationMeta _notebookUidMeta = const VerificationMeta(
+    'notebookUid',
+  );
+  @override
+  late final GeneratedColumn<String> notebookUid = GeneratedColumn<String>(
+    'notebook_uid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sectionUidMeta = const VerificationMeta(
+    'sectionUid',
+  );
+  @override
+  late final GeneratedColumn<String> sectionUid = GeneratedColumn<String>(
+    'section_uid',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _aspectRatioMeta = const VerificationMeta(
+    'aspectRatio',
+  );
+  @override
+  late final GeneratedColumn<double> aspectRatio = GeneratedColumn<double>(
+    'aspect_ratio',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0.7072),
+  );
+  static const VerificationMeta _imagePathMeta = const VerificationMeta(
+    'imagePath',
+  );
+  @override
+  late final GeneratedColumn<String> imagePath = GeneratedColumn<String>(
+    'image_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _bodyTextMeta = const VerificationMeta(
+    'bodyText',
+  );
+  @override
+  late final GeneratedColumn<String> bodyText = GeneratedColumn<String>(
+    'body_text',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _linksJsonMeta = const VerificationMeta(
+    'linksJson',
+  );
+  @override
+  late final GeneratedColumn<String> linksJson = GeneratedColumn<String>(
+    'links_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _toCleanMeta = const VerificationMeta(
+    'toClean',
+  );
+  @override
+  late final GeneratedColumn<bool> toClean = GeneratedColumn<bool>(
+    'to_clean',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("to_clean" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _questionMeta = const VerificationMeta(
+    'question',
+  );
+  @override
+  late final GeneratedColumn<bool> question = GeneratedColumn<bool>(
+    'question',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("question" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<String> createdAt = GeneratedColumn<String>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<String> deletedAt = GeneratedColumn<String>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    uid,
+    projectId,
+    notebookUid,
+    sectionUid,
+    title,
+    aspectRatio,
+    imagePath,
+    bodyText,
+    linksJson,
+    toClean,
+    question,
+    sortOrder,
+    createdAt,
+    updatedAt,
+    deletedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'notebook_pages';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<NotebookPageRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('uid')) {
+      context.handle(
+        _uidMeta,
+        uid.isAcceptableOrUnknown(data['uid']!, _uidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_uidMeta);
+    }
+    if (data.containsKey('project_id')) {
+      context.handle(
+        _projectIdMeta,
+        projectId.isAcceptableOrUnknown(data['project_id']!, _projectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_projectIdMeta);
+    }
+    if (data.containsKey('notebook_uid')) {
+      context.handle(
+        _notebookUidMeta,
+        notebookUid.isAcceptableOrUnknown(
+          data['notebook_uid']!,
+          _notebookUidMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_notebookUidMeta);
+    }
+    if (data.containsKey('section_uid')) {
+      context.handle(
+        _sectionUidMeta,
+        sectionUid.isAcceptableOrUnknown(data['section_uid']!, _sectionUidMeta),
+      );
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    }
+    if (data.containsKey('aspect_ratio')) {
+      context.handle(
+        _aspectRatioMeta,
+        aspectRatio.isAcceptableOrUnknown(
+          data['aspect_ratio']!,
+          _aspectRatioMeta,
+        ),
+      );
+    }
+    if (data.containsKey('image_path')) {
+      context.handle(
+        _imagePathMeta,
+        imagePath.isAcceptableOrUnknown(data['image_path']!, _imagePathMeta),
+      );
+    }
+    if (data.containsKey('body_text')) {
+      context.handle(
+        _bodyTextMeta,
+        bodyText.isAcceptableOrUnknown(data['body_text']!, _bodyTextMeta),
+      );
+    }
+    if (data.containsKey('links_json')) {
+      context.handle(
+        _linksJsonMeta,
+        linksJson.isAcceptableOrUnknown(data['links_json']!, _linksJsonMeta),
+      );
+    }
+    if (data.containsKey('to_clean')) {
+      context.handle(
+        _toCleanMeta,
+        toClean.isAcceptableOrUnknown(data['to_clean']!, _toCleanMeta),
+      );
+    }
+    if (data.containsKey('question')) {
+      context.handle(
+        _questionMeta,
+        question.isAcceptableOrUnknown(data['question']!, _questionMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+  @override
+  NotebookPageRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NotebookPageRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      uid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}uid'],
+      )!,
+      projectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}project_id'],
+      )!,
+      notebookUid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notebook_uid'],
+      )!,
+      sectionUid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}section_uid'],
+      ),
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      aspectRatio: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}aspect_ratio'],
+      )!,
+      imagePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}image_path'],
+      ),
+      bodyText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}body_text'],
+      )!,
+      linksJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}links_json'],
+      )!,
+      toClean: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}to_clean'],
+      )!,
+      question: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}question'],
+      )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}deleted_at'],
+      ),
+    );
+  }
+
+  @override
+  $NotebookPagesTable createAlias(String alias) {
+    return $NotebookPagesTable(attachedDatabase, alias);
+  }
+}
+
+class NotebookPageRow extends DataClass implements Insertable<NotebookPageRow> {
+  final int id;
+  final String uid;
+  final int projectId;
+  final String notebookUid;
+  final String? sectionUid;
+  final String title;
+
+  /// Ancho / alto del papel.
+  final double aspectRatio;
+  final String? imagePath;
+
+  /// Lo escrito con el teclado en la página, para buscarlo.
+  final String bodyText;
+
+  /// Con qué está vinculada: `NotebookLink` en JSON.
+  final String linksJson;
+
+  /// Por pasar a limpio.
+  final bool toClean;
+
+  /// Tiene una duda por resolver.
+  final bool question;
+  final int sortOrder;
+  final String createdAt;
+
+  /// Cambia con cada guardado: dice a los demás equipos que hay dibujo nuevo.
+  final String updatedAt;
+  final String? deletedAt;
+  const NotebookPageRow({
+    required this.id,
+    required this.uid,
+    required this.projectId,
+    required this.notebookUid,
+    this.sectionUid,
+    required this.title,
+    required this.aspectRatio,
+    this.imagePath,
+    required this.bodyText,
+    required this.linksJson,
+    required this.toClean,
+    required this.question,
+    required this.sortOrder,
+    required this.createdAt,
+    required this.updatedAt,
+    this.deletedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['uid'] = Variable<String>(uid);
+    map['project_id'] = Variable<int>(projectId);
+    map['notebook_uid'] = Variable<String>(notebookUid);
+    if (!nullToAbsent || sectionUid != null) {
+      map['section_uid'] = Variable<String>(sectionUid);
+    }
+    map['title'] = Variable<String>(title);
+    map['aspect_ratio'] = Variable<double>(aspectRatio);
+    if (!nullToAbsent || imagePath != null) {
+      map['image_path'] = Variable<String>(imagePath);
+    }
+    map['body_text'] = Variable<String>(bodyText);
+    map['links_json'] = Variable<String>(linksJson);
+    map['to_clean'] = Variable<bool>(toClean);
+    map['question'] = Variable<bool>(question);
+    map['sort_order'] = Variable<int>(sortOrder);
+    map['created_at'] = Variable<String>(createdAt);
+    map['updated_at'] = Variable<String>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<String>(deletedAt);
+    }
+    return map;
+  }
+
+  NotebookPagesCompanion toCompanion(bool nullToAbsent) {
+    return NotebookPagesCompanion(
+      id: Value(id),
+      uid: Value(uid),
+      projectId: Value(projectId),
+      notebookUid: Value(notebookUid),
+      sectionUid: sectionUid == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sectionUid),
+      title: Value(title),
+      aspectRatio: Value(aspectRatio),
+      imagePath: imagePath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imagePath),
+      bodyText: Value(bodyText),
+      linksJson: Value(linksJson),
+      toClean: Value(toClean),
+      question: Value(question),
+      sortOrder: Value(sortOrder),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+    );
+  }
+
+  factory NotebookPageRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NotebookPageRow(
+      id: serializer.fromJson<int>(json['id']),
+      uid: serializer.fromJson<String>(json['uid']),
+      projectId: serializer.fromJson<int>(json['projectId']),
+      notebookUid: serializer.fromJson<String>(json['notebookUid']),
+      sectionUid: serializer.fromJson<String?>(json['sectionUid']),
+      title: serializer.fromJson<String>(json['title']),
+      aspectRatio: serializer.fromJson<double>(json['aspectRatio']),
+      imagePath: serializer.fromJson<String?>(json['imagePath']),
+      bodyText: serializer.fromJson<String>(json['bodyText']),
+      linksJson: serializer.fromJson<String>(json['linksJson']),
+      toClean: serializer.fromJson<bool>(json['toClean']),
+      question: serializer.fromJson<bool>(json['question']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      createdAt: serializer.fromJson<String>(json['createdAt']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      deletedAt: serializer.fromJson<String?>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'uid': serializer.toJson<String>(uid),
+      'projectId': serializer.toJson<int>(projectId),
+      'notebookUid': serializer.toJson<String>(notebookUid),
+      'sectionUid': serializer.toJson<String?>(sectionUid),
+      'title': serializer.toJson<String>(title),
+      'aspectRatio': serializer.toJson<double>(aspectRatio),
+      'imagePath': serializer.toJson<String?>(imagePath),
+      'bodyText': serializer.toJson<String>(bodyText),
+      'linksJson': serializer.toJson<String>(linksJson),
+      'toClean': serializer.toJson<bool>(toClean),
+      'question': serializer.toJson<bool>(question),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'createdAt': serializer.toJson<String>(createdAt),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'deletedAt': serializer.toJson<String?>(deletedAt),
+    };
+  }
+
+  NotebookPageRow copyWith({
+    int? id,
+    String? uid,
+    int? projectId,
+    String? notebookUid,
+    Value<String?> sectionUid = const Value.absent(),
+    String? title,
+    double? aspectRatio,
+    Value<String?> imagePath = const Value.absent(),
+    String? bodyText,
+    String? linksJson,
+    bool? toClean,
+    bool? question,
+    int? sortOrder,
+    String? createdAt,
+    String? updatedAt,
+    Value<String?> deletedAt = const Value.absent(),
+  }) => NotebookPageRow(
+    id: id ?? this.id,
+    uid: uid ?? this.uid,
+    projectId: projectId ?? this.projectId,
+    notebookUid: notebookUid ?? this.notebookUid,
+    sectionUid: sectionUid.present ? sectionUid.value : this.sectionUid,
+    title: title ?? this.title,
+    aspectRatio: aspectRatio ?? this.aspectRatio,
+    imagePath: imagePath.present ? imagePath.value : this.imagePath,
+    bodyText: bodyText ?? this.bodyText,
+    linksJson: linksJson ?? this.linksJson,
+    toClean: toClean ?? this.toClean,
+    question: question ?? this.question,
+    sortOrder: sortOrder ?? this.sortOrder,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+  );
+  NotebookPageRow copyWithCompanion(NotebookPagesCompanion data) {
+    return NotebookPageRow(
+      id: data.id.present ? data.id.value : this.id,
+      uid: data.uid.present ? data.uid.value : this.uid,
+      projectId: data.projectId.present ? data.projectId.value : this.projectId,
+      notebookUid: data.notebookUid.present
+          ? data.notebookUid.value
+          : this.notebookUid,
+      sectionUid: data.sectionUid.present
+          ? data.sectionUid.value
+          : this.sectionUid,
+      title: data.title.present ? data.title.value : this.title,
+      aspectRatio: data.aspectRatio.present
+          ? data.aspectRatio.value
+          : this.aspectRatio,
+      imagePath: data.imagePath.present ? data.imagePath.value : this.imagePath,
+      bodyText: data.bodyText.present ? data.bodyText.value : this.bodyText,
+      linksJson: data.linksJson.present ? data.linksJson.value : this.linksJson,
+      toClean: data.toClean.present ? data.toClean.value : this.toClean,
+      question: data.question.present ? data.question.value : this.question,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotebookPageRow(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('notebookUid: $notebookUid, ')
+          ..write('sectionUid: $sectionUid, ')
+          ..write('title: $title, ')
+          ..write('aspectRatio: $aspectRatio, ')
+          ..write('imagePath: $imagePath, ')
+          ..write('bodyText: $bodyText, ')
+          ..write('linksJson: $linksJson, ')
+          ..write('toClean: $toClean, ')
+          ..write('question: $question, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    uid,
+    projectId,
+    notebookUid,
+    sectionUid,
+    title,
+    aspectRatio,
+    imagePath,
+    bodyText,
+    linksJson,
+    toClean,
+    question,
+    sortOrder,
+    createdAt,
+    updatedAt,
+    deletedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NotebookPageRow &&
+          other.id == this.id &&
+          other.uid == this.uid &&
+          other.projectId == this.projectId &&
+          other.notebookUid == this.notebookUid &&
+          other.sectionUid == this.sectionUid &&
+          other.title == this.title &&
+          other.aspectRatio == this.aspectRatio &&
+          other.imagePath == this.imagePath &&
+          other.bodyText == this.bodyText &&
+          other.linksJson == this.linksJson &&
+          other.toClean == this.toClean &&
+          other.question == this.question &&
+          other.sortOrder == this.sortOrder &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt);
+}
+
+class NotebookPagesCompanion extends UpdateCompanion<NotebookPageRow> {
+  final Value<int> id;
+  final Value<String> uid;
+  final Value<int> projectId;
+  final Value<String> notebookUid;
+  final Value<String?> sectionUid;
+  final Value<String> title;
+  final Value<double> aspectRatio;
+  final Value<String?> imagePath;
+  final Value<String> bodyText;
+  final Value<String> linksJson;
+  final Value<bool> toClean;
+  final Value<bool> question;
+  final Value<int> sortOrder;
+  final Value<String> createdAt;
+  final Value<String> updatedAt;
+  final Value<String?> deletedAt;
+  const NotebookPagesCompanion({
+    this.id = const Value.absent(),
+    this.uid = const Value.absent(),
+    this.projectId = const Value.absent(),
+    this.notebookUid = const Value.absent(),
+    this.sectionUid = const Value.absent(),
+    this.title = const Value.absent(),
+    this.aspectRatio = const Value.absent(),
+    this.imagePath = const Value.absent(),
+    this.bodyText = const Value.absent(),
+    this.linksJson = const Value.absent(),
+    this.toClean = const Value.absent(),
+    this.question = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+  });
+  NotebookPagesCompanion.insert({
+    this.id = const Value.absent(),
+    required String uid,
+    required int projectId,
+    required String notebookUid,
+    this.sectionUid = const Value.absent(),
+    this.title = const Value.absent(),
+    this.aspectRatio = const Value.absent(),
+    this.imagePath = const Value.absent(),
+    this.bodyText = const Value.absent(),
+    this.linksJson = const Value.absent(),
+    this.toClean = const Value.absent(),
+    this.question = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    required String createdAt,
+    required String updatedAt,
+    this.deletedAt = const Value.absent(),
+  }) : uid = Value(uid),
+       projectId = Value(projectId),
+       notebookUid = Value(notebookUid),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<NotebookPageRow> custom({
+    Expression<int>? id,
+    Expression<String>? uid,
+    Expression<int>? projectId,
+    Expression<String>? notebookUid,
+    Expression<String>? sectionUid,
+    Expression<String>? title,
+    Expression<double>? aspectRatio,
+    Expression<String>? imagePath,
+    Expression<String>? bodyText,
+    Expression<String>? linksJson,
+    Expression<bool>? toClean,
+    Expression<bool>? question,
+    Expression<int>? sortOrder,
+    Expression<String>? createdAt,
+    Expression<String>? updatedAt,
+    Expression<String>? deletedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (uid != null) 'uid': uid,
+      if (projectId != null) 'project_id': projectId,
+      if (notebookUid != null) 'notebook_uid': notebookUid,
+      if (sectionUid != null) 'section_uid': sectionUid,
+      if (title != null) 'title': title,
+      if (aspectRatio != null) 'aspect_ratio': aspectRatio,
+      if (imagePath != null) 'image_path': imagePath,
+      if (bodyText != null) 'body_text': bodyText,
+      if (linksJson != null) 'links_json': linksJson,
+      if (toClean != null) 'to_clean': toClean,
+      if (question != null) 'question': question,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+    });
+  }
+
+  NotebookPagesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? uid,
+    Value<int>? projectId,
+    Value<String>? notebookUid,
+    Value<String?>? sectionUid,
+    Value<String>? title,
+    Value<double>? aspectRatio,
+    Value<String?>? imagePath,
+    Value<String>? bodyText,
+    Value<String>? linksJson,
+    Value<bool>? toClean,
+    Value<bool>? question,
+    Value<int>? sortOrder,
+    Value<String>? createdAt,
+    Value<String>? updatedAt,
+    Value<String?>? deletedAt,
+  }) {
+    return NotebookPagesCompanion(
+      id: id ?? this.id,
+      uid: uid ?? this.uid,
+      projectId: projectId ?? this.projectId,
+      notebookUid: notebookUid ?? this.notebookUid,
+      sectionUid: sectionUid ?? this.sectionUid,
+      title: title ?? this.title,
+      aspectRatio: aspectRatio ?? this.aspectRatio,
+      imagePath: imagePath ?? this.imagePath,
+      bodyText: bodyText ?? this.bodyText,
+      linksJson: linksJson ?? this.linksJson,
+      toClean: toClean ?? this.toClean,
+      question: question ?? this.question,
+      sortOrder: sortOrder ?? this.sortOrder,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (uid.present) {
+      map['uid'] = Variable<String>(uid.value);
+    }
+    if (projectId.present) {
+      map['project_id'] = Variable<int>(projectId.value);
+    }
+    if (notebookUid.present) {
+      map['notebook_uid'] = Variable<String>(notebookUid.value);
+    }
+    if (sectionUid.present) {
+      map['section_uid'] = Variable<String>(sectionUid.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (aspectRatio.present) {
+      map['aspect_ratio'] = Variable<double>(aspectRatio.value);
+    }
+    if (imagePath.present) {
+      map['image_path'] = Variable<String>(imagePath.value);
+    }
+    if (bodyText.present) {
+      map['body_text'] = Variable<String>(bodyText.value);
+    }
+    if (linksJson.present) {
+      map['links_json'] = Variable<String>(linksJson.value);
+    }
+    if (toClean.present) {
+      map['to_clean'] = Variable<bool>(toClean.value);
+    }
+    if (question.present) {
+      map['question'] = Variable<bool>(question.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<String>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<String>(deletedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotebookPagesCompanion(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('notebookUid: $notebookUid, ')
+          ..write('sectionUid: $sectionUid, ')
+          ..write('title: $title, ')
+          ..write('aspectRatio: $aspectRatio, ')
+          ..write('imagePath: $imagePath, ')
+          ..write('bodyText: $bodyText, ')
+          ..write('linksJson: $linksJson, ')
+          ..write('toClean: $toClean, ')
+          ..write('question: $question, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $NotebookImagesTable extends NotebookImages
+    with TableInfo<$NotebookImagesTable, NotebookImageRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NotebookImagesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _uidMeta = const VerificationMeta('uid');
+  @override
+  late final GeneratedColumn<String> uid = GeneratedColumn<String>(
+    'uid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _projectIdMeta = const VerificationMeta(
+    'projectId',
+  );
+  @override
+  late final GeneratedColumn<int> projectId = GeneratedColumn<int>(
+    'project_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES projects (id)',
+    ),
+  );
+  static const VerificationMeta _ownerUidMeta = const VerificationMeta(
+    'ownerUid',
+  );
+  @override
+  late final GeneratedColumn<String> ownerUid = GeneratedColumn<String>(
+    'owner_uid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pathMeta = const VerificationMeta('path');
+  @override
+  late final GeneratedColumn<String> path = GeneratedColumn<String>(
+    'path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<String> deletedAt = GeneratedColumn<String>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    uid,
+    projectId,
+    ownerUid,
+    path,
+    source,
+    deletedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'notebook_images';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<NotebookImageRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('uid')) {
+      context.handle(
+        _uidMeta,
+        uid.isAcceptableOrUnknown(data['uid']!, _uidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_uidMeta);
+    }
+    if (data.containsKey('project_id')) {
+      context.handle(
+        _projectIdMeta,
+        projectId.isAcceptableOrUnknown(data['project_id']!, _projectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_projectIdMeta);
+    }
+    if (data.containsKey('owner_uid')) {
+      context.handle(
+        _ownerUidMeta,
+        ownerUid.isAcceptableOrUnknown(data['owner_uid']!, _ownerUidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerUidMeta);
+    }
+    if (data.containsKey('path')) {
+      context.handle(
+        _pathMeta,
+        path.isAcceptableOrUnknown(data['path']!, _pathMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pathMeta);
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+  @override
+  NotebookImageRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NotebookImageRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      uid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}uid'],
+      )!,
+      projectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}project_id'],
+      )!,
+      ownerUid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_uid'],
+      )!,
+      path: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}path'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      ),
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}deleted_at'],
+      ),
+    );
+  }
+
+  @override
+  $NotebookImagesTable createAlias(String alias) {
+    return $NotebookImagesTable(attachedDatabase, alias);
+  }
+}
+
+class NotebookImageRow extends DataClass
+    implements Insertable<NotebookImageRow> {
+  final int id;
+  final String uid;
+  final int projectId;
+
+  /// uid de la página, o `sketch:<uid>` de un boceto a mano.
+  final String ownerUid;
+  final String path;
+  final String? source;
+  final String? deletedAt;
+  const NotebookImageRow({
+    required this.id,
+    required this.uid,
+    required this.projectId,
+    required this.ownerUid,
+    required this.path,
+    this.source,
+    this.deletedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['uid'] = Variable<String>(uid);
+    map['project_id'] = Variable<int>(projectId);
+    map['owner_uid'] = Variable<String>(ownerUid);
+    map['path'] = Variable<String>(path);
+    if (!nullToAbsent || source != null) {
+      map['source'] = Variable<String>(source);
+    }
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<String>(deletedAt);
+    }
+    return map;
+  }
+
+  NotebookImagesCompanion toCompanion(bool nullToAbsent) {
+    return NotebookImagesCompanion(
+      id: Value(id),
+      uid: Value(uid),
+      projectId: Value(projectId),
+      ownerUid: Value(ownerUid),
+      path: Value(path),
+      source: source == null && nullToAbsent
+          ? const Value.absent()
+          : Value(source),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+    );
+  }
+
+  factory NotebookImageRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NotebookImageRow(
+      id: serializer.fromJson<int>(json['id']),
+      uid: serializer.fromJson<String>(json['uid']),
+      projectId: serializer.fromJson<int>(json['projectId']),
+      ownerUid: serializer.fromJson<String>(json['ownerUid']),
+      path: serializer.fromJson<String>(json['path']),
+      source: serializer.fromJson<String?>(json['source']),
+      deletedAt: serializer.fromJson<String?>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'uid': serializer.toJson<String>(uid),
+      'projectId': serializer.toJson<int>(projectId),
+      'ownerUid': serializer.toJson<String>(ownerUid),
+      'path': serializer.toJson<String>(path),
+      'source': serializer.toJson<String?>(source),
+      'deletedAt': serializer.toJson<String?>(deletedAt),
+    };
+  }
+
+  NotebookImageRow copyWith({
+    int? id,
+    String? uid,
+    int? projectId,
+    String? ownerUid,
+    String? path,
+    Value<String?> source = const Value.absent(),
+    Value<String?> deletedAt = const Value.absent(),
+  }) => NotebookImageRow(
+    id: id ?? this.id,
+    uid: uid ?? this.uid,
+    projectId: projectId ?? this.projectId,
+    ownerUid: ownerUid ?? this.ownerUid,
+    path: path ?? this.path,
+    source: source.present ? source.value : this.source,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+  );
+  NotebookImageRow copyWithCompanion(NotebookImagesCompanion data) {
+    return NotebookImageRow(
+      id: data.id.present ? data.id.value : this.id,
+      uid: data.uid.present ? data.uid.value : this.uid,
+      projectId: data.projectId.present ? data.projectId.value : this.projectId,
+      ownerUid: data.ownerUid.present ? data.ownerUid.value : this.ownerUid,
+      path: data.path.present ? data.path.value : this.path,
+      source: data.source.present ? data.source.value : this.source,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotebookImageRow(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('ownerUid: $ownerUid, ')
+          ..write('path: $path, ')
+          ..write('source: $source, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, uid, projectId, ownerUid, path, source, deletedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NotebookImageRow &&
+          other.id == this.id &&
+          other.uid == this.uid &&
+          other.projectId == this.projectId &&
+          other.ownerUid == this.ownerUid &&
+          other.path == this.path &&
+          other.source == this.source &&
+          other.deletedAt == this.deletedAt);
+}
+
+class NotebookImagesCompanion extends UpdateCompanion<NotebookImageRow> {
+  final Value<int> id;
+  final Value<String> uid;
+  final Value<int> projectId;
+  final Value<String> ownerUid;
+  final Value<String> path;
+  final Value<String?> source;
+  final Value<String?> deletedAt;
+  const NotebookImagesCompanion({
+    this.id = const Value.absent(),
+    this.uid = const Value.absent(),
+    this.projectId = const Value.absent(),
+    this.ownerUid = const Value.absent(),
+    this.path = const Value.absent(),
+    this.source = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+  });
+  NotebookImagesCompanion.insert({
+    this.id = const Value.absent(),
+    required String uid,
+    required int projectId,
+    required String ownerUid,
+    required String path,
+    this.source = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+  }) : uid = Value(uid),
+       projectId = Value(projectId),
+       ownerUid = Value(ownerUid),
+       path = Value(path);
+  static Insertable<NotebookImageRow> custom({
+    Expression<int>? id,
+    Expression<String>? uid,
+    Expression<int>? projectId,
+    Expression<String>? ownerUid,
+    Expression<String>? path,
+    Expression<String>? source,
+    Expression<String>? deletedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (uid != null) 'uid': uid,
+      if (projectId != null) 'project_id': projectId,
+      if (ownerUid != null) 'owner_uid': ownerUid,
+      if (path != null) 'path': path,
+      if (source != null) 'source': source,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+    });
+  }
+
+  NotebookImagesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? uid,
+    Value<int>? projectId,
+    Value<String>? ownerUid,
+    Value<String>? path,
+    Value<String?>? source,
+    Value<String?>? deletedAt,
+  }) {
+    return NotebookImagesCompanion(
+      id: id ?? this.id,
+      uid: uid ?? this.uid,
+      projectId: projectId ?? this.projectId,
+      ownerUid: ownerUid ?? this.ownerUid,
+      path: path ?? this.path,
+      source: source ?? this.source,
+      deletedAt: deletedAt ?? this.deletedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (uid.present) {
+      map['uid'] = Variable<String>(uid.value);
+    }
+    if (projectId.present) {
+      map['project_id'] = Variable<int>(projectId.value);
+    }
+    if (ownerUid.present) {
+      map['owner_uid'] = Variable<String>(ownerUid.value);
+    }
+    if (path.present) {
+      map['path'] = Variable<String>(path.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<String>(deletedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotebookImagesCompanion(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('ownerUid: $ownerUid, ')
+          ..write('path: $path, ')
+          ..write('source: $source, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -42893,6 +45372,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $RentalItemsTable rentalItems = $RentalItemsTable(this);
   late final $MaterialItemsTable materialItems = $MaterialItemsTable(this);
   late final $RigPlansTable rigPlans = $RigPlansTable(this);
+  late final $NotebooksTable notebooks = $NotebooksTable(this);
+  late final $NotebookSectionsTable notebookSections = $NotebookSectionsTable(
+    this,
+  );
+  late final $NotebookPagesTable notebookPages = $NotebookPagesTable(this);
+  late final $NotebookImagesTable notebookImages = $NotebookImagesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -42949,6 +45434,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     rentalItems,
     materialItems,
     rigPlans,
+    notebooks,
+    notebookSections,
+    notebookPages,
+    notebookImages,
   ];
 }
 
@@ -43834,6 +46323,86 @@ final class $$ProjectsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$NotebooksTable, List<NotebookRow>>
+  _notebooksRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.notebooks,
+    aliasName: $_aliasNameGenerator(db.projects.id, db.notebooks.projectId),
+  );
+
+  $$NotebooksTableProcessedTableManager get notebooksRefs {
+    final manager = $$NotebooksTableTableManager(
+      $_db,
+      $_db.notebooks,
+    ).filter((f) => f.projectId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_notebooksRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$NotebookSectionsTable, List<NotebookSectionRow>>
+  _notebookSectionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.notebookSections,
+    aliasName: $_aliasNameGenerator(
+      db.projects.id,
+      db.notebookSections.projectId,
+    ),
+  );
+
+  $$NotebookSectionsTableProcessedTableManager get notebookSectionsRefs {
+    final manager = $$NotebookSectionsTableTableManager(
+      $_db,
+      $_db.notebookSections,
+    ).filter((f) => f.projectId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _notebookSectionsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$NotebookPagesTable, List<NotebookPageRow>>
+  _notebookPagesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.notebookPages,
+    aliasName: $_aliasNameGenerator(db.projects.id, db.notebookPages.projectId),
+  );
+
+  $$NotebookPagesTableProcessedTableManager get notebookPagesRefs {
+    final manager = $$NotebookPagesTableTableManager(
+      $_db,
+      $_db.notebookPages,
+    ).filter((f) => f.projectId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_notebookPagesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$NotebookImagesTable, List<NotebookImageRow>>
+  _notebookImagesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.notebookImages,
+    aliasName: $_aliasNameGenerator(
+      db.projects.id,
+      db.notebookImages.projectId,
+    ),
+  );
+
+  $$NotebookImagesTableProcessedTableManager get notebookImagesRefs {
+    final manager = $$NotebookImagesTableTableManager(
+      $_db,
+      $_db.notebookImages,
+    ).filter((f) => f.projectId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_notebookImagesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$ProjectsTableFilterComposer
@@ -44631,6 +47200,106 @@ class $$ProjectsTableFilterComposer
           }) => $$RigPlansTableFilterComposer(
             $db: $db,
             $table: $db.rigPlans,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> notebooksRefs(
+    Expression<bool> Function($$NotebooksTableFilterComposer f) f,
+  ) {
+    final $$NotebooksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableFilterComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> notebookSectionsRefs(
+    Expression<bool> Function($$NotebookSectionsTableFilterComposer f) f,
+  ) {
+    final $$NotebookSectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.notebookSections,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebookSectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.notebookSections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> notebookPagesRefs(
+    Expression<bool> Function($$NotebookPagesTableFilterComposer f) f,
+  ) {
+    final $$NotebookPagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.notebookPages,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebookPagesTableFilterComposer(
+            $db: $db,
+            $table: $db.notebookPages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> notebookImagesRefs(
+    Expression<bool> Function($$NotebookImagesTableFilterComposer f) f,
+  ) {
+    final $$NotebookImagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.notebookImages,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebookImagesTableFilterComposer(
+            $db: $db,
+            $table: $db.notebookImages,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -45605,6 +48274,106 @@ class $$ProjectsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> notebooksRefs<T extends Object>(
+    Expression<T> Function($$NotebooksTableAnnotationComposer a) f,
+  ) {
+    final $$NotebooksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.notebooks,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebooksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.notebooks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> notebookSectionsRefs<T extends Object>(
+    Expression<T> Function($$NotebookSectionsTableAnnotationComposer a) f,
+  ) {
+    final $$NotebookSectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.notebookSections,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebookSectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.notebookSections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> notebookPagesRefs<T extends Object>(
+    Expression<T> Function($$NotebookPagesTableAnnotationComposer a) f,
+  ) {
+    final $$NotebookPagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.notebookPages,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebookPagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.notebookPages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> notebookImagesRefs<T extends Object>(
+    Expression<T> Function($$NotebookImagesTableAnnotationComposer a) f,
+  ) {
+    final $$NotebookImagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.notebookImages,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotebookImagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.notebookImages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ProjectsTableTableManager
@@ -45647,6 +48416,10 @@ class $$ProjectsTableTableManager
             bool rentalItemsRefs,
             bool materialItemsRefs,
             bool rigPlansRefs,
+            bool notebooksRefs,
+            bool notebookSectionsRefs,
+            bool notebookPagesRefs,
+            bool notebookImagesRefs,
           })
         > {
   $$ProjectsTableTableManager(_$AppDatabase db, $ProjectsTable table)
@@ -45824,6 +48597,10 @@ class $$ProjectsTableTableManager
                 rentalItemsRefs = false,
                 materialItemsRefs = false,
                 rigPlansRefs = false,
+                notebooksRefs = false,
+                notebookSectionsRefs = false,
+                notebookPagesRefs = false,
+                notebookImagesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -45854,6 +48631,10 @@ class $$ProjectsTableTableManager
                     if (rentalItemsRefs) db.rentalItems,
                     if (materialItemsRefs) db.materialItems,
                     if (rigPlansRefs) db.rigPlans,
+                    if (notebooksRefs) db.notebooks,
+                    if (notebookSectionsRefs) db.notebookSections,
+                    if (notebookPagesRefs) db.notebookPages,
+                    if (notebookImagesRefs) db.notebookImages,
                   ],
                   addJoins:
                       <
@@ -46414,6 +49195,90 @@ class $$ProjectsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (notebooksRefs)
+                        await $_getPrefetchedData<
+                          Project,
+                          $ProjectsTable,
+                          NotebookRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProjectsTableReferences
+                              ._notebooksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProjectsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).notebooksRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.projectId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (notebookSectionsRefs)
+                        await $_getPrefetchedData<
+                          Project,
+                          $ProjectsTable,
+                          NotebookSectionRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProjectsTableReferences
+                              ._notebookSectionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProjectsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).notebookSectionsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.projectId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (notebookPagesRefs)
+                        await $_getPrefetchedData<
+                          Project,
+                          $ProjectsTable,
+                          NotebookPageRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProjectsTableReferences
+                              ._notebookPagesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProjectsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).notebookPagesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.projectId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (notebookImagesRefs)
+                        await $_getPrefetchedData<
+                          Project,
+                          $ProjectsTable,
+                          NotebookImageRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProjectsTableReferences
+                              ._notebookImagesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProjectsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).notebookImagesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.projectId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -46461,6 +49326,10 @@ typedef $$ProjectsTableProcessedTableManager =
         bool rentalItemsRefs,
         bool materialItemsRefs,
         bool rigPlansRefs,
+        bool notebooksRefs,
+        bool notebookSectionsRefs,
+        bool notebookPagesRefs,
+        bool notebookImagesRefs,
       })
     >;
 typedef $$LocationSitesTableCreateCompanionBuilder =
@@ -77681,6 +80550,1691 @@ typedef $$RigPlansTableProcessedTableManager =
       RigPlanRow,
       PrefetchHooks Function({bool projectId})
     >;
+typedef $$NotebooksTableCreateCompanionBuilder =
+    NotebooksCompanion Function({
+      Value<int> id,
+      required String uid,
+      required int projectId,
+      required String area,
+      Value<String?> siteUid,
+      required String name,
+      Value<int?> colorArgb,
+      Value<int> sortOrder,
+      Value<String?> deletedAt,
+    });
+typedef $$NotebooksTableUpdateCompanionBuilder =
+    NotebooksCompanion Function({
+      Value<int> id,
+      Value<String> uid,
+      Value<int> projectId,
+      Value<String> area,
+      Value<String?> siteUid,
+      Value<String> name,
+      Value<int?> colorArgb,
+      Value<int> sortOrder,
+      Value<String?> deletedAt,
+    });
+
+final class $$NotebooksTableReferences
+    extends BaseReferences<_$AppDatabase, $NotebooksTable, NotebookRow> {
+  $$NotebooksTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ProjectsTable _projectIdTable(_$AppDatabase db) =>
+      db.projects.createAlias(
+        $_aliasNameGenerator(db.notebooks.projectId, db.projects.id),
+      );
+
+  $$ProjectsTableProcessedTableManager get projectId {
+    final $_column = $_itemColumn<int>('project_id')!;
+
+    final manager = $$ProjectsTableTableManager(
+      $_db,
+      $_db.projects,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_projectIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$NotebooksTableFilterComposer
+    extends Composer<_$AppDatabase, $NotebooksTable> {
+  $$NotebooksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get area => $composableBuilder(
+    column: $table.area,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get siteUid => $composableBuilder(
+    column: $table.siteUid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get colorArgb => $composableBuilder(
+    column: $table.colorArgb,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProjectsTableFilterComposer get projectId {
+    final $$ProjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotebooksTableOrderingComposer
+    extends Composer<_$AppDatabase, $NotebooksTable> {
+  $$NotebooksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get area => $composableBuilder(
+    column: $table.area,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get siteUid => $composableBuilder(
+    column: $table.siteUid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get colorArgb => $composableBuilder(
+    column: $table.colorArgb,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProjectsTableOrderingComposer get projectId {
+    final $$ProjectsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableOrderingComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotebooksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $NotebooksTable> {
+  $$NotebooksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get uid =>
+      $composableBuilder(column: $table.uid, builder: (column) => column);
+
+  GeneratedColumn<String> get area =>
+      $composableBuilder(column: $table.area, builder: (column) => column);
+
+  GeneratedColumn<String> get siteUid =>
+      $composableBuilder(column: $table.siteUid, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<int> get colorArgb =>
+      $composableBuilder(column: $table.colorArgb, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  $$ProjectsTableAnnotationComposer get projectId {
+    final $$ProjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotebooksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $NotebooksTable,
+          NotebookRow,
+          $$NotebooksTableFilterComposer,
+          $$NotebooksTableOrderingComposer,
+          $$NotebooksTableAnnotationComposer,
+          $$NotebooksTableCreateCompanionBuilder,
+          $$NotebooksTableUpdateCompanionBuilder,
+          (NotebookRow, $$NotebooksTableReferences),
+          NotebookRow,
+          PrefetchHooks Function({bool projectId})
+        > {
+  $$NotebooksTableTableManager(_$AppDatabase db, $NotebooksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$NotebooksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$NotebooksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$NotebooksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> uid = const Value.absent(),
+                Value<int> projectId = const Value.absent(),
+                Value<String> area = const Value.absent(),
+                Value<String?> siteUid = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<int?> colorArgb = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> deletedAt = const Value.absent(),
+              }) => NotebooksCompanion(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                area: area,
+                siteUid: siteUid,
+                name: name,
+                colorArgb: colorArgb,
+                sortOrder: sortOrder,
+                deletedAt: deletedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String uid,
+                required int projectId,
+                required String area,
+                Value<String?> siteUid = const Value.absent(),
+                required String name,
+                Value<int?> colorArgb = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> deletedAt = const Value.absent(),
+              }) => NotebooksCompanion.insert(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                area: area,
+                siteUid: siteUid,
+                name: name,
+                colorArgb: colorArgb,
+                sortOrder: sortOrder,
+                deletedAt: deletedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$NotebooksTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({projectId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (projectId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.projectId,
+                                referencedTable: $$NotebooksTableReferences
+                                    ._projectIdTable(db),
+                                referencedColumn: $$NotebooksTableReferences
+                                    ._projectIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$NotebooksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $NotebooksTable,
+      NotebookRow,
+      $$NotebooksTableFilterComposer,
+      $$NotebooksTableOrderingComposer,
+      $$NotebooksTableAnnotationComposer,
+      $$NotebooksTableCreateCompanionBuilder,
+      $$NotebooksTableUpdateCompanionBuilder,
+      (NotebookRow, $$NotebooksTableReferences),
+      NotebookRow,
+      PrefetchHooks Function({bool projectId})
+    >;
+typedef $$NotebookSectionsTableCreateCompanionBuilder =
+    NotebookSectionsCompanion Function({
+      Value<int> id,
+      required String uid,
+      required int projectId,
+      required String notebookUid,
+      required String name,
+      Value<String?> linkType,
+      Value<String?> linkUid,
+      Value<int> sortOrder,
+      Value<String?> deletedAt,
+    });
+typedef $$NotebookSectionsTableUpdateCompanionBuilder =
+    NotebookSectionsCompanion Function({
+      Value<int> id,
+      Value<String> uid,
+      Value<int> projectId,
+      Value<String> notebookUid,
+      Value<String> name,
+      Value<String?> linkType,
+      Value<String?> linkUid,
+      Value<int> sortOrder,
+      Value<String?> deletedAt,
+    });
+
+final class $$NotebookSectionsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $NotebookSectionsTable,
+          NotebookSectionRow
+        > {
+  $$NotebookSectionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ProjectsTable _projectIdTable(_$AppDatabase db) =>
+      db.projects.createAlias(
+        $_aliasNameGenerator(db.notebookSections.projectId, db.projects.id),
+      );
+
+  $$ProjectsTableProcessedTableManager get projectId {
+    final $_column = $_itemColumn<int>('project_id')!;
+
+    final manager = $$ProjectsTableTableManager(
+      $_db,
+      $_db.projects,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_projectIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$NotebookSectionsTableFilterComposer
+    extends Composer<_$AppDatabase, $NotebookSectionsTable> {
+  $$NotebookSectionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notebookUid => $composableBuilder(
+    column: $table.notebookUid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get linkType => $composableBuilder(
+    column: $table.linkType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get linkUid => $composableBuilder(
+    column: $table.linkUid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProjectsTableFilterComposer get projectId {
+    final $$ProjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotebookSectionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $NotebookSectionsTable> {
+  $$NotebookSectionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notebookUid => $composableBuilder(
+    column: $table.notebookUid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get linkType => $composableBuilder(
+    column: $table.linkType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get linkUid => $composableBuilder(
+    column: $table.linkUid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProjectsTableOrderingComposer get projectId {
+    final $$ProjectsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableOrderingComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotebookSectionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $NotebookSectionsTable> {
+  $$NotebookSectionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get uid =>
+      $composableBuilder(column: $table.uid, builder: (column) => column);
+
+  GeneratedColumn<String> get notebookUid => $composableBuilder(
+    column: $table.notebookUid,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get linkType =>
+      $composableBuilder(column: $table.linkType, builder: (column) => column);
+
+  GeneratedColumn<String> get linkUid =>
+      $composableBuilder(column: $table.linkUid, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  $$ProjectsTableAnnotationComposer get projectId {
+    final $$ProjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotebookSectionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $NotebookSectionsTable,
+          NotebookSectionRow,
+          $$NotebookSectionsTableFilterComposer,
+          $$NotebookSectionsTableOrderingComposer,
+          $$NotebookSectionsTableAnnotationComposer,
+          $$NotebookSectionsTableCreateCompanionBuilder,
+          $$NotebookSectionsTableUpdateCompanionBuilder,
+          (NotebookSectionRow, $$NotebookSectionsTableReferences),
+          NotebookSectionRow,
+          PrefetchHooks Function({bool projectId})
+        > {
+  $$NotebookSectionsTableTableManager(
+    _$AppDatabase db,
+    $NotebookSectionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$NotebookSectionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$NotebookSectionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$NotebookSectionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> uid = const Value.absent(),
+                Value<int> projectId = const Value.absent(),
+                Value<String> notebookUid = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> linkType = const Value.absent(),
+                Value<String?> linkUid = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> deletedAt = const Value.absent(),
+              }) => NotebookSectionsCompanion(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                notebookUid: notebookUid,
+                name: name,
+                linkType: linkType,
+                linkUid: linkUid,
+                sortOrder: sortOrder,
+                deletedAt: deletedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String uid,
+                required int projectId,
+                required String notebookUid,
+                required String name,
+                Value<String?> linkType = const Value.absent(),
+                Value<String?> linkUid = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String?> deletedAt = const Value.absent(),
+              }) => NotebookSectionsCompanion.insert(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                notebookUid: notebookUid,
+                name: name,
+                linkType: linkType,
+                linkUid: linkUid,
+                sortOrder: sortOrder,
+                deletedAt: deletedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$NotebookSectionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({projectId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (projectId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.projectId,
+                                referencedTable:
+                                    $$NotebookSectionsTableReferences
+                                        ._projectIdTable(db),
+                                referencedColumn:
+                                    $$NotebookSectionsTableReferences
+                                        ._projectIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$NotebookSectionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $NotebookSectionsTable,
+      NotebookSectionRow,
+      $$NotebookSectionsTableFilterComposer,
+      $$NotebookSectionsTableOrderingComposer,
+      $$NotebookSectionsTableAnnotationComposer,
+      $$NotebookSectionsTableCreateCompanionBuilder,
+      $$NotebookSectionsTableUpdateCompanionBuilder,
+      (NotebookSectionRow, $$NotebookSectionsTableReferences),
+      NotebookSectionRow,
+      PrefetchHooks Function({bool projectId})
+    >;
+typedef $$NotebookPagesTableCreateCompanionBuilder =
+    NotebookPagesCompanion Function({
+      Value<int> id,
+      required String uid,
+      required int projectId,
+      required String notebookUid,
+      Value<String?> sectionUid,
+      Value<String> title,
+      Value<double> aspectRatio,
+      Value<String?> imagePath,
+      Value<String> bodyText,
+      Value<String> linksJson,
+      Value<bool> toClean,
+      Value<bool> question,
+      Value<int> sortOrder,
+      required String createdAt,
+      required String updatedAt,
+      Value<String?> deletedAt,
+    });
+typedef $$NotebookPagesTableUpdateCompanionBuilder =
+    NotebookPagesCompanion Function({
+      Value<int> id,
+      Value<String> uid,
+      Value<int> projectId,
+      Value<String> notebookUid,
+      Value<String?> sectionUid,
+      Value<String> title,
+      Value<double> aspectRatio,
+      Value<String?> imagePath,
+      Value<String> bodyText,
+      Value<String> linksJson,
+      Value<bool> toClean,
+      Value<bool> question,
+      Value<int> sortOrder,
+      Value<String> createdAt,
+      Value<String> updatedAt,
+      Value<String?> deletedAt,
+    });
+
+final class $$NotebookPagesTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $NotebookPagesTable, NotebookPageRow> {
+  $$NotebookPagesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ProjectsTable _projectIdTable(_$AppDatabase db) =>
+      db.projects.createAlias(
+        $_aliasNameGenerator(db.notebookPages.projectId, db.projects.id),
+      );
+
+  $$ProjectsTableProcessedTableManager get projectId {
+    final $_column = $_itemColumn<int>('project_id')!;
+
+    final manager = $$ProjectsTableTableManager(
+      $_db,
+      $_db.projects,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_projectIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$NotebookPagesTableFilterComposer
+    extends Composer<_$AppDatabase, $NotebookPagesTable> {
+  $$NotebookPagesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notebookUid => $composableBuilder(
+    column: $table.notebookUid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sectionUid => $composableBuilder(
+    column: $table.sectionUid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get aspectRatio => $composableBuilder(
+    column: $table.aspectRatio,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get imagePath => $composableBuilder(
+    column: $table.imagePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bodyText => $composableBuilder(
+    column: $table.bodyText,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get linksJson => $composableBuilder(
+    column: $table.linksJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get toClean => $composableBuilder(
+    column: $table.toClean,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get question => $composableBuilder(
+    column: $table.question,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProjectsTableFilterComposer get projectId {
+    final $$ProjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotebookPagesTableOrderingComposer
+    extends Composer<_$AppDatabase, $NotebookPagesTable> {
+  $$NotebookPagesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notebookUid => $composableBuilder(
+    column: $table.notebookUid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sectionUid => $composableBuilder(
+    column: $table.sectionUid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get aspectRatio => $composableBuilder(
+    column: $table.aspectRatio,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get imagePath => $composableBuilder(
+    column: $table.imagePath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get bodyText => $composableBuilder(
+    column: $table.bodyText,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get linksJson => $composableBuilder(
+    column: $table.linksJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get toClean => $composableBuilder(
+    column: $table.toClean,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get question => $composableBuilder(
+    column: $table.question,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProjectsTableOrderingComposer get projectId {
+    final $$ProjectsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableOrderingComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotebookPagesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $NotebookPagesTable> {
+  $$NotebookPagesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get uid =>
+      $composableBuilder(column: $table.uid, builder: (column) => column);
+
+  GeneratedColumn<String> get notebookUid => $composableBuilder(
+    column: $table.notebookUid,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sectionUid => $composableBuilder(
+    column: $table.sectionUid,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<double> get aspectRatio => $composableBuilder(
+    column: $table.aspectRatio,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get imagePath =>
+      $composableBuilder(column: $table.imagePath, builder: (column) => column);
+
+  GeneratedColumn<String> get bodyText =>
+      $composableBuilder(column: $table.bodyText, builder: (column) => column);
+
+  GeneratedColumn<String> get linksJson =>
+      $composableBuilder(column: $table.linksJson, builder: (column) => column);
+
+  GeneratedColumn<bool> get toClean =>
+      $composableBuilder(column: $table.toClean, builder: (column) => column);
+
+  GeneratedColumn<bool> get question =>
+      $composableBuilder(column: $table.question, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  $$ProjectsTableAnnotationComposer get projectId {
+    final $$ProjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotebookPagesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $NotebookPagesTable,
+          NotebookPageRow,
+          $$NotebookPagesTableFilterComposer,
+          $$NotebookPagesTableOrderingComposer,
+          $$NotebookPagesTableAnnotationComposer,
+          $$NotebookPagesTableCreateCompanionBuilder,
+          $$NotebookPagesTableUpdateCompanionBuilder,
+          (NotebookPageRow, $$NotebookPagesTableReferences),
+          NotebookPageRow,
+          PrefetchHooks Function({bool projectId})
+        > {
+  $$NotebookPagesTableTableManager(_$AppDatabase db, $NotebookPagesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$NotebookPagesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$NotebookPagesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$NotebookPagesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> uid = const Value.absent(),
+                Value<int> projectId = const Value.absent(),
+                Value<String> notebookUid = const Value.absent(),
+                Value<String?> sectionUid = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<double> aspectRatio = const Value.absent(),
+                Value<String?> imagePath = const Value.absent(),
+                Value<String> bodyText = const Value.absent(),
+                Value<String> linksJson = const Value.absent(),
+                Value<bool> toClean = const Value.absent(),
+                Value<bool> question = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<String> createdAt = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<String?> deletedAt = const Value.absent(),
+              }) => NotebookPagesCompanion(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                notebookUid: notebookUid,
+                sectionUid: sectionUid,
+                title: title,
+                aspectRatio: aspectRatio,
+                imagePath: imagePath,
+                bodyText: bodyText,
+                linksJson: linksJson,
+                toClean: toClean,
+                question: question,
+                sortOrder: sortOrder,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String uid,
+                required int projectId,
+                required String notebookUid,
+                Value<String?> sectionUid = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<double> aspectRatio = const Value.absent(),
+                Value<String?> imagePath = const Value.absent(),
+                Value<String> bodyText = const Value.absent(),
+                Value<String> linksJson = const Value.absent(),
+                Value<bool> toClean = const Value.absent(),
+                Value<bool> question = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                required String createdAt,
+                required String updatedAt,
+                Value<String?> deletedAt = const Value.absent(),
+              }) => NotebookPagesCompanion.insert(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                notebookUid: notebookUid,
+                sectionUid: sectionUid,
+                title: title,
+                aspectRatio: aspectRatio,
+                imagePath: imagePath,
+                bodyText: bodyText,
+                linksJson: linksJson,
+                toClean: toClean,
+                question: question,
+                sortOrder: sortOrder,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$NotebookPagesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({projectId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (projectId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.projectId,
+                                referencedTable: $$NotebookPagesTableReferences
+                                    ._projectIdTable(db),
+                                referencedColumn: $$NotebookPagesTableReferences
+                                    ._projectIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$NotebookPagesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $NotebookPagesTable,
+      NotebookPageRow,
+      $$NotebookPagesTableFilterComposer,
+      $$NotebookPagesTableOrderingComposer,
+      $$NotebookPagesTableAnnotationComposer,
+      $$NotebookPagesTableCreateCompanionBuilder,
+      $$NotebookPagesTableUpdateCompanionBuilder,
+      (NotebookPageRow, $$NotebookPagesTableReferences),
+      NotebookPageRow,
+      PrefetchHooks Function({bool projectId})
+    >;
+typedef $$NotebookImagesTableCreateCompanionBuilder =
+    NotebookImagesCompanion Function({
+      Value<int> id,
+      required String uid,
+      required int projectId,
+      required String ownerUid,
+      required String path,
+      Value<String?> source,
+      Value<String?> deletedAt,
+    });
+typedef $$NotebookImagesTableUpdateCompanionBuilder =
+    NotebookImagesCompanion Function({
+      Value<int> id,
+      Value<String> uid,
+      Value<int> projectId,
+      Value<String> ownerUid,
+      Value<String> path,
+      Value<String?> source,
+      Value<String?> deletedAt,
+    });
+
+final class $$NotebookImagesTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $NotebookImagesTable, NotebookImageRow> {
+  $$NotebookImagesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ProjectsTable _projectIdTable(_$AppDatabase db) =>
+      db.projects.createAlias(
+        $_aliasNameGenerator(db.notebookImages.projectId, db.projects.id),
+      );
+
+  $$ProjectsTableProcessedTableManager get projectId {
+    final $_column = $_itemColumn<int>('project_id')!;
+
+    final manager = $$ProjectsTableTableManager(
+      $_db,
+      $_db.projects,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_projectIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$NotebookImagesTableFilterComposer
+    extends Composer<_$AppDatabase, $NotebookImagesTable> {
+  $$NotebookImagesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerUid => $composableBuilder(
+    column: $table.ownerUid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get path => $composableBuilder(
+    column: $table.path,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProjectsTableFilterComposer get projectId {
+    final $$ProjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotebookImagesTableOrderingComposer
+    extends Composer<_$AppDatabase, $NotebookImagesTable> {
+  $$NotebookImagesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ownerUid => $composableBuilder(
+    column: $table.ownerUid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get path => $composableBuilder(
+    column: $table.path,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProjectsTableOrderingComposer get projectId {
+    final $$ProjectsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableOrderingComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotebookImagesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $NotebookImagesTable> {
+  $$NotebookImagesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get uid =>
+      $composableBuilder(column: $table.uid, builder: (column) => column);
+
+  GeneratedColumn<String> get ownerUid =>
+      $composableBuilder(column: $table.ownerUid, builder: (column) => column);
+
+  GeneratedColumn<String> get path =>
+      $composableBuilder(column: $table.path, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  $$ProjectsTableAnnotationComposer get projectId {
+    final $$ProjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotebookImagesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $NotebookImagesTable,
+          NotebookImageRow,
+          $$NotebookImagesTableFilterComposer,
+          $$NotebookImagesTableOrderingComposer,
+          $$NotebookImagesTableAnnotationComposer,
+          $$NotebookImagesTableCreateCompanionBuilder,
+          $$NotebookImagesTableUpdateCompanionBuilder,
+          (NotebookImageRow, $$NotebookImagesTableReferences),
+          NotebookImageRow,
+          PrefetchHooks Function({bool projectId})
+        > {
+  $$NotebookImagesTableTableManager(
+    _$AppDatabase db,
+    $NotebookImagesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$NotebookImagesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$NotebookImagesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$NotebookImagesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> uid = const Value.absent(),
+                Value<int> projectId = const Value.absent(),
+                Value<String> ownerUid = const Value.absent(),
+                Value<String> path = const Value.absent(),
+                Value<String?> source = const Value.absent(),
+                Value<String?> deletedAt = const Value.absent(),
+              }) => NotebookImagesCompanion(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                ownerUid: ownerUid,
+                path: path,
+                source: source,
+                deletedAt: deletedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String uid,
+                required int projectId,
+                required String ownerUid,
+                required String path,
+                Value<String?> source = const Value.absent(),
+                Value<String?> deletedAt = const Value.absent(),
+              }) => NotebookImagesCompanion.insert(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                ownerUid: ownerUid,
+                path: path,
+                source: source,
+                deletedAt: deletedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$NotebookImagesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({projectId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (projectId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.projectId,
+                                referencedTable: $$NotebookImagesTableReferences
+                                    ._projectIdTable(db),
+                                referencedColumn:
+                                    $$NotebookImagesTableReferences
+                                        ._projectIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$NotebookImagesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $NotebookImagesTable,
+      NotebookImageRow,
+      $$NotebookImagesTableFilterComposer,
+      $$NotebookImagesTableOrderingComposer,
+      $$NotebookImagesTableAnnotationComposer,
+      $$NotebookImagesTableCreateCompanionBuilder,
+      $$NotebookImagesTableUpdateCompanionBuilder,
+      (NotebookImageRow, $$NotebookImagesTableReferences),
+      NotebookImageRow,
+      PrefetchHooks Function({bool projectId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -77803,4 +82357,12 @@ class $AppDatabaseManager {
       $$MaterialItemsTableTableManager(_db, _db.materialItems);
   $$RigPlansTableTableManager get rigPlans =>
       $$RigPlansTableTableManager(_db, _db.rigPlans);
+  $$NotebooksTableTableManager get notebooks =>
+      $$NotebooksTableTableManager(_db, _db.notebooks);
+  $$NotebookSectionsTableTableManager get notebookSections =>
+      $$NotebookSectionsTableTableManager(_db, _db.notebookSections);
+  $$NotebookPagesTableTableManager get notebookPages =>
+      $$NotebookPagesTableTableManager(_db, _db.notebookPages);
+  $$NotebookImagesTableTableManager get notebookImages =>
+      $$NotebookImagesTableTableManager(_db, _db.notebookImages);
 }

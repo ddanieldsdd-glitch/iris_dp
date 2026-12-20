@@ -27,7 +27,7 @@ abstract final class GoodNotesModuleType {
   static String label(String type) => switch (type) {
         guionTecnico => 'Guion técnico',
         plantaCamara => 'Planta de cámara',
-        ordenRodaje => 'Documentos para el rodaje',
+        ordenRodaje => 'Documentos',
         shootDocument => 'Documento de rodaje',
         lookBible => 'Look Bible',
         visualBible => 'Biblia Visual',

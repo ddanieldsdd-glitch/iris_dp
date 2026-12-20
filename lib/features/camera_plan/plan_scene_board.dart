@@ -30,6 +30,8 @@ import '../../shared/rich_text/script_markup.dart';
 import '../../shared/shot_images/shot_image_menu.dart';
 import 'plan_start_from.dart' show createSetupAsked;
 import 'project_focus.dart';
+import '../notebooks/notebook_entry.dart';
+import '../notebooks/notebook_links.dart';
 
 /// Tablero de una escena: sus planos repartidos por set y por esquema de
 /// luz. Cada plano es una tarjeta que se arrastra a la columna que toque.
@@ -373,6 +375,12 @@ class _PlanSceneBoardState extends ConsumerState<PlanSceneBoard> {
               onTap: () => widget.onOpen(PlanTarget.site(site.id, site.name)),
             ),
           ],
+          NotebookButton(
+            projectId: _scene.projectId,
+            place: notebookScenePlace(_scene),
+            links: [?notebookSceneLink(_scene)],
+            title: notebookSceneLabel(_scene),
+          ),
           IconButton(
             tooltip: site == null
                 ? 'Elegir la localización de la escena'

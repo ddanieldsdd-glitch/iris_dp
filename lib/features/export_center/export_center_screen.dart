@@ -26,6 +26,7 @@ import '../../shared/pdf_export/shooting_plan_day_sheet.dart' show PlanIndexPart
 import '../../shared/pdf_export/rig_sheet_pdf.dart';
 import '../camera_plan/plan_renderer.dart' show PlanExportView, PlanSheetView;
 import '../camera_plan/plan_view_picker.dart';
+import '../notebooks/notebook_export_screen.dart';
 import '../projects/project_card_actions.dart' show pickMoodboardCover;
 import '../shoot_documents/shoot_days_board.dart';
 import '../storyboard/shot_sheet_data.dart';
@@ -503,6 +504,21 @@ class _ExportCenterScreenState extends ConsumerState<ExportCenterScreen> {
               _DocumentPicker(
                 value: _options.document,
                 onChanged: (d) => _setOptions(_options.copyWith(document: d)),
+              ),
+              // No van por escenas ni jornadas: eligen sus hojas aparte.
+              ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                ),
+                leading: const Icon(Icons.auto_stories_outlined),
+                title: const Text('Cuadernos'),
+                subtitle: const Text('Elige las hojas y sácalas en PDF'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => NotebookExportScreen.open(
+                  context,
+                  projectId: widget.projectId,
+                ),
               ),
               _title(palette, 'Qué entra'),
               _scopeSelector(),
@@ -1451,7 +1467,10 @@ class _DocumentPicker extends StatelessWidget {
                 padding: const EdgeInsets.all(AppSpacing.sm),
                 child: Column(
                   children: [
-                    SizedBox(height: 54, child: glyph),
+                    SizedBox(
+                      height: 54,
+                      child: FittedBox(fit: BoxFit.scaleDown, child: glyph),
+                    ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
                       title,

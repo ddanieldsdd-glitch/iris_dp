@@ -58,6 +58,9 @@ abstract final class BundleChanges {
     'rentalReservations',
     'materialItems',
     'rigPlans',
+    'notebooks',
+    'notebookSections',
+    'notebookPages',
   ];
 
   /// Colecciones hijas que cuentan como un campo de su padre.
@@ -387,6 +390,12 @@ abstract final class BundleChanges {
         return 'Material ${rec['name'] ?? ''}'.trim();
       case 'rigPlans':
         return 'Montaje ${rec['name'] ?? ''}'.trim();
+      case 'notebooks':
+        return 'Cuaderno ${rec['name'] ?? ''}'.trim();
+      case 'notebookSections':
+        return 'Apartado ${rec['name'] ?? ''}'.trim();
+      case 'notebookPages':
+        return 'Página ${rec['title'] ?? ''}'.trim();
     }
     return rec['name'] as String?;
   }

@@ -87,6 +87,10 @@ abstract final class BundleMerge {
     'rentalItems',
     'materialItems',
     'rigPlans',
+    'notebooks',
+    'notebookSections',
+    'notebookPages',
+    'notebookImages',
   ];
 
   /// La clave propia de cada colección a la que otras apuntan.

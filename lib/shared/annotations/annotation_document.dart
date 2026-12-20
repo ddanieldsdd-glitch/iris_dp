@@ -492,6 +492,116 @@ class AnnotationNote {
   );
 }
 
+/// Rayado del papel de una página de cuaderno.
+enum AnnotationRuling { none, lines, grid, dots }
+
+/// Una imagen o un texto colocado en el folio: se mueve, se escala y se gira.
+/// Va sobre el papel y debajo de los trazos, para poder apuntar encima.
+class AnnotationBox {
+  final String id;
+
+  /// Referencia de la imagen (ver `AnnotationImageFiles`); nula en un texto.
+  final String? imageRef;
+  final String text;
+
+  /// Centro, en fracción del folio.
+  final double x;
+  final double y;
+
+  /// Ancho, en fracción del ancho del folio.
+  final double width;
+
+  /// Alto / ancho de la imagen. El alto de un texto sale de su contenido.
+  final double ratio;
+  final double rotation;
+
+  /// Fija al papel: no se coge al tocarla (para dibujar o hacer lazo encima).
+  final bool locked;
+
+  /// Cuerpo de letra, en fracción del ancho del folio.
+  final double fontSize;
+  final int colorArgb;
+
+  /// Fondo del texto (nota de color); nulo = sin fondo.
+  final int? fillArgb;
+
+  const AnnotationBox({
+    required this.id,
+    this.imageRef,
+    this.text = '',
+    this.x = 0.5,
+    this.y = 0.5,
+    this.width = 0.5,
+    this.ratio = 1,
+    this.rotation = 0,
+    this.locked = false,
+    this.fontSize = 0.022,
+    this.colorArgb = 0xFF1A1A1A,
+    this.fillArgb,
+  });
+
+  bool get isText => imageRef == null;
+
+  AnnotationBox copyWith({
+    String? id,
+    String? text,
+    double? x,
+    double? y,
+    double? width,
+    double? rotation,
+    bool? locked,
+    double? fontSize,
+    int? colorArgb,
+    int? fillArgb,
+    bool clearFill = false,
+  }) => AnnotationBox(
+    id: id ?? this.id,
+    imageRef: imageRef,
+    text: text ?? this.text,
+    x: x ?? this.x,
+    y: y ?? this.y,
+    width: width ?? this.width,
+    ratio: ratio,
+    rotation: rotation ?? this.rotation,
+    locked: locked ?? this.locked,
+    fontSize: fontSize ?? this.fontSize,
+    colorArgb: colorArgb ?? this.colorArgb,
+    fillArgb: clearFill ? null : (fillArgb ?? this.fillArgb),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    if (imageRef != null) 'image': imageRef,
+    if (text.isNotEmpty) 'text': text,
+    'x': x,
+    'y': y,
+    'width': width,
+    if (!isText) 'ratio': ratio,
+    if (rotation != 0) 'rotation': rotation,
+    if (locked) 'locked': true,
+    if (isText) 'fontSize': fontSize,
+    if (isText) 'colorArgb': colorArgb,
+    if (fillArgb != null) 'fillArgb': fillArgb,
+  };
+
+  factory AnnotationBox.fromJson(Map<String, dynamic> json) => AnnotationBox(
+    id:
+        json['id']?.toString() ??
+        DateTime.now().microsecondsSinceEpoch.toString(),
+    imageRef: json['image']?.toString(),
+    text: json['text']?.toString() ?? '',
+    x: (json['x'] as num?)?.toDouble() ?? 0.5,
+    y: (json['y'] as num?)?.toDouble() ?? 0.5,
+    width: (json['width'] as num?)?.toDouble() ?? 0.5,
+    ratio: (json['ratio'] as num?)?.toDouble() ?? 1,
+    rotation: (json['rotation'] as num?)?.toDouble() ?? 0,
+    locked: json['locked'] == true,
+    fontSize: (json['fontSize'] as num?)?.toDouble() ?? 0.022,
+    colorArgb: (json['colorArgb'] as num?)?.toInt() ?? 0xFF1A1A1A,
+    fillArgb: (json['fillArgb'] as num?)?.toInt(),
+  );
+}
+
 /// Documento vectorial portable. Sus coordenadas son normalizadas 0–1 para
 /// poder renderizarse igual en iPad, escritorio, imagen y PDF.
 class AnnotationDocument {
@@ -503,6 +613,12 @@ class AnnotationDocument {
   final List<AnnotationStroke> strokes;
   final List<AnnotationNote> notes;
   final List<AnnotationStamp> stamps;
+
+  /// Imágenes y textos colocados, de abajo arriba.
+  final List<AnnotationBox> boxes;
+
+  /// Rayado del papel (cuadernos).
+  final AnnotationRuling ruling;
 
   /// Capas de abajo arriba. Vacío = una sola capa [AnnotationLayer.base].
   final List<AnnotationLayer> layers;
@@ -518,13 +634,19 @@ class AnnotationDocument {
     this.strokes = const [],
     this.notes = const [],
     this.stamps = const [],
+    this.boxes = const [],
+    this.ruling = AnnotationRuling.none,
     this.layers = const [],
     this.paper,
     this.paperImage,
   });
 
   bool get isEmpty =>
-      strokes.isEmpty && notes.isEmpty && stamps.isEmpty && !hasBaked;
+      strokes.isEmpty &&
+      notes.isEmpty &&
+      stamps.isEmpty &&
+      boxes.isEmpty &&
+      !hasBaked;
 
   /// ¿Hay trazos ya fundidos en alguna capa?
   bool get hasBaked => layers.any((layer) => layer.baked != null);
@@ -553,6 +675,8 @@ class AnnotationDocument {
     List<AnnotationStroke>? strokes,
     List<AnnotationNote>? notes,
     List<AnnotationStamp>? stamps,
+    List<AnnotationBox>? boxes,
+    AnnotationRuling? ruling,
     List<AnnotationLayer>? layers,
     AnnotationPaper? paper,
     bool clearPaper = false,
@@ -563,6 +687,8 @@ class AnnotationDocument {
     strokes: strokes ?? this.strokes,
     notes: notes ?? this.notes,
     stamps: stamps ?? this.stamps,
+    boxes: boxes ?? this.boxes,
+    ruling: ruling ?? this.ruling,
     layers: layers ?? this.layers,
     paper: clearPaper ? null : (paper ?? this.paper),
     paperImage: clearPaperImage ? null : (paperImage ?? this.paperImage),
@@ -574,6 +700,8 @@ class AnnotationDocument {
     'notes': notes.map((note) => note.toJson()).toList(),
     if (stamps.isNotEmpty)
       'stamps': stamps.map((stamp) => stamp.toJson()).toList(),
+    if (boxes.isNotEmpty) 'boxes': boxes.map((box) => box.toJson()).toList(),
+    if (ruling != AnnotationRuling.none) 'ruling': ruling.name,
     if (layers.isNotEmpty)
       'layers': layers.map((layer) => layer.toJson()).toList(),
     if (paper != null) 'paper': paper!.name,
@@ -582,42 +710,47 @@ class AnnotationDocument {
 
   String encode() => jsonEncode(toJson());
 
-  factory AnnotationDocument.fromJson(Map<String, dynamic> json) =>
-      AnnotationDocument(
-        schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 1,
-        strokes: (json['strokes'] as List? ?? const [])
-            .whereType<Map>()
-            .map(
-              (stroke) =>
-                  AnnotationStroke.fromJson(Map<String, dynamic>.from(stroke)),
-            )
-            .toList(),
-        notes: (json['notes'] as List? ?? const [])
-            .whereType<Map>()
-            .map(
-              (note) =>
-                  AnnotationNote.fromJson(Map<String, dynamic>.from(note)),
-            )
-            .toList(),
-        stamps: (json['stamps'] as List? ?? const [])
-            .whereType<Map>()
-            .map(
-              (stamp) =>
-                  AnnotationStamp.fromJson(Map<String, dynamic>.from(stamp)),
-            )
-            .toList(),
-        layers: (json['layers'] as List? ?? const [])
-            .whereType<Map>()
-            .map(
-              (layer) =>
-                  AnnotationLayer.fromJson(Map<String, dynamic>.from(layer)),
-            )
-            .toList(),
-        paper: AnnotationPaper.values
-            .where((value) => value.name == json['paper'])
-            .firstOrNull,
-        paperImage: json['paperImage']?.toString(),
-      );
+  factory AnnotationDocument.fromJson(
+    Map<String, dynamic> json,
+  ) => AnnotationDocument(
+    schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 1,
+    strokes: (json['strokes'] as List? ?? const [])
+        .whereType<Map>()
+        .map(
+          (stroke) =>
+              AnnotationStroke.fromJson(Map<String, dynamic>.from(stroke)),
+        )
+        .toList(),
+    notes: (json['notes'] as List? ?? const [])
+        .whereType<Map>()
+        .map((note) => AnnotationNote.fromJson(Map<String, dynamic>.from(note)))
+        .toList(),
+    stamps: (json['stamps'] as List? ?? const [])
+        .whereType<Map>()
+        .map(
+          (stamp) => AnnotationStamp.fromJson(Map<String, dynamic>.from(stamp)),
+        )
+        .toList(),
+    boxes: (json['boxes'] as List? ?? const [])
+        .whereType<Map>()
+        .map((box) => AnnotationBox.fromJson(Map<String, dynamic>.from(box)))
+        .toList(),
+    ruling:
+        AnnotationRuling.values
+            .where((value) => value.name == json['ruling'])
+            .firstOrNull ??
+        AnnotationRuling.none,
+    layers: (json['layers'] as List? ?? const [])
+        .whereType<Map>()
+        .map(
+          (layer) => AnnotationLayer.fromJson(Map<String, dynamic>.from(layer)),
+        )
+        .toList(),
+    paper: AnnotationPaper.values
+        .where((value) => value.name == json['paper'])
+        .firstOrNull,
+    paperImage: json['paperImage']?.toString(),
+  );
 
   factory AnnotationDocument.decode(String? raw) {
     if (raw == null || raw.isEmpty) return const AnnotationDocument();

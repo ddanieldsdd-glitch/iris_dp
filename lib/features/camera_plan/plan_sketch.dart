@@ -20,6 +20,8 @@ import '../../core/utils/shot_reference_import.dart';
 import '../../shared/annotations/annotation_document.dart';
 import '../../shared/annotations/sketch_pad.dart';
 import '../../shared/shot_images/shot_image_menu.dart';
+import '../notebooks/notebook_page_editor.dart';
+import '../notebooks/notebook_store.dart';
 import 'camera_plan_editor.dart';
 import 'camera_plan_grouping.dart';
 import 'floor_plan_repository.dart';
@@ -164,6 +166,7 @@ Future<void> drawFreehandSketch(
   // La imagen para calcar se ve debajo del papel, como el papel cebolla del
   // storyboard, y no sale en el dibujo.
   final trace = (await sketchTraceImage(db, setup))?.path;
+  await NotebookStore(db).registerImages(setup.projectId);
   if (!context.mounted) return;
   final result = await showSketchPad(
     context,
@@ -177,6 +180,13 @@ Future<void> drawFreehandSketch(
         ? FileImage(File(trace))
         : null,
     onionSkinLabel: 'Imagen para calcar',
+    imagePicker: setup.uid == null
+        ? null
+        : notebookImagePicker(
+            db,
+            setup.projectId,
+            ownerUid: 'sketch:${setup.uid}',
+          ),
     live: liveDrawingLinkFor(
       context,
       LiveKey.drawing('sketch:${setup.uid ?? 'id${setup.id}'}'),

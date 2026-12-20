@@ -95,6 +95,27 @@ const kMediaSlots = <MediaSlot>[
     subfolder: 'plan_images',
   ),
   MediaSlot(
+    entityType: MediaEntityType.notebookPage,
+    kind: MediaKind.image,
+    table: 'notebook_pages',
+    column: 'image_path',
+    selectForProject:
+        'SELECT id, uid, image_path AS path FROM notebook_pages '
+        'WHERE project_id = ? AND deleted_at IS NULL',
+    subfolder: 'notebooks',
+  ),
+  MediaSlot(
+    entityType: MediaEntityType.notebookImage,
+    kind: MediaKind.image,
+    table: 'notebook_images',
+    column: 'path',
+    selectForProject:
+        'SELECT id, uid, path AS path FROM notebook_images '
+        'WHERE project_id = ? AND deleted_at IS NULL',
+    subfolder: 'notebooks/images',
+    nullable: false,
+  ),
+  MediaSlot(
     entityType: MediaEntityType.lightingReference,
     kind: MediaKind.image,
     table: 'lighting_setups',

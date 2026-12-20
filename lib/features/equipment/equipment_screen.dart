@@ -31,6 +31,8 @@ import 'widgets/equipment_brand_grouped_list.dart';
 import 'widgets/project_camera_roster_bar.dart';
 import 'widgets/equipment_import_sheet.dart';
 import 'widgets/lens_set_grouped_list.dart';
+import '../notebooks/notebook_entry.dart';
+import '../notebooks/notebook_models.dart';
 
 class EquipmentScreen extends ConsumerStatefulWidget {
   final int projectId;
@@ -279,6 +281,11 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen>
         backgroundColor: palette.surface,
         title: Text('Equipo', style: AppTypography.titleMedium(palette)),
         actions: [
+          NotebookButton(
+            projectId: widget.projectId,
+            place: const NotebookPlace(area: NotebookArea.gear),
+            title: NotebookArea.gear.label,
+          ),
           IconButton(
             tooltip: 'Buscar actualizaciones de catálogo',
             icon: const Icon(Icons.cloud_download_outlined),

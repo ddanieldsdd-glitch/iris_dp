@@ -47,6 +47,7 @@ import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/safe_reorderable_column.dart';
 import '../../core/script/script_scene_matcher.dart';
 import 'script_update_review.dart';
+import '../notebooks/notebook_entry.dart';
 
 class _SceneListItem {
   final String id;
@@ -323,6 +324,8 @@ class _ScriptImportScreenState extends ConsumerState<ScriptImportScreen> {
         if (mounted) {
           AppSnackBar.show(context, 'Texto copiado');
         }
+      case ScriptContextAction.toNotebook:
+        await _toNotebook(line);
       case ScriptContextAction.markAsCharacter:
         if (line.characterName != null &&
             line.characterName!.trim().isNotEmpty) {
@@ -353,6 +356,30 @@ class _ScriptImportScreenState extends ConsumerState<ScriptImportScreen> {
       case ScriptContextAction.editLineText:
         await _editScriptLine(line.lineText);
     }
+  }
+
+  /// El fragmento va a una página de la escena en la que está.
+  Future<void> _toNotebook(ScriptLineContext line) async {
+    final text = line.lineText.trim();
+    if (text.isEmpty) return;
+    final db = ref.read(databaseProvider);
+    final at = line.charStartIndex ?? line.slugline?.startIndex;
+    Scene? scene;
+    if (at != null) {
+      for (final s in await db.watchScenesForProject(widget.projectId).first) {
+        final start = s.sourceStartIndex;
+        if (start == null || start > at) continue;
+        if (scene == null || start > scene.sourceStartIndex!) scene = s;
+      }
+    }
+    if (!mounted) return;
+    await startNotebookFromScript(
+      context,
+      db,
+      widget.projectId,
+      text: text,
+      scene: scene,
+    );
   }
 
   Future<void> _markLineAsCharacter(String lineText) async {

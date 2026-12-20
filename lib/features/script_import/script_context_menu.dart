@@ -8,6 +8,7 @@ import 'script_screenplay_layout.dart';
 
 enum ScriptContextAction {
   copy,
+  toNotebook,
   markAsCharacter,
   editCharacterColor,
   removeCharacterMark,
@@ -59,6 +60,17 @@ Future<ScriptContextAction?> showScriptContextMenu(
       child: _MenuRow(
         icon: Icons.copy_outlined,
         label: 'Copiar texto',
+        palette: palette,
+      ),
+    ),
+  );
+
+  items.add(
+    PopupMenuItem(
+      value: ScriptContextAction.toNotebook,
+      child: _MenuRow(
+        icon: Icons.auto_stories_outlined,
+        label: 'Llevar al cuaderno',
         palette: palette,
       ),
     ),

@@ -15,16 +15,20 @@ import 'annotation_brush_catalog.dart';
 import 'annotation_brushes.dart';
 import 'annotation_canvas.dart';
 import 'annotation_document.dart';
+import 'annotation_layers.dart';
 import 'annotation_raster.dart';
 import 'annotation_tools.dart';
 import 'brushes/auto_import.dart';
 import 'brushes/custom_brush_store.dart';
 import 'brushes/paper_library.dart';
 import 'live_drawing_link.dart';
+import 'notebook_sheet.dart';
 import 'sheet/brush_studio.dart';
 import 'sheet/sheet_guides.dart';
 import 'sheet/sheet_panels.dart';
 import '../../core/utils/platform_keys.dart';
+
+part 'sketch_sheet_pages.dart';
 
 /// Para qué es el folio: cambia el estilo, las capas y las guías de inicio.
 enum SketchSheetPurpose {
@@ -33,6 +37,9 @@ enum SketchSheetPurpose {
 
   /// Viñeta de storyboard (lápiz, tinta o rotulador gris).
   storyboard,
+
+  /// Cuaderno (docs/PLAN_BLOC.md): hojas seguidas que se guardan solas.
+  notebook,
 }
 
 class SketchSheetResult {
@@ -87,6 +94,13 @@ class SketchSheetScreen extends StatefulWidget {
   /// Dibujo compartido por turnos con otros equipos (nulo: solo aquí).
   final LiveDrawingLink? live;
 
+  /// Las hojas, si es un cuaderno, y por cuál empezar.
+  final NotebookPages? notebook;
+  final String? initialPage;
+
+  /// Con esto se pueden colocar imágenes en el folio.
+  final SheetImagePicker? imagePicker;
+
   const SketchSheetScreen({
     super.key,
     required this.title,
@@ -99,6 +113,9 @@ class SketchSheetScreen extends StatefulWidget {
     this.live,
     this.underlay,
     this.underlayLabel,
+    this.notebook,
+    this.initialPage,
+    this.imagePicker,
   });
 
   static Future<SketchSheetResult?> open(
@@ -113,34 +130,55 @@ class SketchSheetScreen extends StatefulWidget {
     LiveDrawingLink? live,
     ImageProvider? underlay,
     String? underlayLabel,
+    SheetImagePicker? imagePicker,
   }) {
+    Widget screen(BuildContext _) => SketchSheetScreen(
+      title: title,
+      initialDocument: document,
+      purpose: purpose,
+      aspectRatio:
+          aspectRatio ??
+          (purpose == SketchSheetPurpose.storyboard ? 16 / 9 : 1.414),
+      exportPng: exportPng,
+      onionSkin: onionSkin,
+      onionSkinLabel: onionSkinLabel,
+      live: live,
+      underlay: underlay,
+      underlayLabel: underlayLabel,
+      imagePicker: imagePicker,
+    );
     return Navigator.of(context, rootNavigator: true).push<SketchSheetResult>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => SketchSheetScreen(
-          title: title,
-          initialDocument: document,
-          purpose: purpose,
-          aspectRatio:
-              aspectRatio ??
-              (purpose == SketchSheetPurpose.storyboard ? 16 / 9 : 1.414),
-          exportPng: exportPng,
-          onionSkin: onionSkin,
-          onionSkinLabel: onionSkinLabel,
-          live: live,
-          underlay: underlay,
-          underlayLabel: underlayLabel,
-        ),
-      ),
+      MaterialPageRoute(fullscreenDialog: true, builder: screen),
     );
   }
+
+  /// Abre un cuaderno entero por la hoja [page]. Se guarda solo.
+  static Future<void> openNotebook(
+    BuildContext context, {
+    required NotebookPages pages,
+    String? page,
+  }) => Navigator.of(context, rootNavigator: true).push<void>(
+    MaterialPageRoute(
+      builder: (_) => SketchSheetScreen(
+        title: pages.name,
+        initialDocument: const AnnotationDocument(),
+        purpose: SketchSheetPurpose.notebook,
+        aspectRatio: 1 / 1.414,
+        notebook: pages,
+        initialPage: page,
+      ),
+    ),
+  );
 
   @override
   State<SketchSheetScreen> createState() => _SketchSheetScreenState();
 }
 
-class _SketchSheetScreenState extends State<SketchSheetScreen> {
-  late final AnnotationCanvasController _controller;
+class _SketchSheetScreenState extends State<SketchSheetScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  /// El dibujo sobre el que actúan las herramientas. En un cuaderno, el de
+  /// la hoja activa.
+  late AnnotationCanvasController _controller;
   late AnnotationDocument _baseline;
   late SketchStyle _style;
   bool _chooseStyle = false;
@@ -153,7 +191,10 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
   final Map<String, double> _widths = {};
   final Map<String, double> _opacities = {};
   Color _color = const Color(0xFF1A1A1A);
-  final List<int> _recent = [];
+
+  /// Los colores usados: los comparten el storyboard, las plantas y los
+  /// cuadernos mientras la app está abierta.
+  static final List<int> _recent = [];
   late String _activeLayerId;
 
   AnnotationStampKind _stampKind = AnnotationStampKind.camera;
@@ -200,25 +241,230 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
   bool _touchMoved = false;
   PointerDeviceKind _lastKind = PointerDeviceKind.mouse;
 
-  final GlobalKey _sheetKey = GlobalKey();
+  final GlobalKey _ownSheetKey = GlobalKey();
+  GlobalKey get _sheetKey => _activePage?.sheetKey ?? _ownSheetKey;
+
+  // Cuaderno: las hojas abiertas y por dónde se va (sketch_sheet_pages.dart).
+  final Map<String, _OpenPage> _open = {};
+  final Map<String, String> _missing = {};
+  late final AnnotationCanvasController _blank = AnnotationCanvasController(
+    document: widget.initialDocument,
+  );
+  String? _activeUid;
+  String? _reveal;
+  final List<String> _undoOrder = [];
+  final List<String> _redoOrder = [];
+  List<_PageSlot> _slots = const [];
+  double _bookHeight = 0;
+  Size _view = Size.zero;
+  double _pull = 0;
+  bool _canPull = false;
+  bool _pagesPending = false;
+  bool _changing = false;
+  bool _strip = false;
+
+  /// La mano: moverse por el cuaderno sin dibujar.
+  bool _hand = false;
+
+  /// En pantallas estrechas, grosor y opacidad se piden con un botón.
+  bool _sizesOpen = false;
+  final Set<int> _pointers = {};
+  Timer? _settleTimer;
+  late final AnimationController _glide = AnimationController.unbounded(
+    vsync: this,
+  )..addListener(_onGlide);
 
   bool get _storyboard => widget.purpose == SketchSheetPurpose.storyboard;
+  bool get _notebook => widget.purpose == SketchSheetPurpose.notebook;
+
+  // ─── Página de cuaderno ────────────────────────────────────────────────────
+
+  static const _highlighterId = 'marker.chisel';
+  String _penId = 'fineliner.03';
+  Color _penColor = const Color(0xFF1A1A1A);
+  Color _highlighterColor = const Color(0xFFFFE03A);
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_notebook && state != AppLifecycleState.resumed) {
+      for (final page in _open.values) {
+        unawaited(_autosavePage(page));
+      }
+    }
+  }
+
+  bool get _highlighting =>
+      _mode == _Mode.paint && _paintBrushId == _highlighterId;
+
+  void _takePen() {
+    if (_mode == _Mode.paint && !_highlighting && !_hand) {
+      _tapBrushMode(_Mode.paint);
+      return;
+    }
+    setState(() {
+      _hand = false;
+      _eyedropper = false;
+      _panel = null;
+      _selectBrush(BrushCatalog.byId(_penId)!, notify: false);
+      _mode = _Mode.paint;
+      _color = _penColor;
+    });
+  }
+
+  void _takeHighlighter() => setState(() {
+    _hand = false;
+    _eyedropper = false;
+    _panel = null;
+    _paintBrushId = _highlighterId;
+    _mode = _Mode.paint;
+    _color = _highlighterColor;
+  });
+
+  String _newBoxId() => DateTime.now().microsecondsSinceEpoch.toString();
+
+  bool _placing = false;
+
+  /// Coloca una imagen en el centro de lo que se ve del folio.
+  Future<void> _addImage(SheetImageSource source) async {
+    if (_notebook) {
+      // Va a la hoja que se está mirando.
+      final slot = _slotAt(_view.height / 2);
+      if (slot != null) _activate(slot.page.uid);
+      if (_activePage == null) return;
+    }
+    final picker = _notebook ? _book.picker(_activeUid!) : widget.imagePicker;
+    final target = _controller;
+    if (picker == null || _placing || _watching) return;
+    _placing = true;
+    setState(() => _panel = null);
+    try {
+      final box = await picker(context, source);
+      if (box == null || !mounted) return;
+      final size = target.lastSize;
+      // Que quepa entera, también si es alta.
+      final height = size.isEmpty
+          ? 0.0
+          : box.width * size.width * box.ratio / size.height;
+      final fitted = height > 0.7
+          ? box.copyWith(width: box.width * 0.7 / height)
+          : box;
+      final center = _visibleCenter();
+      target.addBox(fitted.copyWith(x: center.dx, y: center.dy));
+      setState(() {
+        _hand = false;
+        _mode = _Mode.select;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('No se pudo añadir la imagen.')),
+      );
+    } finally {
+      _placing = false;
+    }
+  }
+
+  /// Centro de la parte visible del folio (0–1).
+  Offset _visibleCenter() {
+    final box = _sheetKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return const Offset(0.5, 0.5);
+    final screen = MediaQuery.sizeOf(context);
+    final at = box.globalToLocal(Offset(screen.width / 2, screen.height / 2));
+    return Offset(
+      (at.dx / box.size.width).clamp(0.15, 0.85),
+      (at.dy / box.size.height).clamp(0.15, 0.85),
+    );
+  }
+
+  Future<void> _placeText(Offset at) async {
+    final text = await _askNote();
+    if (text == null || text.trim().isEmpty || !mounted) return;
+    const width = 0.5;
+    _controller.addBox(
+      AnnotationBox(
+        id: _newBoxId(),
+        text: text.trim(),
+        // Donde se tocó queda la esquina de arriba a la izquierda.
+        x: math.min(at.dx, 0.98 - width) + width / 2,
+        y: at.dy,
+        width: width,
+        colorArgb: _highlighting ? 0xFF1A1A1A : _color.toARGB32(),
+      ),
+    );
+    setState(() => _mode = _Mode.select);
+  }
+
+  Future<void> _editTextBox(AnnotationBox box) async {
+    final text = await _askNote(initial: box.text);
+    if (text == null) return;
+    if (text.trim().isEmpty) {
+      _controller.deleteSelection();
+    } else {
+      _controller.updateBox(box.copyWith(text: text.trim()));
+    }
+  }
+
+  Future<String?> _askNote({String? initial}) async {
+    final controller = TextEditingController(text: initial);
+    final text = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(initial == null ? 'Texto' : 'Editar texto'),
+        content: SizedBox(
+          width: 460,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            minLines: 4,
+            maxLines: 12,
+            textCapitalization: TextCapitalization.sentences,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: const Text('Aceptar'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return text;
+  }
 
   @override
   void initState() {
     super.initState();
-    _controller = AnnotationCanvasController(document: widget.initialDocument)
-      // Los trazos antiguos se funden en la capa: un dibujo largo no se
-      // vuelve más pesado (en el iPad llegaba a cerrar la app).
-      ..bakeOldStrokes = true;
+    _controller = _notebook
+        ? _blank
+        : (AnnotationCanvasController(document: widget.initialDocument)
+            // Los trazos antiguos se funden en la capa: un dibujo largo no se
+            // vuelve más pesado (en el iPad llegaba a cerrar la app).
+            ..bakeOldStrokes = true);
+    if (_notebook) {
+      WidgetsBinding.instance.addObserver(this);
+      _guides = false;
+      _widths['paint:$_highlighterId'] = 26;
+      _opacities['paint:$_highlighterId'] = 0.45;
+    }
     final doc = widget.initialDocument;
     final fresh = doc.isEmpty && doc.layers.isEmpty;
     _style = _storyboard
         ? (_styleFromLayers(doc) ?? BrushCatalog.drawingStyle)
+        : _notebook
+        ? BrushCatalog.notebookStyle
         : BrushCatalog.planStyle;
     if (fresh) {
       _controller.replaceDocument(
-        AnnotationDocument(layers: _style.layers, paper: _style.paper),
+        AnnotationDocument(
+          layers: _style.layers,
+          paper: _style.paper,
+          ruling: doc.ruling,
+        ),
       );
       _activeLayerId = _style.startLayerId;
       _chooseStyle = _storyboard;
@@ -227,6 +473,7 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
     }
     _baseline = _controller.document;
     _selectBrush(BrushCatalog.byId(_style.shelf.first)!, notify: false);
+    if (_notebook) _startBook();
     // Pinceles propios (importados o variantes): se cargan aparte.
     _stylusSeen = CustomBrushStore.instance.pencilSeen;
     _fingerDraws = !_stylusSeen;
@@ -323,10 +570,12 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
   }
 
   void _undo() {
+    if (_notebook) return _undoBook();
     if (!_watching) _controller.undo();
   }
 
   void _redo() {
+    if (_notebook) return _redoBook();
     if (!_watching) _controller.redo();
   }
 
@@ -472,7 +721,9 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                _underlayOn ? Icons.videocam_off_outlined : Icons.videocam_outlined,
+                _underlayOn
+                    ? Icons.videocam_off_outlined
+                    : Icons.videocam_outlined,
                 size: 16,
                 color: Colors.white,
               ),
@@ -692,7 +943,10 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
   static SketchStyle? _styleFromLayers(AnnotationDocument doc) {
     final ids = doc.layers.map((l) => l.id).toSet();
     if (ids.isEmpty) return null;
-    for (final style in [...BrushCatalog.styles, ...BrushCatalog.legacyStyles]) {
+    for (final style in [
+      ...BrushCatalog.styles,
+      ...BrushCatalog.legacyStyles,
+    ]) {
       if (style.layers.every((l) => ids.contains(l.id))) return style;
     }
     return null;
@@ -701,13 +955,20 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
   @override
   void dispose() {
     _sizingOff?.cancel();
+    _settleTimer?.cancel();
     _stopLive();
     widget.live?.dispose();
-    _controller.dispose();
+    if (_notebook) {
+      WidgetsBinding.instance.removeObserver(this);
+      _glide.dispose();
+      _stopBook();
+    } else {
+      _controller.dispose();
+    }
     super.dispose();
   }
 
-  bool get _dirty => _controller.document != _baseline;
+  bool get _dirty => _notebook || _controller.document != _baseline;
 
   // ─── Pincel, tamaño y opacidad ─────────────────────────────────────────────
 
@@ -736,8 +997,14 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
       }
       _paintBrushId = brush.id;
       _mode = _Mode.paint;
-      // Cada pincel trae su color (sanguina, gris del rotulador…).
-      _color = Color(brush.defaultColor);
+      // Cada pincel trae su color (sanguina, gris del rotulador…). En el
+      // cuaderno se sigue con la tinta que se llevaba.
+      if (_notebook) {
+        if (brush.id != _highlighterId) _penId = brush.id;
+        _color = brush.id == _highlighterId ? _highlighterColor : _penColor;
+      } else {
+        _color = Color(brush.defaultColor);
+      }
     }
 
     if (notify) {
@@ -778,7 +1045,9 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
   };
 
   /// Capa en la que cae lo nuevo. En la planta, cada sello va a la suya.
-  String get _targetLayerId {
+  String get _targetLayerId => _targetLayerOf(_controller);
+
+  String _targetLayerOf(AnnotationCanvasController controller) {
     if (_style.id == BrushCatalog.planStyle.id) {
       final wanted = switch (_mode) {
         _Mode.stamp => switch (_stampKind) {
@@ -799,18 +1068,20 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
         _Mode.path => 'camaras',
         _ => null,
       };
-      if (wanted != null && _controller.layerById(wanted) != null) {
+      if (wanted != null && controller.layerById(wanted) != null) {
         return wanted;
       }
     }
-    return _controller.layerById(_activeLayerId) != null
+    return controller.layerById(_activeLayerId) != null
         ? _activeLayerId
-        : _controller.layers.last.id;
+        : controller.layers.last.id;
   }
 
-  bool get _layerBlocked {
+  bool get _layerBlocked => _blocked(_controller);
+
+  bool _blocked(AnnotationCanvasController controller) {
     if (_mode == _Mode.select || _mode == _Mode.eraseStroke) return false;
-    final layer = _controller.layerById(_targetLayerId);
+    final layer = controller.layerById(_targetLayerOf(controller));
     return layer == null || !layer.visible || layer.locked;
   }
 
@@ -844,7 +1115,16 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
         ..remove(argb)
         ..insert(0, argb);
       if (_recent.length > 10) _recent.removeLast();
+      if (_highlighting) {
+        _highlighterColor = color;
+      } else {
+        _penColor = color;
+      }
     });
+    final box = _controller.selectedBox;
+    if (_mode == _Mode.select && box != null && box.isText) {
+      _controller.updateBox(box.copyWith(colorArgb: color.toARGB32()));
+    }
     final selected = _controller.selectedStamp;
     if (_mode == _Mode.select && selected != null) {
       _controller.updateStamp(selected.id, colorArgb: color.toARGB32());
@@ -859,7 +1139,9 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
   void _tapBrushMode(_Mode mode) {
     setState(() {
       _eyedropper = false;
-      if (_mode == mode && mode != _Mode.smudge) {
+      final resting = _hand;
+      _hand = false;
+      if (!resting && _mode == mode && mode != _Mode.smudge) {
         _panel = _panel == _Panel.brushes ? null : _Panel.brushes;
         if (_panel == _Panel.brushes) _autoImport();
       } else {
@@ -870,12 +1152,15 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
   }
 
   void _setTool(_Mode mode) => setState(() {
+    _hand = false;
     _mode = mode;
     _eyedropper = false;
     _panel = null;
   });
 
   Future<void> _close() async {
+    // Un cuaderno se guarda siempre al salir.
+    if (_notebook) return _closeBook();
     if (!_dirty) {
       Navigator.of(context).pop();
       return;
@@ -902,8 +1187,8 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
 
   Future<void> _done() async {
     if (_saving) return;
-    setState(() => _saving = true);
     final document = _controller.document;
+    setState(() => _saving = true);
     Uint8List? png;
     try {
       if (widget.exportPng) {
@@ -964,7 +1249,8 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
 
   void _deleteSelected() {
     if (_controller.selectionCount > 1 ||
-        _controller.selectedStrokeIds.isNotEmpty) {
+        _controller.selectedStrokeIds.isNotEmpty ||
+        _controller.selectedBoxIds.isNotEmpty) {
       _controller.deleteSelection();
       return;
     }
@@ -1018,6 +1304,8 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
 
   void _onAnyPointerDown(PointerDownEvent event) {
     _lastKind = event.kind;
+    _pointers.add(event.pointer);
+    if (_notebook) _glide.stop();
     if (_panel != null) setState(() => _panel = null);
     if (event.kind == PointerDeviceKind.stylus ||
         event.kind == PointerDeviceKind.invertedStylus) {
@@ -1040,7 +1328,12 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
     }
     _touches[event.pointer] = event.position;
     _maxTouches = math.max(_maxTouches, _touches.length);
-    if (_touches.length >= 2) _controller.cancelLiveStroke();
+    if (_touches.length >= 2) {
+      _controller.cancelLiveStroke();
+      for (final page in _open.values) {
+        page.controller.cancelLiveStroke();
+      }
+    }
   }
 
   void _onAnyPointerMove(PointerMoveEvent event) {
@@ -1051,6 +1344,7 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
   }
 
   void _onAnyPointerUp(PointerEvent event) {
+    _pointers.remove(event.pointer);
     if (_touches.remove(event.pointer) == null || _touches.isNotEmpty) return;
     final started = _touchStart;
     if (started == null || _touchMoved) return;
@@ -1099,12 +1393,15 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
     if (next != _rasterZoom) setState(() => _rasterZoom = next);
   }
 
-  void _resetView() => setState(() {
-    _zoom = 1;
-    _rotation = 0;
-    _pan = Offset.zero;
-    _rasterZoom = 1;
-  });
+  void _resetView() {
+    if (_notebook) return _resetBookView();
+    setState(() {
+      _zoom = 1;
+      _rotation = 0;
+      _pan = Offset.zero;
+      _rasterZoom = 1;
+    });
+  }
 
   // ─── Construcción ──────────────────────────────────────────────────────────
 
@@ -1124,6 +1421,19 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
         ): _redo,
         const SingleActivator(LogicalKeyboardKey.backspace): _deleteSelected,
         const SingleActivator(LogicalKeyboardKey.delete): _deleteSelected,
+        if (_notebook) ...{
+          const SingleActivator(LogicalKeyboardKey.pageDown): () =>
+              _turnPage(1),
+          const SingleActivator(LogicalKeyboardKey.pageUp): () => _turnPage(-1),
+          const SingleActivator(LogicalKeyboardKey.keyH): () =>
+              setState(() => _hand = !_hand),
+        },
+        if (widget.imagePicker != null || _notebook) ...{
+          const SingleActivator(LogicalKeyboardKey.keyV, meta: true): () =>
+              _addImage(SheetImageSource.paste),
+          const SingleActivator(LogicalKeyboardKey.keyV, control: true): () =>
+              _addImage(SheetImageSource.paste),
+        },
         const SingleActivator(LogicalKeyboardKey.keyB): () =>
             _setTool(_Mode.paint),
         const SingleActivator(LogicalKeyboardKey.keyE): () =>
@@ -1146,14 +1456,18 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildTopBar(palette),
+                    _notebook
+                        ? _buildNotebookBar(palette)
+                        : _buildTopBar(palette),
                     Expanded(
                       child: Stack(
                         children: [
                           Positioned.fill(
                             child: AbsorbPointer(
                               absorbing: _watching,
-                              child: _buildWorkspace(),
+                              child: _notebook
+                                  ? _buildBook()
+                                  : _buildWorkspace(),
                             ),
                           ),
                           if (_sizing)
@@ -1168,17 +1482,28 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
                                 ),
                               ),
                             ),
-                          Positioned(
-                            left: 10,
-                            top: 0,
-                            bottom: 0,
-                            child: Center(
-                              child: AbsorbPointer(
-                                absorbing: _watching,
-                                child: _buildSideBar(),
+                          if (_pull > 8) _buildPullHint(),
+                          if (_strip && _panel == null)
+                            Positioned(
+                              right: 12,
+                              top: 8,
+                              bottom: 12,
+                              child: _buildStrip(palette),
+                            ),
+                          if (!_notebook ||
+                              _sizesOpen ||
+                              MediaQuery.sizeOf(context).width >= 700)
+                            Positioned(
+                              left: 10,
+                              top: 0,
+                              bottom: 0,
+                              child: Center(
+                                child: AbsorbPointer(
+                                  absorbing: _watching,
+                                  child: _buildSideBar(),
+                                ),
                               ),
                             ),
-                          ),
                           if (_panel != null)
                             Positioned(
                               right: 12,
@@ -1190,6 +1515,8 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
                               ),
                             ),
                           if (_panel == null &&
+                              !_hand &&
+                              !_strip &&
                               (_mode == _Mode.stamp ||
                                   _mode == _Mode.select ||
                                   _mode == _Mode.text ||
@@ -1266,6 +1593,292 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
     );
   }
 
+  /// La barra del cuaderno: la página y sus vínculos, y pocas herramientas.
+  Widget _buildNotebookBar(AppPalette palette) {
+    final narrow = MediaQuery.sizeOf(context).width < 700;
+    final tools = <Widget>[
+      _TopButton(
+        tooltip: 'Mano: moverse sin dibujar',
+        icon: Icons.back_hand_outlined,
+        selected: _hand,
+        onTap: () => setState(() {
+          _hand = !_hand;
+          _panel = null;
+        }),
+      ),
+      _TopButton(
+        tooltip: 'Boli y lápices',
+        icon: Icons.edit_outlined,
+        selected: !_hand && _mode == _Mode.paint && !_highlighting,
+        onTap: _takePen,
+      ),
+      _TopButton(
+        tooltip: 'Subrayador',
+        icon: Icons.border_color_outlined,
+        selected: !_hand && _highlighting,
+        onTap: _takeHighlighter,
+      ),
+      _TopButton(
+        tooltip: 'Goma',
+        icon: Icons.cleaning_services_outlined,
+        selected: !_hand && _mode == _Mode.erase,
+        onTap: () => _tapBrushMode(_Mode.erase),
+      ),
+      _TopButton(
+        tooltip: 'Seleccionar y mover',
+        icon: Icons.highlight_alt,
+        selected: !_hand && _mode == _Mode.select,
+        onTap: () => _setTool(_Mode.select),
+      ),
+      _TopButton(
+        tooltip: 'Texto: toca donde quieras escribir',
+        icon: Icons.title,
+        selected: !_hand && _mode == _Mode.text,
+        onTap: () => _setTool(_Mode.text),
+      ),
+      _imageMenu(palette),
+      _TopButton(
+        tooltip: 'Sellos de planta',
+        icon: Icons.videocam_outlined,
+        selected: !_hand && _mode == _Mode.stamp,
+        onTap: () => _setTool(_Mode.stamp),
+      ),
+      _moreTools(palette),
+      for (final argb in const [0xFF1A1A1A, 0xFF1F3FBF, 0xFFD32F2F])
+        _ColorDot(
+          color: Color(argb),
+          selected: _color.toARGB32() == argb,
+          onTap: () {
+            if (_highlighting) _takePen();
+            _setColor(Color(argb));
+          },
+        ),
+      _ColorDot(
+        color: _color,
+        selected: false,
+        wheel: true,
+        onTap: () => _togglePanel(_Panel.color),
+      ),
+      if (narrow)
+        _TopButton(
+          tooltip: 'Grosor y opacidad',
+          icon: Icons.tune,
+          selected: _sizesOpen,
+          onTap: () => setState(() => _sizesOpen = !_sizesOpen),
+        ),
+    ];
+    final pages = <Widget>[
+      _TopButton(
+        tooltip: 'Deshacer (${modKey}Z)',
+        icon: Icons.undo,
+        selected: false,
+        enabled: _bookCanUndo,
+        onTap: _undo,
+      ),
+      _TopButton(
+        tooltip: 'Rehacer (⇧${modKey}Z)',
+        icon: Icons.redo,
+        selected: false,
+        enabled: _bookCanRedo,
+        onTap: _redo,
+      ),
+      Tooltip(
+        message: 'Hojas del cuaderno',
+        child: TextButton.icon(
+          style: TextButton.styleFrom(
+            foregroundColor: _strip ? palette.accent : Colors.white70,
+          ),
+          onPressed: () {
+            setState(() {
+              _strip = !_strip;
+              _panel = null;
+            });
+            // Que las miniaturas enseñen lo último.
+            if (_strip) unawaited(_flushBook());
+          },
+          icon: const Icon(Icons.view_agenda_outlined, size: 18),
+          label: Text('${_activeIndex + 1} de ${_book.pages.length}'),
+        ),
+      ),
+      _TopButton(
+        tooltip: 'Añadir una hoja detrás de esta',
+        icon: Icons.note_add_outlined,
+        selected: false,
+        onTap: () => _addPage(after: _activeUid),
+      ),
+      _TopButton(
+        tooltip: 'Papel y ajustes',
+        icon: Icons.more_horiz,
+        selected: _panel == _Panel.actions,
+        onTap: () => _togglePanel(_Panel.actions),
+      ),
+    ];
+    final pinned = [pages[0], pages[2]];
+    final back = IconButton(
+      tooltip: 'Guardar y volver',
+      color: Colors.white,
+      onPressed: _closeBook,
+      icon: _saving
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.arrow_back),
+    );
+    final uid = _activeUid;
+    final header = uid == null
+        ? Text(widget.title)
+        : KeyedSubtree(
+            key: ValueKey('cabecera-$uid'),
+            child: _book.header(context, uid),
+          );
+    Widget scrolling(List<Widget> children) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: children),
+    );
+    return Container(
+      color: const Color(0xFF1E1F21),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: LayoutBuilder(
+        builder: (context, box) => box.maxWidth >= 1280
+            ? SizedBox(
+                height: 52,
+                child: Row(
+                  children: [
+                    back,
+                    Expanded(child: header),
+                    ...tools,
+                    const SizedBox(width: 8),
+                    ...pages,
+                  ],
+                ),
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: 46,
+                    child: Row(
+                      children: [
+                        back,
+                        Expanded(child: header),
+                        if (box.maxWidth >= 620) ...pages,
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    height: 46,
+                    child: box.maxWidth >= 620
+                        ? scrolling(tools)
+                        : Row(
+                            children: [
+                              // Deshacer y las hojas, siempre a mano.
+                              Expanded(
+                                child: scrolling([
+                                  ...tools,
+                                  ...pages.where((w) => !pinned.contains(w)),
+                                ]),
+                              ),
+                              ...pinned,
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  static const _extraTools = [
+    (_Mode.line, 'Recta', Icons.horizontal_rule),
+    (_Mode.arrow, 'Flecha', Icons.north_east),
+    (_Mode.path, 'Recorrido', Icons.route_outlined),
+    (_Mode.smudge, 'Difuminar', Icons.touch_app_outlined),
+    (_Mode.eraseStroke, 'Borrar trazo', Icons.auto_fix_off),
+  ];
+
+  /// El resto de herramientas del storyboard, sin llenar la barra.
+  Widget _moreTools(AppPalette palette) {
+    final current = _hand
+        ? null
+        : _extraTools.where((t) => t.$1 == _mode).firstOrNull;
+    return PopupMenuButton<Object>(
+      tooltip: 'Más herramientas',
+      color: palette.surfaceElevated,
+      icon: Icon(
+        current?.$3 ?? Icons.category_outlined,
+        size: 20,
+        color: current == null ? Colors.white70 : palette.accent,
+      ),
+      onSelected: (value) => value is _Mode
+          ? _setTool(value)
+          : setState(() => _panel = value as _Panel),
+      itemBuilder: (_) => [
+        for (final (mode, label, icon) in _extraTools)
+          PopupMenuItem(
+            value: mode,
+            child: ListTile(
+              leading: Icon(icon),
+              title: Text(label),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: _Panel.layers,
+          child: ListTile(
+            leading: Icon(Icons.layers_outlined),
+            title: Text('Capas de la hoja'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+        const PopupMenuItem(
+          value: _Panel.settings,
+          child: ListTile(
+            leading: Icon(Icons.gesture),
+            title: Text('Ajustes del lápiz'),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _imageMenu(AppPalette palette) => PopupMenuButton<SheetImageSource>(
+    tooltip: 'Imagen',
+    color: palette.surfaceElevated,
+    icon: const Icon(Icons.add_photo_alternate_outlined, color: Colors.white70),
+    onSelected: _addImage,
+    itemBuilder: (_) => const [
+      PopupMenuItem(
+        value: SheetImageSource.paste,
+        child: ListTile(
+          leading: Icon(Icons.content_paste),
+          title: Text('Pegar'),
+          subtitle: Text('Lo último que hayas copiado'),
+          contentPadding: EdgeInsets.zero,
+        ),
+      ),
+      PopupMenuItem(
+        value: SheetImageSource.pick,
+        child: ListTile(
+          leading: Icon(Icons.photo_library_outlined),
+          title: Text('Foto o archivo'),
+          contentPadding: EdgeInsets.zero,
+        ),
+      ),
+      PopupMenuItem(
+        value: SheetImageSource.moodboard,
+        child: ListTile(
+          leading: Icon(Icons.dashboard_outlined),
+          title: Text('Del moodboard'),
+          contentPadding: EdgeInsets.zero,
+        ),
+      ),
+    ],
+  );
+
   Widget _buildTopBar(AppPalette palette) {
     Widget sep() => Container(
       width: 1,
@@ -1324,6 +1937,7 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
               selected: _mode == mode,
               onTap: () => _setTool(mode),
             ),
+          if (widget.imagePicker != null) _imageMenu(palette),
           const Spacer(),
           _TopButton(
             tooltip: 'Pincel',
@@ -1510,16 +2124,22 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
           IconButton(
             tooltip: 'Deshacer (${modKey}Z)',
             color: Colors.white70,
-            onPressed: _controller.canUndo ? _controller.undo : null,
+            onPressed: (_notebook ? _bookCanUndo : _controller.canUndo)
+                ? _undo
+                : null,
             icon: const Icon(Icons.undo, size: 20),
           ),
           IconButton(
             tooltip: 'Rehacer (⇧${modKey}Z)',
             color: Colors.white70,
-            onPressed: _controller.canRedo ? _controller.redo : null,
+            onPressed: (_notebook ? _bookCanRedo : _controller.canRedo)
+                ? _redo
+                : null,
             icon: const Icon(Icons.redo, size: 20),
           ),
-          if (_zoom != 1 || _rotation != 0 || _pan != Offset.zero)
+          if (_zoom != 1 ||
+              _rotation != 0 ||
+              (!_notebook && _pan != Offset.zero))
             IconButton(
               tooltip: 'Ajustar al folio',
               color: Colors.white70,
@@ -1531,14 +2151,20 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
     );
   }
 
-  Widget _buildWorkspace() {
-    final layer = _controller.layerById(_targetLayerId);
-    final canvas = AnnotationCanvas(
-      controller: _controller,
-      enabled: !_saving && !_eyedropper && !_layerBlocked && !_watching,
+  Widget _buildCanvas(AnnotationCanvasController controller) {
+    final layerId = _targetLayerOf(controller);
+    final layer = controller.layerById(layerId);
+    return AnnotationCanvas(
+      controller: controller,
+      enabled:
+          !_saving &&
+          !_eyedropper &&
+          !_hand &&
+          !_blocked(controller) &&
+          !_watching,
       tool: _canvasTool,
       brushId: _canvasBrushId,
-      layerId: _targetLayerId,
+      layerId: layerId,
       alphaLocked: _mode == _Mode.paint && (layer?.alphaLock ?? false),
       color: _color,
       width: _canvasWidth,
@@ -1554,8 +2180,48 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
       lineSnap: _magnet && _perspective.enabled ? _perspective.snap : null,
       gridStep: !_storyboard && _guides && _gridMagnet ? 1 / 16 : null,
       onTextRequested: () => _askText(),
+      onTextPlaced: _notebook ? _placeText : null,
+      onBoxEditRequested: _editTextBox,
       onStampEditRequested: _nameStamp,
     );
+  }
+
+  List<Widget> _buildPerspective() => [
+    if (_perspective.enabled) ...[
+      IgnorePointer(
+        child: CustomPaint(painter: PerspectivePainter(_perspective)),
+      ),
+      LayoutBuilder(
+        builder: (context, box) {
+          final size = Size(box.maxWidth, box.maxHeight);
+          return Stack(
+            children: [
+              VanishingPointHandle(
+                tooltip: 'Punto de fuga',
+                position: _perspective.vp1,
+                sheet: size,
+                onMoved: (p) => setState(
+                  () => _perspective = _perspective.copyWith(vp1: p),
+                ),
+              ),
+              if (_perspective.points == 2)
+                VanishingPointHandle(
+                  tooltip: 'Segundo punto de fuga',
+                  position: _perspective.vp2,
+                  sheet: size,
+                  onMoved: (p) => setState(
+                    () => _perspective = _perspective.copyWith(vp2: p),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    ],
+  ];
+
+  Widget _buildWorkspace() {
+    final canvas = _buildCanvas(_controller);
     final paper = _controller.document.paper;
     final sheet = AspectRatio(
       aspectRatio: widget.aspectRatio,
@@ -1595,7 +2261,7 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
                     painter: _GuidesPainter(thirds: _storyboard),
                   ),
                 ),
-              if (!_storyboard && _guides)
+              if (!_storyboard && !_notebook && _guides)
                 Positioned(
                   left: 8,
                   bottom: 6,
@@ -1619,38 +2285,7 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
                     ),
                   ),
                 ),
-              if (_perspective.enabled) ...[
-                IgnorePointer(
-                  child: CustomPaint(painter: PerspectivePainter(_perspective)),
-                ),
-                LayoutBuilder(
-                  builder: (context, box) {
-                    final size = Size(box.maxWidth, box.maxHeight);
-                    return Stack(
-                      children: [
-                        VanishingPointHandle(
-                          tooltip: 'Punto de fuga',
-                          position: _perspective.vp1,
-                          sheet: size,
-                          onMoved: (p) => setState(
-                            () => _perspective = _perspective.copyWith(vp1: p),
-                          ),
-                        ),
-                        if (_perspective.points == 2)
-                          VanishingPointHandle(
-                            tooltip: 'Segundo punto de fuga',
-                            position: _perspective.vp2,
-                            sheet: size,
-                            onMoved: (p) => setState(
-                              () =>
-                                  _perspective = _perspective.copyWith(vp2: p),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ],
+              ..._buildPerspective(),
               if (_eyedropper)
                 Positioned.fill(
                   child: MouseRegion(
@@ -1758,8 +2393,40 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
         children: [
-          Text('Estilo', style: AppTypography.label(palette)),
-          for (final style in styles)
+          if (_notebook) ...[
+            Text('Rayado', style: AppTypography.label(palette)),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (ruling, label) in const [
+                  (AnnotationRuling.none, 'Liso'),
+                  (AnnotationRuling.lines, 'Renglones'),
+                  (AnnotationRuling.grid, 'Cuadrícula'),
+                  (AnnotationRuling.dots, 'Puntos'),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: doc.ruling == ruling,
+                    onSelected: (_) => _controller.setRuling(ruling),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Dibujar con el dedo'),
+              subtitle: const Text(
+                'Apagado, el dedo mueve la página y el Apple Pencil escribe.',
+              ),
+              value: _fingerDraws,
+              onChanged: (v) => setState(() => _fingerDraws = v),
+            ),
+          ] else
+            Text('Estilo', style: AppTypography.label(palette)),
+          for (final style in _notebook ? const <SketchStyle>[] : styles)
             ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
@@ -1785,13 +2452,14 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
             onTap: () => setState(() => _panel = _Panel.paper),
           ),
           const SizedBox(height: 8),
-          SwitchListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(_storyboard ? 'Guías de tercios' : 'Cuadrícula'),
-            value: _guides,
-            onChanged: (v) => setState(() => _guides = v),
-          ),
+          if (!_notebook)
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(_storyboard ? 'Guías de tercios' : 'Cuadrícula'),
+              value: _guides,
+              onChanged: (v) => setState(() => _guides = v),
+            ),
           if (!_storyboard && _guides) ...[
             SwitchListTile(
               dense: true,
@@ -1915,11 +2583,19 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
                 onChanged: (v) => setState(() => _onionOpacity = v),
               ),
           ],
+          if (_notebook) ...[
+            const SizedBox(height: 4),
+            OutlinedButton.icon(
+              onPressed: _exportBook,
+              icon: const Icon(Icons.ios_share, size: 18),
+              label: const Text('Exportar en PDF'),
+            ),
+          ],
           const SizedBox(height: 4),
           OutlinedButton.icon(
             onPressed: doc.isEmpty ? null : _controller.clear,
             icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-            label: const Text('Vaciar folio'),
+            label: Text(_notebook ? 'Vaciar la hoja' : 'Vaciar folio'),
           ),
         ],
       ),
@@ -2223,6 +2899,116 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
     );
   }
 
+  /// Opciones de la imagen o el texto seleccionado.
+  List<Widget> _boxOptions(AppPalette palette, AnnotationBox box) {
+    Widget action(IconData icon, String label, VoidCallback onTap) =>
+        IconButton(
+          tooltip: label,
+          visualDensity: VisualDensity.compact,
+          onPressed: onTap,
+          icon: Icon(icon, size: 20),
+        );
+    return [
+      const SizedBox(height: 8),
+      Text(
+        box.isText ? 'Texto' : 'Imagen',
+        style: AppTypography.label(palette),
+      ),
+      if (box.isText && !box.locked) ...[
+        Text('Letra', style: AppTypography.caption(palette)),
+        Slider(
+          value: box.fontSize.clamp(0.01, 0.08),
+          min: 0.01,
+          max: 0.08,
+          onChangeStart: (_) => _controller.beginGesture(),
+          onChanged: (v) =>
+              _controller.updateBox(box.copyWith(fontSize: v), commit: false),
+          onChangeEnd: (_) => _controller.endGesture(),
+        ),
+        Wrap(
+          spacing: 2,
+          children: [
+            for (final fill in const [
+              null,
+              0xFFFFF3B0,
+              0xFFD7F5DD,
+              0xFFD6ECFF,
+              0xFFFFDDE8,
+            ])
+              Tooltip(
+                message: fill == null ? 'Sin fondo' : 'Fondo de color',
+                child: InkResponse(
+                  radius: 18,
+                  onTap: () => _controller.updateBox(
+                    box.copyWith(fillArgb: fill, clearFill: fill == null),
+                  ),
+                  child: Container(
+                    width: 26,
+                    height: 26,
+                    margin: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: fill == null ? Colors.white : Color(fill),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: box.fillArgb == fill
+                            ? palette.accent
+                            : palette.divider,
+                        width: 2,
+                      ),
+                    ),
+                    child: fill == null
+                        ? const Icon(Icons.block, size: 14, color: Colors.grey)
+                        : null,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+      const SizedBox(height: 4),
+      Wrap(
+        children: [
+          if (box.isText)
+            action(Icons.edit_outlined, 'Editar', () => _editTextBox(box)),
+          action(
+            box.locked ? Icons.lock_open_outlined : Icons.push_pin_outlined,
+            box.locked ? 'Soltar del papel' : 'Fijar al papel',
+            () => _controller.updateBox(box.copyWith(locked: !box.locked)),
+          ),
+          if (box.rotation != 0)
+            action(
+              Icons.straighten,
+              'Poner recta',
+              () => _controller.updateBox(box.copyWith(rotation: 0)),
+            ),
+          action(
+            Icons.flip_to_front,
+            'Traer delante',
+            () => _controller.reorderBox(box.id, front: true),
+          ),
+          action(
+            Icons.flip_to_back,
+            'Enviar detrás',
+            () => _controller.reorderBox(box.id, front: false),
+          ),
+          action(
+            Icons.copy_outlined,
+            'Duplicar',
+            () => _controller.addBox(
+              box.copyWith(
+                id: _newBoxId(),
+                x: math.min(1, box.x + 0.04),
+                y: math.min(1, box.y + 0.04),
+                locked: false,
+              ),
+            ),
+          ),
+          action(Icons.delete_outline, 'Quitar', _controller.deleteSelection),
+        ],
+      ),
+    ];
+  }
+
   Widget _buildToolOptions(AppPalette palette) {
     final selected = _mode == _Mode.select ? _controller.selectedStamp : null;
     return Material(
@@ -2236,10 +3022,17 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              AnnotationTools.hint(_canvasTool),
-              style: AppTypography.caption(palette),
-            ),
+            Text(switch (_controller.selectedBox) {
+              null => AnnotationTools.hint(_canvasTool),
+              AnnotationBox(locked: true) =>
+                'Fija al papel: dibuja encima sin moverla.',
+              AnnotationBox(isText: true) =>
+                'Arrastra para mover; el punto de arriba gira. Tócalo otra '
+                    'vez para escribir.',
+              _ =>
+                'Arrastra para mover; las esquinas cambian el tamaño y el '
+                    'punto de arriba gira.',
+            }, style: AppTypography.caption(palette)),
             if (_mode == _Mode.stamp)
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 360),
@@ -2270,7 +3063,8 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
                   ),
                 ),
               ),
-            if (_mode == _Mode.stamp || _mode == _Mode.text) ...[
+            if (_mode == _Mode.stamp ||
+                (_mode == _Mode.text && !_notebook)) ...[
               const SizedBox(height: 8),
               Text('Tamaño', style: AppTypography.caption(palette)),
               Slider(
@@ -2280,7 +3074,9 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
                 onChanged: (v) => setState(() => _stampSize = v),
               ),
             ],
-            if (_mode == _Mode.select &&
+            if (_mode == _Mode.select && _controller.selectedBox != null)
+              ..._boxOptions(palette, _controller.selectedBox!)
+            else if (_mode == _Mode.select &&
                 selected == null &&
                 _controller.hasSelection) ...[
               const SizedBox(height: 8),
@@ -2390,6 +3186,64 @@ class _SketchSheetScreenState extends State<SketchSheetScreen> {
   }
 }
 
+/// Un color a mano en la barra del cuaderno.
+class _ColorDot extends StatelessWidget {
+  final Color color;
+  final bool selected;
+
+  /// Abre el selector: se dibuja con un aro de colores.
+  final bool wheel;
+  final VoidCallback onTap;
+
+  const _ColorDot({
+    required this.color,
+    required this.selected,
+    required this.onTap,
+    this.wheel = false,
+  });
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: wheel ? 'Más colores' : 'Color',
+    child: InkResponse(
+      radius: 20,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 9),
+        child: Container(
+          width: 28,
+          height: 28,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: wheel
+                ? const SweepGradient(
+                    colors: [
+                      Color(0xFFFF5252),
+                      Color(0xFFFFEB3B),
+                      Color(0xFF69F0AE),
+                      Color(0xFF40C4FF),
+                      Color(0xFFE040FB),
+                      Color(0xFFFF5252),
+                    ],
+                  )
+                : null,
+            border: wheel
+                ? null
+                : Border.all(
+                    color: selected ? Colors.white : Colors.white24,
+                    width: 2,
+                  ),
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 // ─── Piezas ──────────────────────────────────────────────────────────────────
 
 class _TopButton extends StatelessWidget {
@@ -2403,16 +3257,20 @@ class _TopButton extends StatelessWidget {
     required this.icon,
     required this.selected,
     required this.onTap,
+    this.enabled = true,
   });
+
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     return IconButton(
       tooltip: tooltip,
-      onPressed: onTap,
+      onPressed: enabled ? onTap : null,
       isSelected: selected,
       color: Colors.white70,
+      disabledColor: Colors.white24,
       selectedIcon: Icon(icon, color: palette.accent),
       icon: Icon(icon),
     );
