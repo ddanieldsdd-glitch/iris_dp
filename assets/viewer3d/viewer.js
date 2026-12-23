@@ -28,6 +28,37 @@
   // r147 no descontaba de la luz ambiente lo que se lleva el especular.
   const AMBIENT_LOSS = 'BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - singleScattering - multiScattering );';
   THREE.ShaderChunk.lights_physical_pars_fragment = THREE.ShaderChunk.lights_physical_pars_fragment.replace(AMBIENT_LOSS, 'BRDF_Lambert( material.diffuseContribution );');
+  // Las luces que no llegan a un punto no se calculan ahí (G.9b): las que le
+  // dan por detrás, las que lo dejan fuera de su cono y las que aportan menos
+  // de una diezmilésima de lo que expone bien. Con la exposición de IRIS esa
+  // luz vale siempre 340/120, sea cual sea el ISO, el obturador o el
+  // diafragma. La imagen es la misma y los sets con muchas luces van varias
+  // veces más rápido. Si una versión nueva de three.js cambia estos textos,
+  // el visor sigue como antes, solo que más lento (hay una prueba que avisa).
+  const LIGHT_CUT = ((340 / 120) * 1e-4).toFixed(7);
+  function skipFarLights(chunk) {
+    const infos = ['getPointLightInfo( pointLight, geometryPosition, directLight );', 'getSpotLightInfo( spotLight, geometryPosition, directLight );'];
+    const direct = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+    const area = 'RE_Direct_RectArea( rectAreaLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+    if (![...infos, direct, area].every((s) => chunk.includes(s))) return chunk;
+    let out = chunk;
+    for (const info of infos) {
+      const at = out.indexOf(info) + info.length;
+      const call = out.indexOf(direct, at);
+      if (call < 0) return chunk;
+      // `visible` también ahorra leer el mapa de sombra.
+      out = out.slice(0, at) +
+        `\n\t\tdirectLight.visible = max( max( directLight.color.r, directLight.color.g ), directLight.color.b ) > ${LIGHT_CUT} && dot( geometryNormal, directLight.direction ) > 0.0;` +
+        out.slice(at, call) + 'if ( directLight.visible ) ' + out.slice(call);
+    }
+    // Una superficie alumbra como mucho su luminancia por su área / d².
+    return out.replace(area, `{
+\t\t\tvec3 toArea = rectAreaLight.position - geometryPosition;
+\t\t\tfloat areaPower = max( max( rectAreaLight.color.r, rectAreaLight.color.g ), rectAreaLight.color.b ) * 4.0 * length( rectAreaLight.halfWidth ) * length( rectAreaLight.halfHeight );
+\t\t\tif ( areaPower > ${LIGHT_CUT} * dot( toArea, toArea ) ) ${area}
+\t\t}`);
+  }
+  THREE.ShaderChunk.lights_fragment_begin = skipFarLights(THREE.ShaderChunk.lights_fragment_begin);
   let physicalLights = false;
   const power = (v) => (physicalLights ? v : v * Math.PI);
 

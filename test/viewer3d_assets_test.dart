@@ -63,4 +63,20 @@ void main() {
       expect(bundle, contains(patched), reason: name);
     }
   });
+
+  test('los textos del salto de luces siguen en three (G.9b)', () {
+    // Si faltan, el visor se ve igual pero vuelve a ir lento.
+    final body = RegExp(
+      r'function skipFarLights\(chunk\) \{(.*?)\n  \}\n',
+      dotAll: true,
+    ).firstMatch(viewer)?[1];
+    expect(body, isNotNull);
+    final patched = RegExp(
+      r"'((?:get\w+LightInfo|RE_Direct\w*)\([^']+;)'",
+    ).allMatches(body!).map((m) => m[1]!).toList();
+    expect(patched, hasLength(4));
+    for (final text in patched) {
+      expect(bundle, contains(text));
+    }
+  });
 }
