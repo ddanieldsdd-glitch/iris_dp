@@ -1284,8 +1284,7 @@ class PlanScene3d {
   /// Largo de un tubo: el que se le ponga, el del catálogo o 1,2 m.
   static double tubeLengthM(PlanElement el, PlanLight? light) {
     final own = (el.props[PlanLight.sizeKey] as num?)?.toDouble();
-    final size = own ?? light?.source.sizeM;
-    return size == null || size < 0.2 ? 1.2 : size.clamp(0.2, 2.5).toDouble();
+    return PlanLight.tubeLengthFor(own ?? light?.source.sizeM);
   }
 
   static Map<String, dynamic>? _fixture(

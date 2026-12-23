@@ -1495,6 +1495,8 @@ class CameraPlanPainter extends CustomPainter {
         source.cct,
         source.rgb,
         source.lambertian,
+        source.tubeM,
+        source.tubeM != null && light.tubeLies,
       ),
       scene.obstacleKey,
       scene.metersPerUnit,
