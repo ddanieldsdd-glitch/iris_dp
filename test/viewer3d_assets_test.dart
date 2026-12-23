@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iris_dp/features/camera_plan/light/ambient.dart';
 
 /// El visor 3D carga un único script clásico (sin módulos, que fallan en
 /// `file://`) y depende de dos parches sobre los shaders de three.js. Si al
@@ -77,6 +78,26 @@ void main() {
     expect(patched, hasLength(4));
     for (final text in patched) {
       expect(bundle, contains(text));
+    }
+  });
+
+  test('los textos de las sondas de rebote siguen en three (G.6)', () {
+    // Si faltan, no hay rebote y vuelve el relleno parejo.
+    for (final name in ['GI_INSIDE', 'GI_RESULT', 'GI_AHEAD']) {
+      final text = RegExp("const $name = '([^']+)'").firstMatch(viewer)?[1];
+      expect(text, isNotNull, reason: name);
+      expect(bundle, contains(text), reason: name);
+    }
+    expect(bundle, contains('isLightProbeGrid'));
+    expect(bundle, contains('diffuseColor *= sampledDiffuseColor;'));
+  });
+
+  test('cada cielo de IRIS tiene el suyo en el visor (N.2)', () {
+    for (final name in [
+      ...SkyCondition.values.map((c) => c.name),
+      ...NightSky.values.map((n) => n.name),
+    ]) {
+      expect(viewer, matches(RegExp('\\n    $name: +\\[')), reason: name);
     }
   });
 

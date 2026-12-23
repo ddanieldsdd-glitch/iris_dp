@@ -10,6 +10,7 @@ import 'package:iris_dp/features/camera_plan/floor_plan_repository.dart';
 import 'package:iris_dp/features/camera_plan/floor_plan_scope.dart';
 import 'package:iris_dp/features/camera_plan/light/ambient.dart';
 import 'package:iris_dp/features/camera_plan/light/light_scene.dart';
+import 'package:iris_dp/features/camera_plan/plan_segment.dart';
 import 'package:iris_dp/features/camera_plan/rig/plan_scene3d.dart';
 import 'package:iris_dp/features/camera_plan/set_environment.dart';
 import 'package:iris_dp/features/unreal_link/unreal_stage_payload.dart';
@@ -145,6 +146,72 @@ void main() {
     expect(
       FloorPlanRepository.environmentOfSet(null, null).kind,
       SetEnvironmentKind.interior,
+    );
+  });
+
+  var ids = 100;
+  PlanElement wall(double x1, double y1, double x2, double y2) =>
+      PlanSegment.create(start: Offset(x1, y1), end: Offset(x2, y2))
+        ..id = ids++;
+
+  test('el cielo va al 3D con los lux del fotómetro (N.2)', () {
+    Map<String, dynamic> build(PlanAmbient a, [SetEnvironment? env]) =>
+        PlanScene3d.build(
+          [fresnel()],
+          metersPerUnit: mpu,
+          ambient: a,
+          environment: env,
+        );
+    for (final c in SkyCondition.values) {
+      expect(build(PlanAmbient(day: true, condition: c))['sky'], {
+        'day': true,
+        'kind': c.name,
+        'lux': c.skyLux,
+      });
+    }
+    expect(build(const PlanAmbient(night: NightSky.city))['sky'], {
+      'day': false,
+      'kind': 'city',
+      'lux': NightSky.city.lux,
+    });
+    // En un plató no hay cielo; sin rebote en paredes, tampoco en el 3D.
+    expect(build(day, studio)['sky'], isNull);
+    expect(build(day)['bounce'], isNull);
+    expect(build(day.copyWith(wallBounce: false))['bounce'], isFalse);
+  });
+
+  test('el cielo de noche se guarda y se lee', () {
+    const a = PlanAmbient(night: NightSky.city, condition: SkyCondition.storm);
+    expect(PlanAmbient.fromJson(a.toJson()), a);
+    // Lo guardado antes sigue siendo luna.
+    expect(PlanAmbient.fromJson(const {'day': false}).night, NightSky.moon);
+  });
+
+  test('una sala cerrada lleva su techo al 3D; un patio y un plató, no', () {
+    final room = [
+      wall(0, 0, 400, 0),
+      wall(400, 0, 400, 400),
+      wall(400, 400, 0, 400),
+      wall(0, 400, 0, 0),
+    ];
+    List ceilings(PlanAmbient a, [SetEnvironment? env]) =>
+        PlanScene3d.build(
+              room,
+              metersPerUnit: mpu,
+              ambient: a,
+              environment: env,
+            )['ceilings']
+            as List? ??
+        const [];
+    final one = ceilings(day).single as Map;
+    expect(one['outline'], hasLength(greaterThanOrEqualTo(4)));
+    expect(one['z'], greaterThan(2));
+    expect(ceilings(day, studio), isEmpty);
+    expect(
+      ceilings(
+        day.copyWith(rooms: const [RoomSetting(x: 200, y: 200, openSky: true)]),
+      ),
+      isEmpty,
     );
   });
 }

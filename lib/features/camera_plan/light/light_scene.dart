@@ -3175,7 +3175,7 @@ class LightScene {
           aim: inward,
           z: gap.groundM + (gap.sillM + gap.headM) / 2,
           frontOnly: true,
-          label: '${env.day ? 'Cielo' : 'Luna'} por $what',
+          label: '${env.skyLabel} por $what',
         ),
       );
     }
@@ -3277,7 +3277,7 @@ class LightScene {
       if (lux > 0.01) {
         result.add(
           LightContribution(
-            marker(env.day ? 'Cielo' : 'Luna', const Offset(0, -1), env.skyCct),
+            marker(env.skyLabel, const Offset(0, -1), env.skyCct),
             lux,
             env.skyCct,
           ),

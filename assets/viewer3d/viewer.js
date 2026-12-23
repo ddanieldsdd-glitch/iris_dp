@@ -119,6 +119,18 @@
       .replace(point, point.replace('shadowBias', 'shadowBias * ' + by(deep)));
   }
   THREE.ShaderChunk.lights_fragment_begin = metricShadows(lineLights(skipFarLights(THREE.ShaderChunk.lights_fragment_begin)));
+  // Una textura repetida se nota: el mismo mapa, visto mucho más grande, le da
+  // manchas anchas sin cambiar lo que refleja de media (IRIS_WEAR).
+  if (THREE.ShaderChunk.map_fragment.includes('diffuseColor *= sampledDiffuseColor;')) {
+    THREE.ShaderChunk.map_fragment = THREE.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', `diffuseColor *= sampledDiffuseColor;
+\t#ifdef IRIS_WEAR
+\t\tvec3 wearMean = textureLod( map, vMapUv, 12.0 ).rgb;
+\t\tvec3 wear = texture2D( map, vMapUv * 0.137 + 0.31 ).rgb + texture2D( map, vMapUv.yx * 0.071 + 0.17 ).rgb;
+\t\tdiffuseColor.rgb *= clamp( mix( vec3( 1.0 ), wear * 0.5 / max( wearMean, vec3( 0.01 ) ), 0.9 ), 0.4, 1.6 );
+\t#endif`);
+  }
+  // Va aparte porque three.js no copia los `defines` al clonar.
+  const worn = (m) => { if (m.map && m.defines) m.defines.IRIS_WEAR = ''; return m; };
   let physicalLights = false;
   const power = (v) => (physicalLights ? v : v * Math.PI);
 
@@ -182,6 +194,8 @@
   let anim = null;
   // La cuadrícula del suelo de la escena cargada.
   let floorGrid = null;
+  // Si la escena cargada lleva el cielo calculado.
+  let domeOn = false;
   let showCones = true;
   let showRoof = true;
   // Capas que se pueden ocultar desde la app.
@@ -1823,6 +1837,11 @@
     let roofGeo = geo;
     if (mat.map) roofGeo = boxUV(geo, mat) || geo;
     const roof = new THREE.Mesh(roofGeo, mat);
+    if (!clearView && h.roof !== 'tensile') {
+      let solid = h.roofMat && matDefs[h.roofMat] ? archMaterial(h.roofMat, false) : null;
+      if (!solid) { solid = mat.clone(); solid.transparent = false; solid.opacity = 1; solid.depthWrite = true; solidOf.set(solid, mat); }
+      twoLooks(roof, solid, mat);
+    }
     tagPiece(roof, { uid: h.id + ':cubierta', cls: h.cls, mat: h.roofMat });
     roof.visible = showRoof;
     roofs.push(roof);
@@ -1845,9 +1864,13 @@
   // el glTF que va a Unreal. Allí van siempre opacas (solidOf).
   const surfaceMats = new Map();
   const solidOf = new WeakMap();
-  function wallMaterial(w) {
-    if (w.mat && matDefs[w.mat]) return archMaterial(w.mat, !clearView);
-    if (w.rgb == null) return clearView ? wallSolid : wallMat;
+  // Una pared sin material es de yeso, con lo que devuelve la pared blanca del
+  // fotómetro (75 %). A Unreal va con el color neutro de siempre.
+  const RAW_WALL = '_wall';
+  const rawWallDef = { rgb: 0xbfbfbf, rough: 0.95, tex: { file: 'Plaster001', w: 3, h: 3, tint: [1.142, 1.142, 1.142] } };
+  function wallMaterial(w, solid) {
+    if (w.mat && matDefs[w.mat]) return archMaterial(w.mat, !clearView && !solid);
+    if (w.rgb == null) return clearView ? wallSolid : archMaterial(RAW_WALL, !solid);
     let m = surfaceMats.get(w.rgb);
     if (!m) {
       const solid = wallSolid.clone();
@@ -1858,7 +1881,7 @@
       m = { solid, seen };
       surfaceMats.set(w.rgb, m);
     }
-    return clearView ? m.solid : m.seen;
+    return clearView || solid ? m.solid : m.seen;
   }
   // Una pared translúcida con grosor enseña solo la cara que mira a la cámara:
   // la de atrás está a la sombra de esa y se vería por encima, apagándola.
@@ -1866,14 +1889,14 @@
   // three.js toma entonces la sombra de la otra cara, sin manchas en la que
   // se ve. Al glTF va el material de siempre.
   const oneSided = new WeakMap(), bothSides = new WeakMap();
-  function nearFaceOnly(m) {
-    if (!m || !m.transparent || m.side !== THREE.DoubleSide || m.transmission > 0) return m;
+  function nearFaceOnly(m, solid) {
+    if (!m || (!m.transparent && !solid) || m.side !== THREE.DoubleSide || m.transmission > 0) return m;
     let one = oneSided.get(m);
     if (!one) {
-      one = m.clone();
+      one = m.defines && 'IRIS_WEAR' in m.defines ? worn(m.clone()) : m.clone();
       one.side = THREE.BackSide;
       // Lo que tapaban las dos caras juntas.
-      one.opacity = 1 - (1 - m.opacity) ** 2;
+      one.opacity = m.transparent ? 1 - (1 - m.opacity) ** 2 : 1;
       solidOf.set(one, solidOf.get(m) || m);
       oneSided.set(m, one);
       bothSides.set(one, m);
@@ -1881,6 +1904,21 @@
     return one;
   }
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x3c4249 });
+  // Desde dentro del set y por la cámara, paredes y cubiertas son opacas;
+  // desde fuera son translúcidas, para ver lo que hay dentro (N.4).
+  let looks = [], opaqueWalls = false;
+  const wallsBox = new THREE.Box3();
+  function twoLooks(mesh, solid, seen) {
+    mesh.userData.looks = { solid, seen };
+    mesh.material = opaqueWalls ? solid : seen;
+    looks.push(mesh);
+  }
+  function setOpaque(on) {
+    if (on === opaqueWalls) return;
+    opaqueWalls = on;
+    for (const m of looks) m.material = on ? m.userData.looks.solid : m.userData.looks.seen;
+  }
+  const insideSet = () => !!camView || (cam === camP && wallsBox.containsPoint(cam.position));
 
   // Biblioteca de materiales (plan AM.1): IRIS manda en `materials` los que
   // usa la escena, con su PBR y su textura CC0 (en textures/, a la escala
@@ -1923,16 +1961,18 @@
       if (d.trans > 0) {
         solid = new THREE.MeshPhysicalMaterial(Object.assign(opts, { transmission: d.trans, ior: d.ior || 1.5, transparent: true, opacity: 1 - d.trans * 0.6, depthWrite: false }));
       } else {
-        solid = new THREE.MeshStandardMaterial(opts);
+        solid = worn(new THREE.MeshStandardMaterial(opts));
+        if (id === RAW_WALL) solid.normalScale.set(0.35, 0.35);
       }
       solid.name = 'IRIS_' + id;
       solid.userData.irisMat = id;
       solid.userData.metal = d.metal || 0;
-      const see = solid.clone();
+      const see = solid.transmission > 0 ? solid.clone() : worn(solid.clone());
       see.transparent = true;
       see.opacity = Math.min(see.opacity, 0.6);
       see.depthWrite = false;
       solidOf.set(see, solid);
+      if (id === RAW_WALL) { solidOf.set(solid, wallSolid); solidOf.set(see, wallSolid); }
       m = { solid, seen: see, def: JSON.stringify(d) };
       archMats.set(id, m);
     }
@@ -2316,23 +2356,26 @@
       }
     }
     let wall;
-    if (posB && posB.length) {
+    const two = !!(posB && posB.length);
+    const mats = (solid) => (two ? [wallMaterial(w, solid), archMaterial(w.matB, !clearView && !solid)] : wallMaterial(w, solid));
+    const solidMats = mats(true);
+    if (two) {
       // Dos materiales en una sola pieza: un grupo por cara.
-      wall = meshFrom(pos.concat(posB), [wallMaterial(w), archMaterial(w.matB, !clearView)], w.id);
+      wall = meshFrom(pos.concat(posB), solidMats, w.id);
       wall.geometry.addGroup(0, pos.length / 3, 0);
       wall.geometry.addGroup(pos.length / 3, posB.length / 3, 1);
-      const tex = wall.material.find((m) => m && m.map);
+      const tex = solidMats.find((m) => m && m.map);
       if (tex) boxUV(wall.geometry, tex);
     } else {
-      wall = meshFrom(pos, wallMaterial(w), w.id);
-      if (wall.material && wall.material.map) boxUV(wall.geometry, wall.material);
+      wall = meshFrom(pos, solidMats, w.id);
+      if (solidMats && solidMats.map) boxUV(wall.geometry, solidMats);
     }
+    const near = (m, solid) => (thick > 0 ? (Array.isArray(m) ? m.map((x) => nearFaceOnly(x, solid)) : nearFaceOnly(m, solid)) : m);
     const photo = photoMaterial(w.photo);
     if (photo) {
-      wall.material = photo;
+      wall.material = near(photo);
       photoWallUV(wall.geometry, w);
-    }
-    if (thick > 0) wall.material = Array.isArray(wall.material) ? wall.material.map(nearFaceOnly) : nearFaceOnly(wall.material);
+    } else if (!clearView) twoLooks(wall, near(solidMats, true), near(mats(false)));
     tagPiece(wall, w);
     L.walls.add(wall);
     // En «Maqueta», las aristas marcadas: esquinas y huecos se leen aunque
@@ -2344,6 +2387,21 @@
     }
     for (const o of holes) addLeaves(o, z0, w.tops[0]);
     if (glass.length) L.glass.add(meshFrom(glass, glassMat, null));
+  }
+
+  // El techo que el fotómetro da por puesto en una sala cerrada: para el sol y
+  // el cielo. Desde fuera no se ve, para no tapar la sala.
+  const unseen = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  function addCeiling(c) {
+    if (!c.outline || c.outline.length < 3) return;
+    const solid = archMaterial(RAW_WALL, false);
+    const geo = new THREE.ShapeGeometry(new THREE.Shape(c.outline.map((p) => new THREE.Vector2(p[0], p[1]))));
+    const m = new THREE.Mesh(boxUV(geo, solid) || geo, solid);
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = c.z;
+    m.raycast = () => {};
+    twoLooks(m, solid, unseen);
+    root.add(m);
   }
 
   function addDrape(d) {
@@ -2765,7 +2823,8 @@
 
     lastScene = sc;
     palette = sc.palette || {};
-    matDefs = sc.materials || {};
+    matDefs = Object.assign({ [RAW_WALL]: rawWallDef }, sc.materials);
+    looks = [];
     // Un material cambiado en IRIS se reconstruye.
     for (const [id, m] of archMats) {
       if (JSON.stringify(matDefs[id] || null) !== m.def) archMats.delete(id);
@@ -2778,7 +2837,7 @@
     const env = (sc.environment && sc.environment.kind) || 'interior';
     clearView = sc.lightMode === 'work';
     const physical = !!(sc.exposure && sc.exposure.scale > 0 && sc.lightMode !== 'work' &&
-      (anyLit || sc.sun));
+      (anyLit || sc.sun || (sc.sky && sc.sky.day && sc.sky.lux > 0 && env !== 'studio')));
     // Fondo según el entorno (F6.21.1): plató negro, exterior con cielo.
     scene.background = new THREE.Color(
       clearView ? (env === 'studio' ? '#3a3d42' : '#c9d1d9')
@@ -2787,12 +2846,19 @@
         : baseBg);
     const k = physical ? sc.exposure.scale : 1;
     physicalLights = physical;
+    // Con luz de verdad, el cielo calculado; y el rebote, si está puesto.
+    const skyOn = physical && env !== 'studio';
+    const bounce = physical && giReady && sc.bounce !== false;
+    const horizon = skyOn ? setSky(sc, k) : new THREE.Color(0, 0, 0);
+    domeOn = skyOn;
+    if (skyOn) scene.background = horizon.clone();
+    const skyLux = skyOn ? skyOf(sc).lux || 0 : 0;
     if (physical) {
       // Cielo de día (aprox. un cuarto del sol) o un poco de rebote de noche.
       // En un plató, solo los focos.
-      if (env !== 'studio') {
-        const skyLux = sc.sun ? (sc.sun.lux || 0) * 0.25 : 0.5;
-        root.add(new THREE.HemisphereLight(0xdfe8f0, 0x3a3328, skyLux * k));
+      // Con el rebote, el cielo entra por donde se ve y no hace falta relleno.
+      if (env !== 'studio' && !bounce) {
+        root.add(new THREE.HemisphereLight(0xdfe8f0, 0x3a3328, Math.max(skyLux, 0.5) * k));
         root.add(new THREE.AmbientLight(0xffffff, 0.2 * k));
       }
     } else if (clearView) {
@@ -2819,9 +2885,15 @@
     if (fog) {
       const perM = { haze: 0.06, smoke: 0.14, exterior: 0.03 }[fog.kind] || 0.06;
       const light = fog.day && env !== 'studio';
-      scene.fog = new THREE.FogExp2(light ? 0xc9ced6 : 0x24272d, perM * fogAmount);
+      // De día la bruma lleva el color y el brillo del cielo de esa hora.
+      const color = light && skyOn ? horizon.clone().lerp(new THREE.Color(1, 1, 1).multiplyScalar((skyLux + (sc.sun ? sc.sun.lux * sc.sun.dir[2] : 0)) * k / Math.PI), 0.35) : new THREE.Color(light ? 0xc9ced6 : 0x24272d);
+      scene.fog = new THREE.FogExp2(color, perM * fogAmount);
+      dome.material.uniforms.fogColor2.value.set(color.r, color.g, color.b);
+      dome.material.uniforms.fogMix.value = Math.min(1, fogAmount * 1.6);
     } else {
-      scene.fog = null;
+      // Sin niebla, el aire: a cientos de metros todo se va al color del cielo.
+      scene.fog = skyOn ? new THREE.FogExp2(horizon, 0.0015) : null;
+      dome.material.uniforms.fogMix.value = 0;
     }
 
     // Lo que ocupa la escena, para el suelo y la cámara.
@@ -2856,7 +2928,7 @@
       : env === 'studio' ? 0x767676
       : env === 'exterior' ? ((sc.environment && sc.environment.groundRgb) || 0x4f6b35)
       : 0x8a8378;
-    const floorSpan = env === 'exterior' ? span + 400 : span + 30;
+    const floorSpan = env === 'studio' || clearView ? span + 30 : span + 1500;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorSpan, floorSpan), new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.95 }));
     floor.rotation.x = -Math.PI / 2;
     // Bajo el terreno más hondo (el fondo del mar), para no taparlo.
@@ -2873,6 +2945,7 @@
 
     (sc.halls || []).forEach(addHall);
     (sc.walls || []).forEach(addWall);
+    if (physical) (sc.ceilings || []).forEach(addCeiling);
     (sc.surfaces || []).forEach(addSurface);
     (sc.solids || []).forEach(addSolid);
     (sc.stairs || []).forEach(addStair);
@@ -2966,7 +3039,7 @@
     const iesOn = [...chosen].filter((i) => Array.isArray(fixtures[i].ies) && fixtures[i].ies.length > 2 && (fixtures[i].beamDeg || 360) < 180).length;
     const maxShadows = Math.max(0, Math.min(
       navigator.maxTouchPoints > 1 && !(sc.grip || []).length ? 4 : 8,
-      shadowRoom - iesOn - (sc.sun ? 1 : 0)));
+      shadowRoom - iesOn - (sc.sun ? 1 : 0) - (bounce ? 1 : 0)));
     const shadowed = new Set();
     let cubes = 0;
     for (const i of chosen) {
@@ -3207,11 +3280,14 @@
       sun.position.copy(c).add(V(d[0], d[1], d[2]).multiplyScalar(reach * 2));
       sun.target.position.copy(c);
       sun.castShadow = true;
-      sun.shadow.mapSize.set(2048, 2048);
+      const fine = navigator.maxTouchPoints > 1 ? 2048 : 4096;
+      sun.shadow.mapSize.set(fine, fine);
       const sc2 = sun.shadow.camera;
       sc2.left = -reach; sc2.right = reach; sc2.top = reach; sc2.bottom = -reach;
       sc2.near = 0.5; sc2.far = reach * 5;
-      sun.shadow.bias = -0.0005;
+      // Medio texel hacia fuera: con el sol bajo, sin él salen rayas.
+      sun.shadow.bias = -0.0002;
+      sun.shadow.normalBias = reach * 2 / fine * 1.5;
       root.add(sun, sun.target);
     }
 
@@ -3235,6 +3311,7 @@
       grp.rotation.y = -(g.yawDeg || 0) * Math.PI / 180;
       grp.name = (g.name || 'Grip') + ' · ' + g.id;
       grp.userData.id = g.id; grp.userData.movable = true; grp.userData.dragY = g.z0 || 0; grp.userData.rotatable = true; grp.userData.liftable = true;
+      grp.userData.grip = true;
       picks.push(grp);
       root.add(grp);
     }
@@ -3282,6 +3359,9 @@
     }
 
     placeScans(sc.scans || []);
+    wallsBox.makeEmpty();
+    for (const m of looks) wallsBox.expandByObject(m);
+    setBounce(sc, bounce, box, new THREE.Color(1, 1, 1).multiplyScalar((env === 'studio' ? 0 : Math.max(skyLux, 0.5) * 0.7 + 0.2) * k), skyLux * k);
 
     const first = radius === 20 && center.lengthSq() === 0;
     center = c;
@@ -3493,6 +3573,12 @@
     if (!q) return null;
     const { w, h } = size();
     wake();
+    dome.visible = domeOn;
+    setOpaque(true);
+    if (gi.on && gi.busy) {
+      renderer.render(scene, cam); // las sombras, al día antes de las sondas
+      finishBounce();
+    }
     // Siempre a resolución completa, aunque se pida a media reproducción.
     renderer.setPixelRatio(fullRatio);
     const pr = fullRatio;
@@ -3954,6 +4040,522 @@
     } else if (paces.length >= 90) paces = paces.slice(-15);
   }
 
+  // ── El cielo (N.2) ───────────────────────────────────────────────────────
+  // Un cielo calculado que se ve y además ilumina. El reparto de brillo es el
+  // de los cielos tipo CIE; el color, el sol bajo y las nubes van encima. Se
+  // pinta una vez en un mapa de 360° y se escala para que dé, sobre un suelo
+  // despejado, los mismos lux de cielo que usa el fotómetro.
+  const SKY_KINDS = {
+    //          a     b      c   d     e    nubes suave gris
+    clear:    [-1, -0.32, 10, -3, 0.45, 0.12, 0, 0],
+    partly:   [-1, -0.32, 10, -3, 0.45, 0.4, 0, 0],
+    hazy:     [-1, -0.15, 10, -3, 0.45, 0.3, 1, 0.55],
+    overcast: [4, -0.7, 0, -1, 0, 1, 1, 1],
+    storm:    [4, -0.7, 0, -1, 0, 1.25, 0.35, 1],
+    moon:     [-1, -0.32, 4, -3, 0.3, 0.25, 1, 0.1],
+    city:     [1, -0.6, 0, -1, 0, 1, 1, 0.7],
+    dark:     [-1, -0.32, 0, -1, 0, 0.1, 1, 0.1],
+  };
+  const SKY_W = 2048, SKY_H = 1024;
+  const SKY_DIR = `
+    vec3 skyDir(vec2 uv) {
+      float el = (uv.y - 0.5) * 3.14159265, az = (uv.x - 0.5) * 6.2831853;
+      return vec3(cos(el) * cos(az), sin(el), cos(el) * sin(az));
+    }
+    vec2 skyUv(vec3 d) {
+      return vec2(atan(d.z, d.x) / 6.2831853 + 0.5, asin(clamp(d.y, -1.0, 1.0)) / 3.14159265 + 0.5);
+    }`;
+  const FULL_QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  const skyMaker = { scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), rt: null, small: null, key: '' };
+  skyMaker.mat = new THREE.ShaderMaterial({
+    uniforms: {
+      cie: { value: [0, 0, 0, 0, 0] }, sun: { value: new THREE.Vector3(0, 1, 0) }, cover: { value: 0 }, soft: { value: 0 }, grey: { value: 0 },
+      night: { value: 0 }, sunToSky: { value: 0 }, sunColor: { value: new THREE.Vector3(1, 1, 1) }, glow: { value: 0 },
+    },
+    vertexShader: FULL_QUAD,
+    fragmentShader: SKY_DIR + `
+      varying vec2 vUv;
+      uniform float cie[5]; uniform vec3 sun, sunColor;
+      uniform float cover, soft, grey, night, sunToSky, glow;
+      float hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+      float noise(vec3 p) {
+        vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+      }
+      float fbm(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+      float phi(float c) { return 1.0 + cie[0] * exp(cie[1] / max(c, 0.02)); }
+      float ind(float x) { return 1.0 + cie[2] * (exp(cie[3] * x) - exp(cie[3] * 1.5708)) + cie[4] * cos(x) * cos(x); }
+      float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+      float density(vec3 q) {
+        float big = fbm(q * 0.55), small = fbm(q * 1.9 + 5.0);
+        return big * 0.72 + small * 0.28;
+      }
+      void main() {
+        vec3 d = skyDir(vUv);
+        float up = max(d.y, 0.0), toSun = acos(clamp(dot(d, sun), -1.0, 1.0));
+        float level = phi(up) * ind(toSun) / (phi(1.0) * ind(acos(clamp(sun.y, -1.0, 1.0))));
+        level = max(level, 0.02);
+        // Azul arriba, pálido en el horizonte; con el sol bajo, cálido hacia él
+        // y rosado enfrente.
+        float low = 1.0 - smoothstep(0.03, 0.42, sun.y);
+        float hor = exp(-up * 4.5);
+        vec3 col = mix(vec3(0.16, 0.36, 0.92), vec3(0.55, 0.74, 1.0), hor);
+        float side = dot(normalize(vec3(d.x, 0.0, d.z) + 1e-5), normalize(vec3(sun.x, 0.0, sun.z) + 1e-5)) * 0.5 + 0.5;
+        vec3 warm = mix(vec3(0.82, 0.58, 0.72), vec3(1.0, 0.52, 0.2), pow(side, 1.5));
+        col = mix(col, warm, low * (1.0 - night) * exp(-up * 3.2) * 0.9);
+        col = mix(col, vec3(0.9, 0.97, 1.05), grey);
+        col /= max(lum(col), 1e-3);
+        vec3 L = col * level;
+        // Nubes en una capa, vistas en perspectiva hacia el horizonte.
+        if (cover > 0.0 && d.y > 0.0) {
+          vec3 q = vec3(d.xz / (d.y + 0.12) * 1.15, 3.7);
+          float n = density(q), thr = mix(0.72, 0.3, min(cover, 1.0));
+          float edge = mix(0.09, 0.3, soft);
+          float a = smoothstep(thr, thr + edge, n);
+          // El lado del sol, más claro: lo que hay de nube hacia él.
+          float toward = density(q + vec3(normalize(sun.xz + 1e-4) * 0.16, 0.0));
+          float shade = clamp(0.62 + (n - toward) * 3.2, 0.25, 1.15) * mix(1.0, 0.72, smoothstep(thr, thr + 0.4, n));
+          vec3 lit = sunColor * sunToSky * shade * 1.15 + vec3(0.86, 0.94, 1.06) * mix(0.75, 1.0, shade);
+          if (cover > 0.99) lit = vec3(0.92, 0.98, 1.06) * level * mix(0.55, 1.35, 1.0 - smoothstep(0.3, 0.75, n)) * (cover > 1.1 ? 1.0 - 0.45 * smoothstep(0.35, 0.7, n) : 1.0);
+          a *= smoothstep(0.0, 0.1, d.y);
+          L = mix(L, lit, a * mix(1.0, 0.75, night));
+        }
+        // El resplandor de la ciudad, pegado al horizonte.
+        L += vec3(1.0, 0.6, 0.32) * glow * exp(-up * 5.0);
+        // Por debajo del horizonte manda el suelo: ahí no alumbra el cielo.
+        L *= smoothstep(-0.02, 0.0, d.y);
+        gl_FragColor = vec4(min(L, vec3(400.0)), 1.0);
+      }`,
+    depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  skyMaker.copy = new THREE.ShaderMaterial({
+    uniforms: { map: { value: null } }, vertexShader: FULL_QUAD,
+    fragmentShader: 'varying vec2 vUv; uniform sampler2D map; void main(){ vec3 s = vec3(0.0); for (int i = 0; i < 8; i++) for (int j = 0; j < 8; j++) s += texture2D(map, vUv + (vec2(float(i), float(j)) + 0.5 - 4.0) / 8.0 / vec2(64.0, 32.0)).rgb; gl_FragColor = vec4(s / 64.0, 1.0); }',
+    depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  skyMaker.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), skyMaker.mat);
+  skyMaker.scene.add(skyMaker.quad);
+
+  // El cielo puesto: una esfera alrededor de la cámara que se pinta primero.
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
+    uniforms: {
+      map: { value: null }, gain: { value: 1 }, sun: { value: new THREE.Vector3(0, 1, 0) }, disc: { value: new THREE.Vector3() },
+      low: { value: new THREE.Vector3() }, high: { value: new THREE.Vector3() }, fogColor2: { value: new THREE.Vector3() }, fogMix: { value: 0 }, seen: { value: 1 },
+    },
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
+    fragmentShader: SKY_DIR + `
+      varying vec3 vDir;
+      uniform sampler2D map; uniform vec3 sun, disc, low, high, fogColor2; uniform float gain, fogMix, seen;
+      void main() {
+        vec3 d = normalize(vDir);
+        vec3 c = textureLod(map, skyUv(d), 0.0).rgb * gain;
+        // Solo para verlo, no alumbra: de noche una cámara lo vería casi negro.
+        if (seen > 0.5) {
+          c += mix(high, low, exp(-max(d.y, 0.0) * 5.0)) * smoothstep(-0.02, 0.0, d.y);
+          float a = acos(clamp(dot(d, sun), -1.0, 1.0));
+          c += disc * (smoothstep(0.0056, 0.0044, a) + 0.004 * exp(-a * 22.0) + 0.0006 * exp(-a * 5.0)) * step(0.0, d.y);
+        }
+        c = mix(c, fogColor2, fogMix * exp(-max(d.y, 0.0) * 3.0));
+        gl_FragColor = vec4(min(c, vec3(6.0e4)), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+  }));
+  dome.frustumCulled = false;
+  dome.renderOrder = -1000;
+  dome.visible = false;
+  dome.raycast = () => {};
+  scene.add(dome);
+
+  function quadPass(mat, rt) {
+    const old = renderer.getRenderTarget();
+    skyMaker.quad.material = mat;
+    renderer.setRenderTarget(rt);
+    renderer.render(skyMaker.scene, skyMaker.cam);
+    renderer.setRenderTarget(old);
+  }
+
+  // Qué cielo toca: el que manda la app o, si es de una versión anterior, el
+  // que se deduce del sol.
+  function skyOf(sc) {
+    if (sc.sky) return sc.sky;
+    const day = !!sc.sun;
+    return { day, kind: day ? 'clear' : 'moon', lux: day ? sc.sun.skyLux || (sc.sun.lux || 0) * 0.25 : 0.25 };
+  }
+
+  // Pone el cielo de la escena. Devuelve el color del horizonte, para la
+  // bruma, en la misma escala que la luz.
+  function setSky(sc, k) {
+    const sky = skyOf(sc), day = !!sky.day;
+    const def = SKY_KINDS[sky.kind] || SKY_KINDS.clear;
+    const at = sc.sun ? V(sc.sun.dir[0], sc.sun.dir[1], sc.sun.dir[2]).normalize() : V(0.4, 0.5, 0.6).normalize();
+    const sunCol = sc.sun ? cctColor(sc.sun.cct || 5400) : new THREE.Color(1, 1, 1);
+    const key = JSON.stringify([sky.kind, day, at.toArray().map((v) => v.toFixed(3)), sc.sun ? sc.sun.lux : 0, sky.lux]);
+    if (!skyMaker.rt) {
+      const o = { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter };
+      skyMaker.rt = new THREE.WebGLRenderTarget(SKY_W, SKY_H, o);
+      skyMaker.small = new THREE.WebGLRenderTarget(64, 32, o);
+    }
+    if (key !== skyMaker.key) {
+      const u = skyMaker.mat.uniforms;
+      u.cie.value = def.slice(0, 5);
+      u.sun.value.copy(at);
+      u.cover.value = def[5]; u.soft.value = def[6]; u.grey.value = def[7];
+      u.night.value = day ? 0 : 1;
+      u.glow.value = sky.kind === 'city' ? 1.6 : day ? 0 : 0.25;
+      u.sunToSky.value = sc.sun ? Math.min(6, (sc.sun.lux || 0) * at.y / Math.max(sky.lux || 1, 1)) : 0;
+      u.sunColor.value.set(sunCol.r, sunCol.g, sunCol.b);
+      quadPass(skyMaker.mat, skyMaker.rt);
+      skyMaker.copy.uniforms.map.value = skyMaker.rt.texture;
+      quadPass(skyMaker.copy, skyMaker.small);
+      const px = new Uint16Array(64 * 32 * 4);
+      renderer.readRenderTargetPixels(skyMaker.small, 0, 0, 64, 32, px);
+      const h = THREE.DataUtils.fromHalfFloat;
+      let e = 0;
+      const hor = [0, 0, 0];
+      for (let y = 16; y < 32; y++) {
+        const a = (y + 0.5 - 16) / 32 * Math.PI;
+        for (let x = 0; x < 64; x++) {
+          const i = (y * 64 + x) * 4, r = h(px[i]), g = h(px[i + 1]), b = h(px[i + 2]);
+          e += (0.2126 * r + 0.7152 * g + 0.0722 * b) * Math.sin(a) * Math.cos(a) * (Math.PI / 32) * (2 * Math.PI / 64);
+          if (y === 17) { hor[0] += r / 64; hor[1] += g / 64; hor[2] += b / 64; }
+        }
+      }
+      skyMaker.lux = e;
+      skyMaker.horizon = hor;
+      skyMaker.key = key;
+    }
+    const gain = skyMaker.lux > 0 ? (sky.lux || 0) * k / skyMaker.lux : 0;
+    const u = dome.material.uniforms;
+    u.map.value = skyMaker.rt.texture;
+    u.gain.value = gain;
+    u.sun.value.copy(at);
+    // El sol en cuadro: su brillo es tan alto que siempre quema.
+    const s = sc.sun ? (sc.sun.lux || 0) * k / 6.8e-5 : 0;
+    u.disc.value.set(sunCol.r, sunCol.g, sunCol.b).multiplyScalar(Math.min(s, 5e4));
+    const city = sky.kind === 'city';
+    u.low.value.set(...(day ? [0, 0, 0] : city ? [0.05, 0.034, 0.022] : sky.kind === 'dark' ? [0.012, 0.012, 0.016] : [0.026, 0.026, 0.034]));
+    u.high.value.set(...(day ? [0, 0, 0] : city ? [0.014, 0.012, 0.014] : sky.kind === 'dark' ? [0.002, 0.003, 0.007] : [0.006, 0.01, 0.024]));
+    return new THREE.Color(skyMaker.horizon[0] * gain, skyMaker.horizon[1] * gain, skyMaker.horizon[2] * gain);
+  }
+
+  // ── El rebote de la luz (G.6) ────────────────────────────────────────────
+  // Una rejilla de sondas por el set. Cada una mira en todas direcciones,
+  // guarda la luz que le llega (armónicos esféricos de orden 2) y three.js la
+  // reparte por las superficies. La primera pasada recoge lo que devuelven
+  // paredes y suelo con luz directa, y el cielo que se ve desde ahí; las
+  // siguientes suman un rebote más. Se calcula a ratos, sin parar el visor, y
+  // se guarda hasta que cambie la luz o el decorado.
+  const GI_LAYER = 5, GI_FACE = 12, GI_BATCH = 16, GI_PASSES = 3;
+  const GI_MAX = navigator.maxTouchPoints > 1 ? 220 : 900;
+  // Fuera de la rejilla (lo alto de una fachada, el suelo hasta el horizonte)
+  // la sonda del borde se apaga en unos metros y queda la luz del cielo, que
+  // va en el hueco que sobra en la textura (en negativo, si la rejilla es una
+  // sala: entonces se corta en la pared, con margen para suelo y techo).
+  const GI_INSIDE = 'return all( greaterThanEqual( samplePos, probesMin - margin ) ) && all( lessThanEqual( samplePos, probesMax + margin ) );';
+  // Cada superficie lee un paso por delante de sí: a medio, una pared cogía
+  // luz de las sondas del otro lado.
+  const GI_AHEAD = 'vec3 samplePos = worldPos + worldNormal * probeSpacing * 0.5;';
+  const GI_RESULT = 'return max( result, vec3( 0.0 ) );';
+  const giChunk = THREE.ShaderChunk.lightprobes_pars_fragment || '';
+  const giReady = [GI_INSIDE, GI_RESULT, GI_AHEAD].every((s) => giChunk.includes(s));
+  if (giReady) {
+    THREE.ShaderChunk.lightprobes_pars_fragment = giChunk.replace(GI_INSIDE, 'return true;').replace(GI_AHEAD, 'vec3 samplePos = worldPos + worldNormal * probeSpacing;').replace(GI_RESULT, `vec3 past = max( max( probesMin - worldPos, worldPos - probesMax ), vec3( 0.0 ) );
+\tvec3 open = abs( s6.w ) * vec3( 0.84, 0.99, 1.4 ) * ( 0.55 + 0.45 * y );
+\treturn mix( open, max( result, vec3( 0.0 ) ), s6.w < 0.0 ? step( max( past.y - 0.2, max( past.x, past.z ) ), 0.06 ) : exp( - length( past ) / 2.5 ) );`);
+  }
+  const gi = { on: false, key: '', busy: false, waiting: false, pass: 0, next: 0, job: 0, turn: 0, box: new THREE.Box3() };
+  gi.light = Object.assign(new THREE.Light(0xffffff, 1), {
+    isLightProbeGrid: true, priority: 0, texture: null, boundingBox: new THREE.Box3(), resolution: new THREE.Vector3(1, 1, 1),
+  });
+  gi.light.layers.enable(GI_LAYER);
+  gi.light.visible = false;
+  scene.add(gi.light);
+  gi.cam = new THREE.PerspectiveCamera(90, 1, 0.03, 1500);
+  gi.cam.layers.set(GI_LAYER);
+  // Las seis caras: hacia dónde miran y su arriba. Y, por píxel, la base de
+  // armónicos por su ángulo sólido.
+  const GI_FACES = [[1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, 1], [0, -1, 0, 0, 0, -1], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0]].map((f) => {
+    const c = new THREE.PerspectiveCamera();
+    c.up.set(f[3], f[4], f[5]);
+    c.lookAt(f[0], f[1], f[2]);
+    c.updateMatrixWorld();
+    return { q: c.quaternion.clone(), m: c.matrixWorld.clone() };
+  });
+  const giBasis = new Float32Array(6 * GI_FACE * GI_FACE * 9);
+  {
+    let sum = 0;
+    const d = new THREE.Vector3(), w = [];
+    GI_FACES.forEach((f) => {
+      for (let y = 0; y < GI_FACE; y++) for (let x = 0; x < GI_FACE; x++) {
+        const u = (x + 0.5) / GI_FACE * 2 - 1, v = (y + 0.5) / GI_FACE * 2 - 1;
+        const a = Math.pow(1 + u * u + v * v, -1.5);
+        sum += a;
+        d.set(u, v, -1).transformDirection(f.m);
+        w.push([a, d.x, d.y, d.z]);
+      }
+    });
+    w.forEach(([a, x, y, z], i) => {
+      const s = a * 4 * Math.PI / sum;
+      giBasis.set([0.282095, 0.488603 * y, 0.488603 * z, 0.488603 * x, 1.092548 * x * y, 1.092548 * y * z, 0.315392 * (3 * z * z - 1), 1.092548 * x * z, 0.546274 * (x * x - y * y)].map((b) => b * s), i * 9);
+    });
+  }
+
+  function giTexture(res) {
+    const depth = 7 * (res.z + 2);
+    const t = new THREE.Data3DTexture(new Uint16Array(res.x * res.y * depth * 4), res.x, res.y, depth);
+    t.format = THREE.RGBAFormat;
+    t.type = THREE.HalfFloatType;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.unpackAlignment = 1;
+    t.needsUpdate = true;
+    return t;
+  }
+  const giBlack = giTexture({ x: 1, y: 1, z: 1 });
+  // Mientras llega la primera pasada: una luz pareja, como la de antes.
+  function giFlat(c) {
+    const t = giTexture({ x: 1, y: 1, z: 1 }), h = THREE.DataUtils.toHalfFloat;
+    for (let s = 0; s < 3; s++) t.image.data.set([h(c.r / 0.886227), h(c.g / 0.886227), h(c.b / 0.886227), 0], s * 4);
+    return t;
+  }
+
+  // Prepara el rebote de la escena recién cargada. [box]: lo que ocupa.
+  function setBounce(sc, on, box, ambient, sky) {
+    gi.on = on;
+    gi.sky = sky;
+    gi.light.visible = on;
+    if (!on) { gi.busy = gi.waiting = false; gi.key = ''; return; }
+    // Qué ven las sondas: el decorado y el cielo. Los aparatos no (su luz ya
+    // cuenta aparte), ni las personas, ni telas y rebotes, que tienen la suya.
+    const skip = new Set();
+    for (const g of [L.fixtures, L.people, L.glass]) if (g) g.traverse((o) => skip.add(o));
+    for (const o of picks) if (o.userData.cam || o.userData.grip) o.traverse((x) => skip.add(x));
+    root.traverse((o) => {
+      if (o.isLight) { if (o.layers.mask === 1) o.layers.enable(GI_LAYER); return; }
+      if (o.isMesh && o.receiveShadow && !skip.has(o)) o.layers.enable(GI_LAYER);
+    });
+    scansGroup.traverse((o) => { if (o.isMesh) o.layers.enable(GI_LAYER); });
+    dome.layers.enable(GI_LAYER);
+    const key = JSON.stringify([sc.walls, sc.ceilings, sc.surfaces, sc.solids, sc.halls, sc.fixtures, sc.soft, sc.grip, sc.sun, sc.sky, sc.exposure && sc.exposure.scale,
+      sc.materials, sc.stairs, sc.sweeps, sc.terrains, sc.drapes, sc.props, sc.pillars, sc.environment, (sc.scans || []).length, lightBudget]);
+    if (key === gi.key) return;
+    gi.key = key;
+    // Donde se rueda: alrededor de lo que hay puesto, con margen.
+    const at = new THREE.Box3(), points = [];
+    for (const f of sc.fixtures || []) points.push(f.pos);
+    for (const p of [...(sc.people || []), ...(sc.cameras || [])]) points.push(p.at);
+    // Todo dentro de una sala cerrada: la rejilla es la sala, y fuera (lo que
+    // se ve por las ventanas) queda el cielo.
+    const rooms = sc.ceilings || [];
+    const own = rooms.filter((c) => points.every((p) => inOutline(c.outline, p[0], p[1])));
+    gi.zones = rooms;
+    gi.room = own.length === 1 && (points.length || rooms.length === 1) ? own[0] : null;
+    if (gi.room) {
+      for (const p of gi.room.outline) at.expandByPoint(V(p[0], p[1], 0.02));
+      at.expandByScalar(-0.07);
+      at.min.y = 0.02;
+      at.max.y = gi.room.z - 0.02;
+    } else {
+    for (const f of sc.fixtures || []) at.expandByPoint(V(f.pos[0], f.pos[1], f.pos[2]));
+    for (const p of [...(sc.people || []), ...(sc.cameras || [])]) at.expandByPoint(V(p.at[0], p.at[1], (p.z0 || 0) + 1.7));
+    if (at.isEmpty()) at.copy(box);
+    at.expandByScalar(3.5);
+    at.intersect(box.clone().expandByScalar(0.5));
+    if (at.isEmpty()) at.copy(box);
+    at.min.y = Math.min(0, Math.max(at.min.y, -3)) + 0.02;
+    at.max.y = Math.max(at.max.y, at.min.y + 2.5);
+    }
+    gi.box.copy(at);
+    if (!gi.light.texture) {
+      gi.light.texture = giFlat(ambient);
+      gi.light.boundingBox.copy(at);
+    }
+    restartBounce();
+  }
+
+  function inOutline(o, x, y) {
+    let inside = false;
+    for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
+      if ((o[i][1] > y) !== (o[j][1] > y) && x < (o[j][0] - o[i][0]) * (y - o[i][1]) / (o[j][1] - o[i][1]) + o[i][0]) inside = !inside;
+    }
+    return inside;
+  }
+
+  function giPlace(n, v) {
+    const { res, box } = gi, s = (a, c) => box.min[a] + (c + 0.5) * (box.max[a] - box.min[a]) / res[a];
+    return v.set(s('x', n % res.x), s('y', Math.floor(n / res.x) % res.y), s('z', Math.floor(n / (res.x * res.y))));
+  }
+
+  function restartBounce() {
+    if (!gi.on) return;
+    const s = gi.box.getSize(new THREE.Vector3());
+    let step = Math.max(0.5, Math.cbrt(s.x * s.y * s.z / GI_MAX));
+    const cells = () => new THREE.Vector3(...[s.x, s.y, s.z].map((v) => Math.max(2, Math.round(v / step))));
+    let res = cells();
+    while (res.x * res.y * res.z > GI_MAX) { step *= 1.05; res = cells(); }
+    gi.res = res;
+    gi.data = new Float32Array(res.x * res.y * res.z * 27);
+    // En qué sala cae cada sonda (0, en ninguna): no se mezclan entre sí.
+    const v = new THREE.Vector3();
+    gi.zone = Uint8Array.from({ length: res.x * res.y * res.z }, (_, n) => {
+      giPlace(n, v);
+      return (gi.zones || []).findIndex((c) => v.y < c.z && inOutline(c.outline, v.x, -v.z)) + 1;
+    });
+    gi.pass = gi.next = 0;
+    gi.job++;
+    gi.busy = true;
+    gi.waiting = false;
+  }
+
+  // Pinta lo que ven unas cuantas sondas seguidas, cada una en su fila.
+  function giRender(some = GI_BATCH) {
+    if (!gi.rt) gi.rt = new THREE.WebGLRenderTarget(GI_FACE * 6, GI_FACE * GI_BATCH, { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
+    const { res, rt } = gi, total = res.x * res.y * res.z;
+    const count = Math.min(some, total - gi.next);
+    const old = { rt: renderer.getRenderTarget(), before: scene.onBeforeRender, auto: scene.matrixWorldAutoUpdate, tex: gi.light.texture, opaque: opaqueWalls };
+    if (gi.pass === 0) gi.light.texture = giBlack;
+    setOpaque(true);
+    scene.onBeforeRender = () => {};
+    scene.matrixWorldAutoUpdate = false;
+    dome.material.uniforms.seen.value = 0;
+    try {
+      // Con fondo de color, three.js limpia en cada pintado: solo su cuadro.
+      rt.scissorTest = true;
+      for (let i = 0; i < count; i++) {
+        const n = gi.next + i;
+        giPlace(n, gi.cam.position);
+        for (let f = 0; f < 6; f++) {
+          gi.cam.quaternion.copy(GI_FACES[f].q);
+          gi.cam.updateMatrixWorld();
+          rt.viewport.set(f * GI_FACE, i * GI_FACE, GI_FACE, GI_FACE);
+          rt.scissor.copy(rt.viewport);
+          renderer.setRenderTarget(rt);
+          renderer.render(scene, gi.cam);
+        }
+      }
+    } finally {
+      dome.material.uniforms.seen.value = 1;
+      scene.onBeforeRender = old.before;
+      scene.matrixWorldAutoUpdate = old.auto;
+      gi.light.texture = old.tex;
+      setOpaque(old.opaque);
+      renderer.setRenderTarget(old.rt);
+    }
+    return count;
+  }
+
+  // Una sonda pegada a una mancha de luz la cuenta de más: se mezcla con sus
+  // vecinas para que no salgan bandas en las paredes.
+  function giSmooth(data, res) {
+    let from = data;
+    for (const [n, step] of [[res.x, 1], [res.y, res.x], [res.z, res.x * res.y]]) {
+      if (n < 3) continue;
+      const to = new Float32Array(from.length);
+      for (let i = 0; i < from.length / 27; i++) {
+        const at = Math.floor(i / step) % n;
+        const same = (j) => gi.zone[j] === gi.zone[i] ? j : i;
+        const a = at > 0 ? same(i - step) : i, b = at < n - 1 ? same(i + step) : i;
+        for (let c = 0; c < 27; c++) to[i * 27 + c] = from[i * 27 + c] * 0.5 + (from[a * 27 + c] + from[b * 27 + c]) * 0.25;
+      }
+      from = to;
+    }
+    return from;
+  }
+
+  // En una sala que no es un rectángulo quedan sondas fuera de ella: toman la
+  // luz de las de dentro que tienen al lado, para no colarla por la pared.
+  function giFill(data, res) {
+    if (!gi.room) return data;
+    const mine = gi.zones.indexOf(gi.room) + 1, known = Array.from(gi.zone, (z) => z === mine);
+    if (!known.includes(true)) return data;
+    const axes = [[res.x, 1], [res.y, res.x], [res.z, res.x * res.y]];
+    for (let left = known.length; left > 0 && known.includes(false); left--) {
+      const found = [];
+      known.forEach((ok, i) => {
+        if (ok) return;
+        const near = [];
+        for (const [n, step] of axes) {
+          const at = Math.floor(i / step) % n;
+          if (at > 0 && known[i - step]) near.push(i - step);
+          if (at < n - 1 && known[i + step]) near.push(i + step);
+        }
+        if (!near.length) return;
+        for (let c = 0; c < 27; c++) data[i * 27 + c] = near.reduce((s, j) => s + data[j * 27 + c], 0) / near.length;
+        found.push(i);
+      });
+      if (!found.length) break;
+      for (const i of found) known[i] = true;
+    }
+    return data;
+  }
+
+  function giTake(px, count) {
+    const h = THREE.DataUtils.fromHalfFloat, W = GI_FACE * 6;
+    for (let i = 0; i < count; i++) {
+      const at = (gi.next + i) * 27;
+      gi.data.fill(0, at, at + 27);
+      for (let f = 0; f < 6; f++) for (let y = 0; y < GI_FACE; y++) for (let x = 0; x < GI_FACE; x++) {
+        const p = ((i * GI_FACE + y) * W + f * GI_FACE + x) * 4, b = (f * GI_FACE * GI_FACE + y * GI_FACE + x) * 9;
+        const r = h(px[p]), g = h(px[p + 1]), bl = h(px[p + 2]);
+        for (let c = 0; c < 9; c++) {
+          const k = giBasis[b + c];
+          gi.data[at + c * 3] += r * k; gi.data[at + c * 3 + 1] += g * k; gi.data[at + c * 3 + 2] += bl * k;
+        }
+      }
+    }
+    gi.next += count;
+    const { res } = gi;
+    if (gi.next < res.x * res.y * res.z) return;
+    // Pasada entera: a la textura. Cada tercio de coeficientes, en sus capas
+    // y con una de más a cada lado para que al mezclar no se junten.
+    const data = giFill(giSmooth(gi.data.slice(), res), res);
+    const open = Math.min(gi.sky, 6e4) * (gi.room ? -1 : 1) - (gi.room ? 1e-5 : 0);
+    const t = giTexture(res), to = THREE.DataUtils.toHalfFloat, slice = res.x * res.y;
+    for (let s = 0; s < 7; s++) for (let z = -1; z <= res.z; z++) {
+      const from = clamp(z, 0, res.z - 1) * slice, into = (s * (res.z + 2) + z + 1) * slice;
+      for (let j = 0; j < slice; j++) for (let c = 0; c < 4; c++) {
+        const v = s * 4 + c;
+        t.image.data[(into + j) * 4 + c] = v < 27 ? to(clamp(data[(from + j) * 27 + v], -6e4, 6e4)) : to(open);
+      }
+    }
+    if (gi.light.texture) gi.light.texture.dispose();
+    gi.light.texture = t;
+    gi.light.resolution.copy(res);
+    gi.light.boundingBox.copy(gi.box);
+    gi.next = 0;
+    if (++gi.pass >= GI_PASSES) { gi.busy = false; remeasure(); }
+    wake();
+  }
+
+  // Un rato de cálculo. Con la escena recién pintada: así las sombras están al
+  // día y no se tocan.
+  function stepBounce(some = GI_BATCH) {
+    if (!gi.on || !gi.busy || gi.waiting) return;
+    const count = giRender(some), job = gi.job, px = new Uint16Array(gi.rt.width * gi.rt.height * 4);
+    gi.waiting = true;
+    renderer.readRenderTargetPixelsAsync(gi.rt, 0, 0, gi.rt.width, gi.rt.height, px).then(() => {
+      if (job !== gi.job || !gi.waiting) return;
+      gi.waiting = false;
+      giTake(px, count);
+    }, () => { if (job === gi.job) gi.busy = gi.waiting = false; });
+  }
+
+  // Para una foto: se termina antes de hacerla.
+  function finishBounce() {
+    if (!gi.on || !gi.busy) return;
+    if (gi.waiting) { gi.job++; gi.waiting = false; }
+    const px = new Uint16Array(GI_FACE * 6 * GI_FACE * GI_BATCH * 4);
+    while (gi.busy) {
+      const count = giRender();
+      renderer.readRenderTargetPixels(gi.rt, 0, 0, gi.rt.width, gi.rt.height, px);
+      giTake(px, count);
+    }
+  }
+  // Las texturas llegan después que la escena: el rebote depende de su color.
+  THREE.DefaultLoadingManager.onLoad = () => { wake(); restartBounce(); };
+
   // ── La imagen (ST.3, ST.4): tono, falso color y profundidad de campo ────
   // Con luz real, 1 es el blanco que satura y el gris medio queda en 0,104
   // (1/(1,2·2^EV)). AgX y ACES lo llevan a una curva de película; el falso
@@ -4138,6 +4740,8 @@
   }
 
   function renderScene(w, h) {
+    dome.visible = domeOn && cam === camP;
+    setOpaque(insideSet());
     const cocScale = dofScale();
     if (!falseColor && cocScale <= 0) {
       renderer.render(scene, cam);
@@ -4197,7 +4801,11 @@
     if (moving) watchFrames(dt);
     else {
       skip = Math.max(skip, 2);
-      if (renderer.getPixelRatio() === fullRatio && now - lastDraw < REST_EVERY) return;
+      if (renderer.getPixelRatio() === fullRatio && now - lastDraw < (gi.busy ? 600 : REST_EVERY)) {
+        // El rebote avanza sin repintar lo demás: nada se ha movido.
+        if (lastDraw > lastLoad && now - lastLoad > 200) stepBounce();
+        return;
+      }
     }
     const ratio = moving ? fullRatio * sharp : fullRatio;
     if (Math.abs(renderer.getPixelRatio() - ratio) > 1e-3) {
@@ -4230,6 +4838,13 @@
       renderer.render(cubeScene, cubeCam);
     }
     renderer.setScissorTest(false);
+    if (now - lastLoad <= 200 || !gi.busy) return;
+    if (!moving) stepBounce();
+    else if (++gi.turn % 4 === 0) {
+      // En movimiento, a sorbos; y esa imagen no cuenta para el ritmo.
+      stepBounce(3);
+      skip = Math.max(skip, 1);
+    }
   }
 
   // glTF de lo que se ve, en base64, para exportar desde la app.
@@ -4317,10 +4932,15 @@
       : [root, scansGroup];
     // Las paredes van con su material de dos caras, no con el de verlas aquí.
     const walls = [];
+    setOpaque(false);
+    const plain = (m) => {
+      const b = bothSides.get(m) || m;
+      return b && b.userData.irisMat === RAW_WALL ? wallMat : b;
+    };
     L.walls.traverse((o) => {
       if (!o.isMesh) return;
       walls.push([o, o.material]);
-      o.material = Array.isArray(o.material) ? o.material.map((m) => bothSides.get(m) || m) : bothSides.get(o.material) || o.material;
+      o.material = Array.isArray(o.material) ? o.material.map(plain) : plain(o.material);
     });
     return new Promise((resolve, reject) => {
       gltfExporter().parse(what, (glb) => {

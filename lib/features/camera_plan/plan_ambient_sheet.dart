@@ -113,20 +113,23 @@ class _PlanAmbientSheetState extends State<PlanAmbientSheet> {
             const SizedBox(height: AppSpacing.md),
             if (a.day) ...[
               Text('Tiempo', style: AppTypography.caption(palette)),
-              SegmentedButton<SkyCondition>(
-                showSelectedIcon: false,
-                segments: [
+              Wrap(
+                spacing: AppSpacing.sm,
+                children: [
                   for (final c in SkyCondition.values)
-                    ButtonSegment(value: c, label: Text(c.label)),
+                    ChoiceChip(
+                      key: ValueKey('ambient-sky-${c.name}'),
+                      label: Text(c.label),
+                      selected: a.condition == c,
+                      onSelected: (_) => _set(a.copyWith(condition: c)),
+                    ),
                 ],
-                selected: {a.condition},
-                onSelectionChanged: (v) => _set(a.copyWith(condition: v.first)),
               ),
               toggle(
-                a.condition == SkyCondition.overcast
+                a.condition.sunLux <= 0
                     ? 'Sol directo (nublado: no hay)'
                     : 'Sol directo',
-                a.sunOn && a.condition != SkyCondition.overcast,
+                a.sunOn && a.condition.sunLux > 0,
                 (v) => _set(a.copyWith(sunOn: v)),
               ),
               if (a.hasSun) ...[
@@ -161,9 +164,23 @@ class _PlanAmbientSheetState extends State<PlanAmbientSheet> {
                       _set(a.copyWith(sunElevation: v.roundToDouble())),
                 ),
               ],
+            ] else ...[
+              Text('Cielo de noche', style: AppTypography.caption(palette)),
+              Wrap(
+                spacing: AppSpacing.sm,
+                children: [
+                  for (final n in NightSky.values)
+                    ChoiceChip(
+                      key: ValueKey('ambient-night-${n.name}'),
+                      label: Text(n.label),
+                      selected: a.night == n,
+                      onSelected: (_) => _set(a.copyWith(night: n)),
+                    ),
+                ],
+              ),
             ],
             toggle(
-              a.day ? 'Luz del cielo' : 'Luz de luna',
+              a.day ? 'Luz del cielo' : 'Luz del cielo de noche',
               a.skyOn,
               (v) => _set(a.copyWith(skyOn: v)),
             ),

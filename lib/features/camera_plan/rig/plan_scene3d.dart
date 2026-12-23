@@ -108,6 +108,9 @@ class PlanScene3d {
           !(environment?.isStudio ?? false))
         'sun': _sun(ambient),
       'environment': ?environment?.toScene(),
+      if (ambient != null && !(environment?.isStudio ?? false))
+        'sky': ambient.skyToScene(),
+      if (!(ambient?.wallBounce ?? true)) 'bounce': false,
       if (ambient != null && ambient.hasFog)
         'fog': {
           'pct': ambient.fogPct,
@@ -566,8 +569,68 @@ class PlanScene3d {
       ..['assets'] = [
         for (final (i, el) in elements.indexed) ?_asset(el, idOf(el, i), mpu),
       ];
+    if (ambient != null && !(environment?.isStudio ?? false)) {
+      out['ceilings'] = _ceilings(
+        litScene().rooms,
+        elements,
+        fixtures,
+        mpu,
+        xy,
+      );
+    }
     out['materials'] = materialsOf(out);
     return out;
+  }
+
+  /// Los techos que el fotómetro da por puestos: una sala cerrada tiene techo
+  /// aunque nadie lo dibuje, y sin él el cielo entraría por arriba. No van los
+  /// de naves y forjados, que ya son piezas, ni en un plató.
+  static List<Map<String, dynamic>> _ceilings(
+    List<SceneRoom> rooms,
+    List<PlanElement> elements,
+    List<Map<String, dynamic>> fixtures,
+    double mpu,
+    List<double> Function(Offset) xy,
+  ) {
+    final slabs = elements.where(ArchSolid.isSlab).toList();
+    final halls = elements.where(PlanHall.isHall).toList();
+    bool drawn(SceneRoom room) {
+      final p = room.room.interiorPoint;
+      return slabs.any(
+            (s) =>
+                PlanLevel.of(s) + ArchSolid.bottomM(s) > 1.8 &&
+                ArchSolid.contains(s, p, mpu),
+          ) ||
+          halls.any(
+            (h) =>
+                PlanHall.recipeOf(h)?.contains((p - h.position) * mpu) ?? false,
+          );
+    }
+
+    return [
+      for (final room in rooms)
+        if (room.roofed && !drawn(room))
+          {
+            'outline': [for (final p in room.room.polygon) xy(p)],
+            // Por encima de lo que cuelga dentro, para no taparlo.
+            'z': _r(
+              fixtures
+                  .where((f) {
+                    final at = f['pos'] as List;
+                    return room.room.contains(
+                      Offset((at[0] as num) / mpu, -(at[1] as num) / mpu),
+                    );
+                  })
+                  .fold(
+                    room.groundM + room.ceilingM,
+                    (z, f) => math.max(
+                      z,
+                      ((f['pos'] as List)[2] as num).toDouble() + 0.15,
+                    ),
+                  ),
+            ),
+          },
+    ];
   }
 
   /// La cubierta de un volumen (AM.3): el alero, su material y la malla

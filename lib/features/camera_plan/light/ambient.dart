@@ -2,32 +2,56 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 /// Tiempo que hace: decide cuánta luz da el sol directo y cuánta el cielo.
-enum SkyCondition { clear, hazy, overcast }
+enum SkyCondition { clear, partly, hazy, overcast, storm }
 
 extension SkyConditionInfo on SkyCondition {
   String get label => switch (this) {
     SkyCondition.clear => 'Despejado',
+    SkyCondition.partly => 'Nubes sueltas',
     SkyCondition.hazy => 'Bruma',
     SkyCondition.overcast => 'Nublado',
+    SkyCondition.storm => 'Tormenta',
   };
 
   /// Lux del sol directo sobre un plano que lo mira. Valores típicos.
   double get sunLux => switch (this) {
     SkyCondition.clear => 60000,
+    SkyCondition.partly => 60000,
     SkyCondition.hazy => 25000,
-    SkyCondition.overcast => 0,
+    SkyCondition.overcast || SkyCondition.storm => 0,
   };
 
   /// Lux de la luz del cielo, sin sol directo.
   double get skyLux => switch (this) {
     SkyCondition.clear => 12000,
+    // Las nubes blancas devuelven sol: hay más luz de cielo que en azul.
+    SkyCondition.partly => 16000,
     SkyCondition.hazy => 15000,
     SkyCondition.overcast => 8000,
+    SkyCondition.storm => 2500,
   };
 
   /// Temperatura de color del sol directo y del cielo.
   double get sunCct => this == SkyCondition.hazy ? 5200 : 5400;
-  double get skyCct => this == SkyCondition.overcast ? 6500 : 7500;
+  double get skyCct => switch (this) {
+    SkyCondition.overcast || SkyCondition.storm => 6500,
+    SkyCondition.partly => 6800,
+    _ => 7500,
+  };
+}
+
+/// El cielo de noche: lo que queda sin poner ningún foco.
+enum NightSky {
+  moon('Luna', 0.25, 4100),
+  city('Nubes y ciudad', 0.12, 3000),
+  dark('Sin luna', 0.002, 4100);
+
+  final String label;
+
+  /// Lux sobre el suelo, sin nada alrededor. Valores típicos.
+  final double lux;
+  final double cct;
+  const NightSky(this.label, this.lux, this.cct);
 }
 
 /// Lo que se ha decidido de un recinto cerrado: si tiene techo, a qué
@@ -117,6 +141,7 @@ class PlanAmbient {
   /// sentido de las agujas. Lo usa el cálculo del sol real.
   final double northDeg;
   final SkyCondition condition;
+  final NightSky night;
   final bool skyOn;
 
   /// Si las paredes devuelven luz a la sala.
@@ -139,6 +164,7 @@ class PlanAmbient {
     this.sunElevation = 35,
     this.northDeg = 0,
     this.condition = SkyCondition.clear,
+    this.night = NightSky.moon,
     this.skyOn = true,
     this.wallBounce = true,
     this.rooms = const [],
@@ -147,13 +173,23 @@ class PlanAmbient {
   });
 
   /// Luz de luna llena sobre el suelo, en lux.
-  static const double moonLux = 0.25;
+  static double get moonLux => NightSky.moon.lux;
 
   bool get hasSun => day && sunOn && condition.sunLux > 0;
   bool get hasSky => skyOn;
 
-  double get skyLux => day ? condition.skyLux : moonLux;
-  double get skyCct => day ? condition.skyCct : 4100;
+  double get skyLux => day ? condition.skyLux : night.lux;
+  double get skyCct => day ? condition.skyCct : night.cct;
+
+  /// Cómo se llama su luz en el fotómetro.
+  String get skyLabel => day || night != NightSky.moon ? 'Cielo' : 'Luna';
+
+  /// El cielo, para el 3D: cuál es y cuánta luz da.
+  Map<String, dynamic> skyToScene() => {
+    'day': day,
+    'kind': day ? condition.name : night.name,
+    'lux': skyOn ? skyLux : 0,
+  };
 
   /// Dirección desde la que llega el sol, sobre el plano.
   Offset get towardSun {
@@ -174,6 +210,7 @@ class PlanAmbient {
     double? sunElevation,
     double? northDeg,
     SkyCondition? condition,
+    NightSky? night,
     bool? skyOn,
     bool? wallBounce,
     List<RoomSetting>? rooms,
@@ -186,6 +223,7 @@ class PlanAmbient {
     sunElevation: sunElevation ?? this.sunElevation,
     northDeg: northDeg ?? this.northDeg,
     condition: condition ?? this.condition,
+    night: night ?? this.night,
     skyOn: skyOn ?? this.skyOn,
     wallBounce: wallBounce ?? this.wallBounce,
     rooms: rooms ?? this.rooms,
@@ -200,6 +238,7 @@ class PlanAmbient {
     'sunElevation': sunElevation,
     if (northDeg != 0) 'northDeg': northDeg,
     'condition': condition.name,
+    if (night != NightSky.moon) 'night': night.name,
     'skyOn': skyOn,
     'wallBounce': wallBounce,
     if (rooms.isNotEmpty) 'rooms': [for (final r in rooms) r.toJson()],
@@ -217,6 +256,10 @@ class PlanAmbient {
       condition: SkyCondition.values.firstWhere(
         (c) => c.name == raw['condition'],
         orElse: () => SkyCondition.clear,
+      ),
+      night: NightSky.values.firstWhere(
+        (n) => n.name == raw['night'],
+        orElse: () => NightSky.moon,
       ),
       skyOn: raw['skyOn'] as bool? ?? true,
       wallBounce: raw['wallBounce'] as bool? ?? true,
@@ -241,6 +284,7 @@ class PlanAmbient {
       other.sunElevation == sunElevation &&
       other.northDeg == northDeg &&
       other.condition == condition &&
+      other.night == night &&
       other.skyOn == skyOn &&
       other.wallBounce == wallBounce &&
       other.fogPct == fogPct &&
@@ -258,6 +302,7 @@ class PlanAmbient {
     sunElevation,
     northDeg,
     condition,
+    night,
     skyOn,
     wallBounce,
     Object.hashAll(rooms),
