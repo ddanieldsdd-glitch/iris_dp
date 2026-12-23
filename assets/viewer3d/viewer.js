@@ -58,7 +58,65 @@
 \t\t\tif ( areaPower > ${LIGHT_CUT} * dot( toArea, toArea ) ) ${area}
 \t\t}`);
   }
-  THREE.ShaderChunk.lights_fragment_begin = skipFarLights(THREE.ShaderChunk.lights_fragment_begin);
+  // Un tubo alumbra a lo largo, no desde su centro (G.2). Va como luz puntual
+  // con la media longitud en `distance` (más TUBE_REACH, porque three.js usa
+  // ese campo como alcance del mapa de sombra) y el eje en `decay` (por debajo de
+  // −1,5, que no usa nadie más), y aquí se suma la luz de toda la línea, que
+  // tiene fórmula exacta. De lejos da lo mismo que el punto de antes.
+  const TUBE_REACH = 40;
+  let tubesReady = false;
+  function lineLights(chunk) {
+    const info = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
+    if (!chunk.includes(info)) return chunk;
+    tubesReady = true;
+    return chunk.replace(info, info + `
+\t\tif ( pointLight.decay < - 1.5 ) {
+\t\t\tfloat code = - pointLight.decay - 2.0;
+\t\t\tfloat codeX = floor( code / 2048.0 );
+\t\t\tvec2 oct = vec2( codeX, code - codeX * 2048.0 ) / 2047.0 * 2.0 - 1.0;
+\t\t\tvec3 axis = vec3( oct, 1.0 - abs( oct.x ) - abs( oct.y ) );
+\t\t\tfloat fold = max( - axis.z, 0.0 );
+\t\t\taxis.xy += mix( vec2( fold ), vec2( - fold ), step( 0.0, axis.xy ) );
+\t\t\taxis = normalize( ( viewMatrix * vec4( axis, 0.0 ) ).xyz );
+\t\t\tfloat halfLen = pointLight.distance - ${TUBE_REACH}.0;
+\t\t\tvec3 toMid = pointLight.position - geometryPosition;
+\t\t\tfloat along = dot( toMid, axis );
+\t\t\tvec3 across = toMid - axis * along;
+\t\t\tfloat rA = length( toMid - axis * halfLen ), rB = length( toMid + axis * halfLen );
+\t\t\tvec3 flux = ( across * ( ( along + halfLen ) / rB - ( along - halfLen ) / rA ) / max( dot( across, across ), 1e-4 ) + axis * ( 1.0 / rA - 1.0 / rB ) ) / ( 2.0 * halfLen );
+\t\t\tfloat amount = length( flux );
+\t\t\tdirectLight.direction = flux / max( amount, 1e-6 );
+\t\t\tdirectLight.color = pointLight.color * amount;
+\t\t}`);
+  }
+  function makeTube(light, axis, lengthM) {
+    // El eje, en octaedro de 11 + 11 bits: cabe exacto en un float.
+    const s = Math.abs(axis.x) + Math.abs(axis.y) + Math.abs(axis.z);
+    let x = axis.x / s, y = axis.y / s;
+    if (axis.z < 0) [x, y] = [(1 - Math.abs(y)) * (x >= 0 ? 1 : -1), (1 - Math.abs(x)) * (y >= 0 ? 1 : -1)];
+    const bits = (v) => Math.round((v * 0.5 + 0.5) * 2047);
+    light.distance = TUBE_REACH + lengthM / 2;
+    light.decay = -(2 + bits(x) * 2048 + bits(y));
+    light.userData.tube = true;
+  }
+  // El margen de las sombras, en metros de verdad (2 cm más un 1 % de la
+  // distancia): el de three.js va en profundidad del mapa, que de cerca mancha
+  // y de lejos deja pasar luz por el pie de las paredes, y el de la normal
+  // falla en paredes vistas por su revés. `bias` lleva aquí −n·f/(f−n).
+  let metricBias = false;
+  const biasFor = (c, fallback) => (metricBias ? -(c.near * c.far) / (c.far - c.near) : fallback);
+  function metricShadows(chunk) {
+    const spot = 'spotLightShadow.shadowBias, spotLightShadow.shadowRadius, vSpotLightCoord[ i ]';
+    const point = 'pointLightShadow.shadowBias, pointLightShadow.shadowRadius, vPointShadowCoord[ i ]';
+    if (!chunk.includes(spot) || !chunk.includes(point)) return chunk;
+    metricBias = true;
+    const by = (w) => `( 1.0 / max( ${w} * 0.99 - 0.02, 1e-3 ) - 1.0 / max( ${w}, 1e-3 ) )`;
+    const deep = 'max( max( abs( vPointShadowCoord[ i ].x ), abs( vPointShadowCoord[ i ].y ) ), abs( vPointShadowCoord[ i ].z ) )';
+    return chunk
+      .replace(spot, spot.replace('shadowBias', 'shadowBias * ' + by('vSpotLightCoord[ i ].w')))
+      .replace(point, point.replace('shadowBias', 'shadowBias * ' + by(deep)));
+  }
+  THREE.ShaderChunk.lights_fragment_begin = metricShadows(lineLights(skipFarLights(THREE.ShaderChunk.lights_fragment_begin)));
   let physicalLights = false;
   const power = (v) => (physicalLights ? v : v * Math.PI);
 
@@ -1798,6 +1856,26 @@
     }
     return clearView ? m.solid : m.seen;
   }
+  // Una pared translúcida con grosor enseña solo la cara que mira a la cámara:
+  // la de atrás está a la sombra de esa y se vería por encima, apagándola.
+  // `slab` hace las caras hacia dentro, así que esas son las de «detrás»; y
+  // three.js toma entonces la sombra de la otra cara, sin manchas en la que
+  // se ve. Al glTF va el material de siempre.
+  const oneSided = new WeakMap(), bothSides = new WeakMap();
+  function nearFaceOnly(m) {
+    if (!m || !m.transparent || m.side !== THREE.DoubleSide || m.transmission > 0) return m;
+    let one = oneSided.get(m);
+    if (!one) {
+      one = m.clone();
+      one.side = THREE.BackSide;
+      // Lo que tapaban las dos caras juntas.
+      one.opacity = 1 - (1 - m.opacity) ** 2;
+      solidOf.set(one, solidOf.get(m) || m);
+      oneSided.set(m, one);
+      bothSides.set(one, m);
+    }
+    return one;
+  }
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x3c4249 });
 
   // Biblioteca de materiales (plan AM.1): IRIS manda en `materials` los que
@@ -2149,6 +2227,7 @@
     m.userData.id = t.id;
     picks.push(m);
     m.castShadow = !t.water;
+    m.userData.water = !!t.water;
     m.receiveShadow = true;
     if (!t.water) { m.userData.terrain = true; terrainMeshes.push(m); }
     tagPiece(m, t);
@@ -2249,6 +2328,7 @@
       wall.material = photo;
       photoWallUV(wall.geometry, w);
     }
+    if (thick > 0) wall.material = Array.isArray(wall.material) ? wall.material.map(nearFaceOnly) : nearFaceOnly(wall.material);
     tagPiece(wall, w);
     L.walls.add(wall);
     // En «Maqueta», las aristas marcadas: esquinas y huecos se leen aunque
@@ -2871,16 +2951,25 @@
       }
       litInfo = { lit: chosen.size, on: on.length };
     }
-    // Con un escaneo se ensaya la luz sobre la localización: los primeros
-    // focos dan sombra (F6.12.4). Son caras, así que solo unos pocos.
-    const hasScans = (sc.scans || []).length > 0;
-    // Con grip (negros, marcos, palios) también: es lo que corta la luz.
-    const hasGrip = (sc.grip || []).length > 0;
-    const castShadows = hasScans || hasGrip;
-    // Con grip, más: si un foco no da sombra, su luz directa atravesaría
-    // el negro o la tela (F6.22.3).
-    const maxShadows = (sc.grip || []).length > 0 ? 8 : 4;
-    let shadows = 0;
+    // Las paredes, el grip y los escaneos paran la luz (G.1): sin sombra, un
+    // foco atraviesa la pared. La dan los que más cuentan, en el mismo orden
+    // en que se eligen arriba; se pintan una vez y se guardan mientras nada
+    // se mueva (shadowsDirty). Cada una gasta una textura: caben las que deja
+    // el equipo quitando las del material (7), los perfiles IES y el sol.
+    const iesOn = [...chosen].filter((i) => Array.isArray(fixtures[i].ies) && fixtures[i].ies.length > 2 && (fixtures[i].beamDeg || 360) < 180).length;
+    const maxShadows = Math.max(0, Math.min(
+      navigator.maxTouchPoints > 1 && !(sc.grip || []).length ? 4 : 8,
+      shadowRoom - iesOn - (sc.sun ? 1 : 0)));
+    const shadowed = new Set();
+    let cubes = 0;
+    for (const i of chosen) {
+      if (shadowed.size >= maxShadows) break;
+      // Las de un tubo son seis mapas: pocas.
+      const cube = (fixtures[i].beamDeg || 360) >= 180;
+      if (cube && cubes >= 3) continue;
+      if (cube) cubes++;
+      shadowed.add(i);
+    }
     fixtures.forEach((f, i) => {
       const col = lightColor(f, 3200);
       const p = V(f.pos[0], f.pos[1], f.pos[2]), a = V(f.aim[0], f.aim[1], f.aim[2]);
@@ -2902,6 +2991,20 @@
             ? new THREE.PointLight(col, ((f.source && f.source.cd) || 0) * k, 0, 2)
             : new THREE.PointLight(col, power(0.4 + (f.watts || 100) / 2400), 12, LEGACY_DECAY);
           pl.position.copy(p);
+          const tubeM = f.shape === 'tube' ? f.lengthM || (f.source && f.source.sizeM) || 0 : 0;
+          if (physical && tubesReady && tubeM > 0.05) {
+            const ax = f.axis || [0, 0, 1];
+            makeTube(pl, V(ax[0], ax[1], ax[2]).normalize(), tubeM);
+          }
+          pl.userData.sizeM = 0.05;
+          if (shadowed.has(i)) {
+            pl.castShadow = true;
+            pl.shadow.mapSize.set(512, 512);
+            pl.shadow.camera.near = 0.05;
+            pl.shadow.camera.far = TUBE_REACH;
+            pl.shadow.camera.updateProjectionMatrix();
+            pl.shadow.bias = biasFor(pl.shadow.camera, -0.0005);
+          }
           root.add(pl);
           return;
         }
@@ -2916,13 +3019,14 @@
           sl.map = iesTexture(f.ies);
         }
         sl.userData.sizeM = (f.source && f.source.sizeM) || 0.3;
-        if (castShadows && shadows < maxShadows) {
-          shadows++;
+        if (shadowed.has(i)) {
           sl.castShadow = true;
           sl.shadow.mapSize.set(1024, 1024);
           sl.shadow.camera.near = 0.2;
-          sl.shadow.camera.far = 40;
-          sl.shadow.bias = -0.0008;
+          sl.shadow.camera.far = 80;
+          sl.shadow.bias = biasFor(sl.shadow.camera, -0.0008);
+          // Más grande la fuente, más blando el borde.
+          sl.shadow.radius = clamp(sl.userData.sizeM * 150 / (Math.max(p.distanceTo(a), 1) * Math.tan(half)), 1, 4);
         }
         root.add(sl);
         root.add(sl.target);
@@ -3102,12 +3206,6 @@
       sc2.near = 0.5; sc2.far = reach * 5;
       sun.shadow.bias = -0.0005;
       root.add(sun, sun.target);
-      root.traverse((o) => {
-        if (!o.isMesh || (o.material && o.material.blending === THREE.AdditiveBlending)) return;
-        o.castShadow = true;
-        o.receiveShadow = true;
-      });
-      floor.castShadow = false;
     }
 
     // Los paneles de grip (F6.22.2): a su tamaño, del color de su tela, y
@@ -3164,13 +3262,16 @@
       }
     }
 
-    if (castShadows && !sc.sun) {
+    // Quién da sombra: todo menos los haces, el suelo, el cristal, el agua y
+    // el propio cuerpo de los aparatos, que taparía su luz.
+    if (!clearView) {
+      const noCast = new Set([floor]);
+      for (const g of [L.fixtures, L.glass]) if (g) g.traverse((o) => noCast.add(o));
       root.traverse((o) => {
         if (!o.isMesh || (o.material && o.material.blending === THREE.AdditiveBlending)) return;
-        o.castShadow = true;
+        o.castShadow = !noCast.has(o) && !o.userData.water;
         o.receiveShadow = true;
       });
-      floor.castShadow = false;
     }
 
     placeScans(sc.scans || []);
@@ -3191,6 +3292,36 @@
     // Se mide si se puede bajar (hay más de lo mínimo) o subir (faltan).
     frames = lit > MIN_LIGHTS || (lightBudget < lightCap && litInfo.lit < litInfo.on) ? { n: 0, sum: 0, last: 0 } : null;
   }
+
+  // Los mapas de sombra se repintan solo si ha cambiado algo de lo que tapa o
+  // de lo que alumbra: su sitio, su forma o si se ve.
+  const shadowRoom = Math.min(renderer.capabilities.maxTextures, 16) - 7;
+  const hashF = new Float32Array(1), hashI = new Int32Array(hashF.buffer);
+  let shadowHash = 0;
+  function shadowsDirty() {
+    let h = 17;
+    const add = (v) => { hashF[0] = v; h = Math.imul(h ^ hashI[0], 16777619); };
+    const lights = [];
+    scene.traverseVisible((o) => {
+      if (!o.castShadow) return;
+      add(o.id);
+      const e = o.matrixWorld.elements;
+      for (let i = 0; i < 16; i++) add(e[i]);
+      if (o.isLight) {
+        lights.push(o);
+        if (o.target) { const q = o.target.matrixWorld.elements; add(q[12]); add(q[13]); add(q[14]); }
+      } else if (o.geometry) {
+        add(o.geometry.id);
+        const pos = o.geometry.attributes.position;
+        if (pos) add(pos.version || 0);
+      }
+    });
+    const dirty = h !== shadowHash;
+    shadowHash = h;
+    for (const l of lights) { l.shadow.autoUpdate = false; if (dirty) l.shadow.needsUpdate = true; }
+  }
+  // Antes de cada imagen, también las fotos por pasadas (mueven las fuentes).
+  scene.onBeforeRender = shadowsDirty;
 
   // Las luces reales que caben y las encendidas en la última carga.
   let litInfo = { lit: 0, on: 0 };
@@ -4040,6 +4171,7 @@
     return new THREE.GLTFExporter().register((writer) => ({
       writeNode(o, def) {
         const ext = def.extensions && def.extensions.KHR_lights_punctual;
+        if (o.userData && o.userData.tube && ext) delete writer.json.extensions.KHR_lights_punctual.lights[ext.light].range;
         if (!physicalLights && o.isLight && ext) writer.json.extensions.KHR_lights_punctual.lights[ext.light].intensity /= Math.PI;
       },
     }));
@@ -4111,6 +4243,13 @@
     const what = opts && opts.structure
       ? [...roofs, L.walls, L.glass, L.drapes, L.pillars, L.rig].filter(Boolean)
       : [root, scansGroup];
+    // Las paredes van con su material de dos caras, no con el de verlas aquí.
+    const walls = [];
+    L.walls.traverse((o) => {
+      if (!o.isMesh) return;
+      walls.push([o, o.material]);
+      o.material = Array.isArray(o.material) ? o.material.map((m) => bothSides.get(m) || m) : bothSides.get(o.material) || o.material;
+    });
     return new Promise((resolve, reject) => {
       gltfExporter().parse(what, (glb) => {
         const bytes = new Uint8Array(glb);
@@ -4118,7 +4257,7 @@
         for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
         resolve(btoa(bin));
       }, reject, { binary: true });
-    });
+    }).finally(() => walls.forEach(([o, m]) => (o.material = m)));
   }
 
   // Cenital ortográfica de un escaneo, a escala, con fondo transparente:

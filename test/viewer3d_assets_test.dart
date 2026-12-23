@@ -79,4 +79,22 @@ void main() {
       expect(bundle, contains(text));
     }
   });
+
+  test('los textos de tubos y sombras siguen en three (G.1, G.2)', () {
+    // Si faltan, un tubo vuelve a alumbrar desde su centro y las sombras
+    // usan el margen de siempre.
+    final body = RegExp(
+      r'function metricShadows\(chunk\) \{(.*?)\n  \}\n',
+      dotAll: true,
+    ).firstMatch(viewer)?[1];
+    expect(body, isNotNull);
+    final patched = RegExp(
+      r"'((?:spot|point)LightShadow\.shadowBias,[^']+)'",
+    ).allMatches(body!).map((m) => m[1]!).toList();
+    expect(patched, hasLength(2));
+    for (final text in patched) {
+      expect(bundle, contains(text));
+    }
+    expect(viewer, contains('metricShadows(lineLights(skipFarLights('));
+  });
 }
