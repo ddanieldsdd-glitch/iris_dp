@@ -131,6 +131,38 @@
   }
   // Va aparte porque three.js no copia los `defines` al clonar.
   const worn = (m) => { if (m.map && m.defines) m.defines.IRIS_WEAR = ''; return m; };
+  // La sombra de contacto (R.1) solo quita luz de rebote y de cielo: la de los
+  // focos ya tiene su sombra, y es la que se mide. Un paño claro devuelve
+  // parte de lo que se pierde en el rincón.
+  const AO_TAIL = '#ifdef USE_AOMAP\n\tfloat ambientOcclusion';
+  const aoReady = (THREE.ShaderChunk.aomap_fragment || '').startsWith(AO_TAIL);
+  const aoUniforms = { irisAo: { value: null }, irisAoBox: { value: new THREE.Vector4() } };
+  if (aoReady) {
+    THREE.ShaderChunk.lights_pars_begin = 'uniform sampler2D irisAo;\nuniform vec4 irisAoBox;\n' + THREE.ShaderChunk.lights_pars_begin;
+    THREE.ShaderChunk.aomap_fragment += `
+#if defined( RE_IndirectDiffuse ) && defined( OPAQUE )
+	if ( irisAoBox.z > 0.0 ) {
+		ivec2 aoSize = textureSize( irisAo, 0 );
+		vec2 aoAt = ( gl_FragCoord.xy - irisAoBox.xy ) / irisAoBox.zw * vec2( aoSize ) - 0.5;
+		vec2 aoF = fract( aoAt );
+		float aoSum = 0.0, aoW = 0.0;
+		for ( int i = 0; i < 4; i ++ ) {
+			ivec2 o = ivec2( i & 1, i >> 1 );
+			vec2 s = texelFetch( irisAo, clamp( ivec2( floor( aoAt ) ) + o, ivec2( 0 ), aoSize - 1 ), 0 ).rg;
+			float w = ( o.x == 1 ? aoF.x : 1.0 - aoF.x ) * ( o.y == 1 ? aoF.y : 1.0 - aoF.y );
+			w = ( w + 1e-3 ) * max( 1e-4, 1.0 - abs( s.g - vViewPosition.z ) / ( 0.04 * vViewPosition.z + 0.02 ) );
+			aoSum += s.r * w; aoW += w;
+		}
+		float ao = aoSum / aoW;
+		vec3 aoTint = clamp( diffuseColor.rgb, 0.0, 1.0 );
+		reflectedLight.indirectDiffuse *= max( vec3( ao ), ( ( ao * ( 2.0404 * aoTint - 0.3324 ) + ( 0.6417 - 4.7951 * aoTint ) ) * ao + ( 2.7552 * aoTint + 0.6903 ) ) * ao );
+	}
+#endif`;
+    THREE.Material.prototype.onBeforeCompile = function (shader) {
+      shader.uniforms.irisAo = aoUniforms.irisAo;
+      shader.uniforms.irisAoBox = aoUniforms.irisAoBox;
+    };
+  }
   let physicalLights = false;
   const power = (v) => (physicalLights ? v : v * Math.PI);
 
@@ -2932,7 +2964,12 @@
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorSpan, floorSpan), new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.95 }));
     floor.rotation.x = -Math.PI / 2;
     // Bajo el terreno más hondo (el fondo del mar), para no taparlo.
-    floor.position.set(c.x, Math.min(-0.01, groundLow - 0.05), c.z);
+    // Si no hay terreno hundido, justo a cota cero, donde pisan paredes y
+    // personas; lo que se dibuja a esa cota gana siempre al suelo.
+    floor.position.set(c.x, groundLow < 0 ? groundLow - 0.05 : clearView ? -0.01 : 0, c.z);
+    floor.material.polygonOffset = true;
+    floor.material.polygonOffsetFactor = 2;
+    floor.material.polygonOffsetUnits = 4;
     root.add(floor);
     const grid = new THREE.GridHelper(Math.ceil(span + 30), Math.ceil(span + 30), 0x6d7378, 0x7f858a);
     grid.position.set(c.x, 0, c.z);
@@ -3611,17 +3648,19 @@
     }
     function pass() {
       if (rt) {
-        renderer.setRenderTarget(rt);
-        renderer.clear();
-        renderer.render(scene, c);
-        renderer.setRenderTarget(null);
+        withContact(c, aoBox.set(0, 0, W, H), bw, bh, 'still', () => {
+          renderer.setRenderTarget(rt);
+          renderer.clear();
+          renderer.render(scene, c);
+          renderer.setRenderTarget(null);
+        });
       }
       renderer.setViewport(x0, y0, bw, bh);
       renderer.setScissor(x0, y0, bw, bh);
       renderer.setScissorTest(true);
       renderer.clear();
       if (rt) fxDraw(rt, c, coc, q.focusM, false);
-      else renderer.render(scene, c);
+      else withContact(c, aoBox.set(x0 * pr, y0 * pr, bw * pr, bh * pr), bw, bh, 'still', () => renderer.render(scene, c));
       renderer.setScissorTest(false);
       g.drawImage(renderer.domElement, x0 * pr, y0 * pr, bw * pr, bh * pr, 0, 0, W, H);
     }
@@ -4725,6 +4764,148 @@
     renderer.render(fx.scene, fx.cam);
   }
 
+  // ── La sombra de contacto (R.1) ─────────────────────────────────────────
+  // Lo que se tapan entre sí las cosas a menos de AO_RADIUS: el pie en el
+  // suelo, el mueble contra la pared. Se pinta la profundidad de lo opaco, se
+  // mira cuánto cielo queda libre alrededor de cada punto (GTAO, Jimenez 2016)
+  // y los materiales lo leen. Las sondas no llegan a esa escala.
+  const AO_LAYER = 6, AO_RADIUS = 0.6;
+  const ao = { on: true, rt: {}, scene: new THREE.Scene(), depth: new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }) };
+  ao.find = new THREE.ShaderMaterial({
+    uniforms: { tDepth: { value: null }, inv: { value: new THREE.Matrix4() }, size: { value: new THREE.Vector2() }, zoom: { value: 1 } },
+    defines: { SLICES: navigator.maxTouchPoints > 1 ? 1 : 2, STEPS: 4, RADIUS: AO_RADIUS.toFixed(2) },
+    vertexShader: FULL_QUAD,
+    fragmentShader: `
+      varying vec2 vUv;
+      uniform highp sampler2D tDepth; uniform mat4 inv; uniform vec2 size; uniform float zoom;
+      vec3 at(vec2 uv) {
+        vec4 q = inv * vec4(vec3(uv, texture2D(tDepth, uv).x) * 2.0 - 1.0, 1.0);
+        return q.xyz / q.w;
+      }
+      void main() {
+        if (texture2D(tDepth, vUv).x >= 1.0) { gl_FragColor = vec4(1.0, 6.0e4, 0.0, 1.0); return; }
+        vec2 px = 1.0 / size;
+        vec3 p = at(vUv);
+        vec3 r = at(vUv + vec2(px.x, 0.0)) - p, l = p - at(vUv - vec2(px.x, 0.0));
+        vec3 u = at(vUv + vec2(0.0, px.y)) - p, d = p - at(vUv - vec2(0.0, px.y));
+        vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+        vec3 v = normalize(-p);
+        float reach = min(RADIUS * zoom * 0.5 * size.y / -p.z, size.y * 0.25);
+        ivec2 c = ivec2(gl_FragCoord.xy);
+        float turn = float((((c.x + c.y) & 3) << 2) + (c.x & 3)) / 16.0, shift = float((c.y - c.x) & 3) / 4.0;
+        float open = 0.0;
+        for (int s = 0; s < SLICES; s++) {
+          float phi = (float(s) + turn) * 3.14159265 / float(SLICES);
+          vec2 dir = vec2(cos(phi), sin(phi));
+          vec3 ortho = vec3(dir, 0.0) - dot(vec3(dir, 0.0), v) * v;
+          vec3 axis = normalize(cross(ortho, v));
+          vec3 pn = n - axis * dot(n, axis);
+          float len = max(length(pn), 1e-4);
+          float a = sign(dot(ortho, pn)) * acos(clamp(dot(pn, v) / len, 0.0, 1.0));
+          vec2 low = vec2(cos(a + 1.5707963), cos(a - 1.5707963)), hor = low;
+          for (int j = 0; j < STEPS; j++) {
+            float t = (float(j) + shift + 0.1) / float(STEPS);
+            vec2 o = dir * (t * t * reach + 1.3) * px;
+            for (int k = 0; k < 2; k++) {
+              vec2 q = k == 0 ? vUv + o : vUv - o;
+              if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) continue;
+              vec3 w = at(q) - p;
+              float far = length(w);
+              float h = dot(w / max(far, 1e-5), v), near = clamp(1.6 * (1.0 - far / RADIUS), 0.0, 1.0);
+              if (k == 0) hor.x = max(hor.x, mix(low.x, h, near)); else hor.y = max(hor.y, mix(low.y, h, near));
+            }
+          }
+          float h0 = -acos(clamp(hor.y, -1.0, 1.0)), h1 = acos(clamp(hor.x, -1.0, 1.0));
+          open += len * (2.0 * cos(a) + 2.0 * (h0 + h1) * sin(a) - cos(2.0 * h0 - a) - cos(2.0 * h1 - a)) * 0.25;
+        }
+        // De lejos el alcance es menos de un par de píxeles: se retira.
+        open = mix(1.0, clamp(open / float(SLICES), 0.03, 1.0), smoothstep(1.5, 5.0, reach));
+        gl_FragColor = vec4(open, -p.z, 0.0, 1.0);
+      }`,
+    depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  // El grano se quita con los vecinos de la misma superficie.
+  ao.clean = new THREE.ShaderMaterial({
+    uniforms: { tAo: { value: null } }, vertexShader: FULL_QUAD,
+    fragmentShader: `
+      uniform highp sampler2D tAo;
+      void main() {
+        ivec2 c = ivec2(gl_FragCoord.xy), top = textureSize(tAo, 0) - 1;
+        vec2 own = texelFetch(tAo, c, 0).rg;
+        float sum = 0.0, all = 0.0;
+        for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) {
+          vec2 s = texelFetch(tAo, clamp(c + ivec2(x, y), ivec2(0), top), 0).rg;
+          float w = max(1e-4, 1.0 - abs(s.g - own.g) / (0.05 * own.g + 0.02));
+          sum += s.r * w; all += w;
+        }
+        gl_FragColor = vec4(sum / all, own.g, 0.0, 1.0);
+      }`,
+    depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  ao.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), ao.find);
+  ao.scene.add(ao.quad);
+
+  function aoTargets(W, H, key) {
+    let t = ao.rt[key];
+    if (t && t.depth.width === W && t.depth.height === H) return t;
+    if (t) { t.depth.depthTexture.dispose(); t.depth.dispose(); t.raw.dispose(); t.out.dispose(); }
+    const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false };
+    t = { depth: new THREE.WebGLRenderTarget(W, H, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), raw: new THREE.WebGLRenderTarget(W, H, o), out: new THREE.WebGLRenderTarget(W, H, o) };
+    t.depth.depthTexture = new THREE.DepthTexture(W, H);
+    return (ao.rt[key] = t);
+  }
+
+  // Prepara la sombra de contacto de lo que ve [camera] y llama a [draw], que
+  // pinta la escena. [box]: dónde cae la imagen, en píxeles. [w]×[h]: su
+  // tamaño sin la densidad de la pantalla, que es al que se calcula.
+  function withContact(camera, box, w, h, key, draw) {
+    if (!aoReady || !ao.on || !gi.on || !camera.isPerspectiveCamera) return draw();
+    const t = aoTargets(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), key);
+    scene.traverse((o) => {
+      if (o.isLight) { if (o.layers.mask & 1) o.layers.enable(AO_LAYER); else o.layers.disable(AO_LAYER); return; }
+      if (!o.isMesh) return;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (o.receiveShadow && m && !m.transparent && m.depthWrite && (o.layers.mask & 1)) o.layers.enable(AO_LAYER);
+      else o.layers.disable(AO_LAYER);
+    });
+    const old = { rt: renderer.getRenderTarget(), mask: camera.layers.mask, shadows: renderer.shadowMap.autoUpdate, before: scene.onBeforeRender };
+    try {
+      renderer.shadowMap.autoUpdate = false;
+      scene.onBeforeRender = () => {};
+      scene.overrideMaterial = ao.depth;
+      camera.layers.set(AO_LAYER);
+      renderer.setRenderTarget(t.depth);
+      renderer.clear();
+      renderer.render(scene, camera);
+    } finally {
+      scene.overrideMaterial = null;
+      scene.onBeforeRender = old.before;
+      camera.layers.mask = old.mask;
+      renderer.shadowMap.autoUpdate = old.shadows;
+    }
+    const u = ao.find.uniforms;
+    u.tDepth.value = t.depth.depthTexture;
+    u.inv.value.copy(camera.projectionMatrixInverse);
+    u.size.value.set(t.depth.width, t.depth.height);
+    u.zoom.value = camera.projectionMatrix.elements[5];
+    ao.quad.material = ao.find;
+    renderer.setRenderTarget(t.raw);
+    renderer.render(ao.scene, fx.cam);
+    ao.clean.uniforms.tAo.value = t.raw.texture;
+    ao.quad.material = ao.clean;
+    renderer.setRenderTarget(t.out);
+    renderer.render(ao.scene, fx.cam);
+    renderer.setRenderTarget(old.rt);
+    aoUniforms.irisAo.value = t.out.texture;
+    aoUniforms.irisAoBox.value.copy(box);
+    try {
+      return draw();
+    } finally {
+      aoUniforms.irisAoBox.value.set(0, 0, 0, 0);
+    }
+  }
+  const aoBox = new THREE.Vector4();
+
   // Pinta la escena: directo, o pasando por la imagen si hay falso color o
   // desenfoque.
   function renderMain(w, h) {
@@ -4744,14 +4925,17 @@
     setOpaque(insideSet());
     const cocScale = dofScale();
     if (!falseColor && cocScale <= 0) {
-      renderer.render(scene, cam);
+      const pr = renderer.getPixelRatio();
+      withContact(cam, aoBox.set(0, 0, Math.floor(w * pr), Math.floor(h * pr)), w, h, 'view', () => renderer.render(scene, cam));
       return;
     }
     fxTarget(w, h);
-    renderer.setRenderTarget(fx.rt);
-    renderer.clear();
-    renderer.render(scene, cam);
-    renderer.setRenderTarget(null);
+    withContact(cam, aoBox.set(0, 0, fx.rt.width, fx.rt.height), w, h, 'view', () => {
+      renderer.setRenderTarget(fx.rt);
+      renderer.clear();
+      renderer.render(scene, cam);
+      renderer.setRenderTarget(null);
+    });
     fxDraw(fx.rt, camP, cocScale, camView ? camView.focusM : 3, falseColor);
   }
 

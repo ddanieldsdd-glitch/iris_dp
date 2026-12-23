@@ -92,6 +92,13 @@ void main() {
     expect(bundle, contains('diffuseColor *= sampledDiffuseColor;'));
   });
 
+  test('los textos de la sombra de contacto siguen en three (R.1)', () {
+    expect(viewer, contains('withContact('));
+    expect(bundle, contains('#ifdef USE_AOMAP\n\tfloat ambientOcclusion'));
+    expect(bundle, contains('reflectedLight.indirectDiffuse *= ambient'));
+    expect(bundle, contains('#define OPAQUE'));
+  });
+
   test('cada cielo de IRIS tiene el suyo en el visor (N.2)', () {
     for (final name in [
       ...SkyCondition.values.map((c) => c.name),
