@@ -83,7 +83,9 @@
 \t\t\tfloat along = dot( toMid, axis );
 \t\t\tvec3 across = toMid - axis * along;
 \t\t\tfloat rA = length( toMid - axis * halfLen ), rB = length( toMid + axis * halfLen );
-\t\t\tvec3 flux = ( across * ( ( along + halfLen ) / rB - ( along - halfLen ) / rA ) / max( dot( across, across ), 1e-4 ) + axis * ( 1.0 / rA - 1.0 / rB ) ) / ( 2.0 * halfLen );
+\t\t\tfloat side = max( length( across ), 0.01 ), inA = 1.0 / ( rA * rA ), inB = 1.0 / ( rB * rB );
+\t\t\tfloat facing = ( along + halfLen ) * inB - ( along - halfLen ) * inA + atan( side * 2.0 * halfLen, side * side + along * along - halfLen * halfLen ) / side;
+\t\t\tvec3 flux = ( across / side * max( facing, 0.0 ) + axis * side * ( inA - inB ) ) / ( 4.0 * halfLen );
 \t\t\tfloat amount = length( flux );
 \t\t\tdirectLight.direction = flux / max( amount, 1e-6 );
 \t\t\tdirectLight.color = pointLight.color * amount;

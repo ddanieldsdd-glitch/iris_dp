@@ -8,15 +8,17 @@ import 'package:iris_dp/features/camera_plan/light/photometry.dart';
 import 'package:iris_dp/features/camera_plan/light/plan_light.dart';
 import 'package:iris_dp/features/camera_plan/light/wall_mount.dart';
 
-/// El tubo partido en miles de puntos: la suma de sus vectores de luz.
+/// El tubo partido en miles de anillos mates, que dan `sen θ` a un ángulo θ
+/// de su eje: la suma de sus vectores de luz.
 double brute(double cd, double length, double across, double along) {
   const n = 20000;
   var x = 0.0, y = 0.0;
   for (var i = 0; i < n; i++) {
     final s = ((i + 0.5) / n - 0.5) * length;
     final dy = along - s, r2 = across * across + dy * dy, r = math.sqrt(r2);
-    x += cd / n * across / (r2 * r);
-    y += cd / n * dy / (r2 * r);
+    final i0 = cd / n * across / r;
+    x += i0 * across / (r2 * r);
+    y += i0 * dy / (r2 * r);
   }
   return math.sqrt(x * x + y * y);
 }
@@ -75,19 +77,34 @@ void main() {
         ),
       ], metersPerUnit: 0.01);
 
-  test('en la planta, un tubo tumbado no da igual de frente que de punta', () {
-    for (final (turn, front, tip) in [
-      (0.0, const Offset(0, -100), const Offset(100, 0)),
-      (90.0, const Offset(100, 0), const Offset(0, -100)),
-    ]) {
-      final scene = sceneOf({
-        LightWallMount.tubeAxisKey: LightWallMount.axisHorizontal,
-      }, rotation: turn);
-      final cd = scene.lights.single.source.candela;
-      expect(scene.luxAt(front), closeTo(brute(cd, 1.2, 1, 0), cd * 0.002));
-      final end = brute(cd, 1.2, 1e-3, 1);
-      expect(scene.luxAt(tip), closeTo(end, end * 0.01));
-    }
+  test(
+    'en la planta, un tubo tumbado da de frente y casi nada por las puntas',
+    () {
+      for (final (turn, front, tip) in [
+        (0.0, const Offset(0, -100), const Offset(100, 0)),
+        (90.0, const Offset(100, 0), const Offset(0, -100)),
+      ]) {
+        final scene = sceneOf({
+          LightWallMount.tubeAxisKey: LightWallMount.axisHorizontal,
+        }, rotation: turn);
+        final cd = scene.lights.single.source.candela;
+        expect(scene.luxAt(front), closeTo(brute(cd, 1.2, 1, 0), cd * 0.002));
+        // Por la punta, casi nada: menos de la décima parte.
+        expect(scene.luxAt(tip), lessThan(scene.luxAt(front) / 10));
+      }
+    },
+  );
+
+  test('el haz de un tubo no se descuenta dos veces hacia las puntas', () {
+    final scene = sceneOf({
+      'spread': 110.0,
+      LightWallMount.tubeAxisKey: LightWallMount.axisHorizontal,
+    });
+    final cd = scene.lights.single.source.candela;
+    final exact = brute(cd, 1.2, 1, 1);
+    expect(scene.luxAt(const Offset(100, -100)), closeTo(exact, exact * 0.01));
+    // Por detrás, nada.
+    expect(scene.luxAt(const Offset(0, 100)), lessThan(cd * 0.01));
   });
 
   test('de pie da lo mismo por todos los lados', () {

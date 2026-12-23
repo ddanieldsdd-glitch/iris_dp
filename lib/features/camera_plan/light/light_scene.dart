@@ -388,6 +388,16 @@ class SceneLight {
     return dir == null ? 0 : flat * (dir.dy * aim.dx - dir.dx * aim.dy);
   }
 
+  /// Grados del haz que cuentan en un tubo tumbado: los de alrededor de su
+  /// eje. Lo que se pierde hacia las puntas ya va en la cuenta del tubo, y
+  /// sumarlo también en el haz lo quitaría dos veces.
+  double _tubeOffAxis(double meters, double alongM, double front, double off) {
+    if (source.tubeM == null || source.isOmni || !tubeLies) return off;
+    final across = math.sqrt(math.max(0, meters * meters - alongM * alongM));
+    if (across < 1e-6) return off;
+    return math.acos((front / across).clamp(-1.0, 1.0)) * 180 / math.pi;
+  }
+
   /// Una sola fuente con la luz de todas [parts], que tienen que salir del
   /// mismo sitio con el mismo eje y la misma forma (ver [parts]).
   ///
@@ -2820,10 +2830,13 @@ class LightScene {
       // Ley del cuadrado de la distancia, con la distancia real: si la
       // fuente y el punto están a distinta altura, en diagonal.
       final rise = receiverZ == null ? 0.0 : receiverZ - light.z;
+      final meters = math.max(math.sqrt(flat * flat + rise * rise), 0.05);
+      final along = light._alongTube(flat, rise, dir);
+      final front = flat * math.cos(offAxisDeg * math.pi / 180);
       return light.source.illuminance(
-        math.max(math.sqrt(flat * flat + rise * rise), 0.05),
-        offAxisDeg: offAxisDeg,
-        alongM: light._alongTube(flat, rise, dir),
+        meters,
+        offAxisDeg: light._tubeOffAxis(meters, along, front, offAxisDeg),
+        alongM: along,
       );
     }
     final drop = receiverZ == null
@@ -2836,10 +2849,12 @@ class LightScene {
     final along = math.cos(offAxisDeg * math.pi / 180);
     final cos =
         (along * math.sin(tilt) * flat + math.cos(tilt) * drop) / distance;
+    final alongM = light._alongTube(flat, drop, dir);
+    final off = math.acos(cos.clamp(-1.0, 1.0)) * 180 / math.pi;
     return light.source.illuminance(
       distance,
-      offAxisDeg: math.acos(cos.clamp(-1.0, 1.0)) * 180 / math.pi,
-      alongM: light._alongTube(flat, drop, dir),
+      offAxisDeg: light._tubeOffAxis(distance, alongM, cos * distance, off),
+      alongM: alongM,
     );
   }
 

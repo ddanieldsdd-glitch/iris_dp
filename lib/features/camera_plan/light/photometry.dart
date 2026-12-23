@@ -215,30 +215,44 @@ class LightSource {
   }
 
   /// Lo que en un punto sería `1/d²`, sumado a lo largo de un tubo: la
-  /// integral exacta de un segmento que emite por igual en toda su longitud.
+  /// integral exacta de un cilindro fino y mate, que da `sen θ` a un ángulo
+  /// θ de su eje: todo de lado y nada por las puntas.
   /// Es la misma cuenta que hace el visor 3D (`lineLights` en `viewer.js`).
   static double _tubeFalloff(double meters, double alongM, double length) {
     final half = length / 2;
-    // A menos de 5 cm del eje ya se está tocando el tubo.
+    // A menos de 1 cm del eje ya se está tocando el tubo.
     final across = math.max(
       math.sqrt(math.max(0, meters * meters - alongM * alongM)),
-      0.05,
+      0.01,
     );
     final a = alongM - half, b = alongM + half;
     final rA = math.sqrt(across * across + a * a);
     final rB = math.sqrt(across * across + b * b);
-    final facing = (b / rB - a / rA) / across;
-    final lengthwise = 1 / rA - 1 / rB;
-    return math.sqrt(facing * facing + lengthwise * lengthwise) / length;
+    final inA = 1 / (rA * rA), inB = 1 / (rB * rB);
+    final facing =
+        b * inB -
+        a * inA +
+        math.atan2(across * length, across * across + a * b) / across;
+    final lengthwise = across * (inA - inB);
+    return math.sqrt(facing * facing + lengthwise * lengthwise) / (2 * length);
   }
 
   /// Distancia a la que el eje baja a [lux].
   double distanceFor(double lux) {
     if (lux <= 0) return double.infinity;
     if (tubeM case final length? when length > 0) {
-      // Enfrente del centro, 1/(d·√(d² + (L/2)²)): se despeja d.
-      final h2 = length * length / 4, q = candela / lux;
-      return math.sqrt((math.sqrt(h2 * h2 + 4 * q * q) - h2) / 2);
+      // No se puede despejar: se busca por mitades. Un tubo da siempre
+      // menos que un punto con las mismas candelas, así que ese es el tope.
+      var near = 0.0, far = math.sqrt(candela / lux);
+      for (var i = 0; i < 40 && far - near > 1e-6; i++) {
+        final mid = (near + far) / 2;
+        if (candela * _tubeFalloff(mid, 0, length) > lux) {
+          near = mid;
+        } else {
+          far = mid;
+        }
+      }
+      return near;
     }
     final d2 = candela / lux - (sizeM / 2) * (sizeM / 2);
     return d2 <= 0 ? 0 : math.sqrt(d2);
