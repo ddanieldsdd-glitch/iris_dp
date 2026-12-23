@@ -146,7 +146,7 @@
   renderer.autoClear = false;
   // Luces reales a la vez: lo que permiten los uniforms de este equipo (cada
   // foco gasta unos 7), con un tope más bajo en iPad y iPhone. Si aun así no
-  // llega a 25 fps, se rebaja (watchFrames).
+  // llega a 25 fps ni bajando la resolución, se rebaja (watchFrames).
   const MIN_LIGHTS = 14;
   const lightCap = Math.max(MIN_LIGHTS, Math.min(Math.floor((renderer.capabilities.maxFragmentUniforms - 160) / 7), navigator.maxTouchPoints > 1 ? 24 : 40));
   let lightBudget = lightCap;
@@ -180,6 +180,8 @@
   let center = new THREE.Vector3();
   let radius = 20;
   let anim = null;
+  // La cuadrícula del suelo de la escena cargada.
+  let floorGrid = null;
   let showCones = true;
   let showRoof = true;
   // Capas que se pueden ocultar desde la app.
@@ -2863,7 +2865,10 @@
     const grid = new THREE.GridHelper(Math.ceil(span + 30), Math.ceil(span + 30), 0x6d7378, 0x7f858a);
     grid.position.set(c.x, 0, c.z);
     grid.material.transparent = true;
-    grid.material.opacity = clearView ? 0.55 : 0.25;
+    grid.material.opacity = 0.55;
+    // La cuadrícula es para medir: con luz, el suelo va sin marcas.
+    grid.visible = clearView;
+    floorGrid = grid;
     root.add(grid);
 
     (sc.halls || []).forEach(addHall);
@@ -3291,8 +3296,12 @@
     }
     if (keep) highlight(keep);
     post({ type: 'loaded', fixtures: fixtures.length, lit, on: litInfo.on });
-    // Se mide si se puede bajar (hay más de lo mínimo) o subir (faltan).
-    frames = lit > MIN_LIGHTS || (lightBudget < lightCap && litInfo.lit < litInfo.on) ? { n: 0, sum: 0, last: 0 } : null;
+    remeasure();
+    wake();
+    // Escenas seguidas (un mando que se arrastra) son movimiento.
+    const t = performance.now();
+    if (t - lastLoad < 500) lastMove = t;
+    lastLoad = t;
   }
 
   // Los mapas de sombra se repintan solo si ha cambiado algo de lo que tapa o
@@ -3483,7 +3492,10 @@
     const q = lastScene && (lastScene.cameras || []).find((k) => k.id === id);
     if (!q) return null;
     const { w, h } = size();
-    const pr = renderer.getPixelRatio();
+    wake();
+    // Siempre a resolución completa, aunque se pida a media reproducción.
+    renderer.setPixelRatio(fullRatio);
+    const pr = fullRatio;
     const aspect = camAspect(q);
     let bw = w, bh = w / aspect;
     if (bh > h) { bh = h; bw = h * aspect; }
@@ -3496,7 +3508,7 @@
     const tilt = (q.tiltDeg || 0) * Math.PI / 180;
     c.lookAt(V(q.at[0] + q.dir[0] * 5 * Math.cos(tilt), q.at[1] + q.dir[1] * 5 * Math.cos(tilt), z + 5 * Math.sin(tilt)));
     if (q.rollDeg) c.rotateZ(-q.rollDeg * Math.PI / 180);
-    const hide = [gizmo, selectedBox, aimHandle, vtx && vtx.group, placeGhost, labelsGroup, measureGroup, ...cones, ...picks.filter((o) => o.userData.id === id)]
+    const hide = [gizmo, selectedBox, aimHandle, vtx && vtx.group, placeGhost, labelsGroup, measureGroup, floorGrid, ...cones, ...picks.filter((o) => o.userData.id === id)]
       .filter((o) => o && o.visible);
     hide.forEach((o) => (o.visible = false));
     // Con su profundidad de campo, como se ve por el visor (ST.4).
@@ -3872,39 +3884,74 @@
     controls.update();
   }
 
-  // Con más luces de las de siempre, comprueba que el equipo llega: si tras
-  // estabilizarse va por debajo de 25 fps, quita un tercio y redibuja.
-  let frames = null;
-  // El tope con el que ya fue lento: al subir no se vuelve a él.
+  // La fluidez. Mientras algo se mueve se mide lo que tarda cada imagen; si
+  // no llega, primero se baja la resolución (`sharp`) y solo si ni así pasa
+  // de 25 fps se quitan luces. En cuanto todo se para, se pinta otra vez a
+  // resolución completa, y se repinta menos: así descansa la GPU, que además
+  // comparten los otros visores.
+  const fullRatio = renderer.getPixelRatio();
+  const MIN_SHARP = Math.max(0.5, Math.min(1, 0.9 / fullRatio));
+  const REST_MS = 250, REST_EVERY = 150;
+  let sharp = 1;
+  // La resolución con la que ya fue lento: al subir no se vuelve a ella.
+  let slowSharp = 0;
+  // El tope de luces con el que ya fue lento.
   let slowAt = 0;
+  let paces = [], lastMove = 0, lastTick = 0, lastDraw = 0, lastLoad = 0, skip = 0, wasMoving = false, rigBusy = false;
+  const seenCam = new THREE.Matrix4(), seenProj = new THREE.Matrix4();
   // Sin pintar (el visor secundario mientras no está a la vista).
   let paused = false;
-  function watchFrames(now) {
-    const dt = now - frames.last;
-    frames.last = now;
-    if (document.hidden || paused) return;
-    // Los primeros cuadros compilan shaders (también el desenfoque); un
-    // salto grande es una recarga o una pausa, no el ritmo del visor.
-    if (++frames.n <= 20 || dt > 250) return;
-    frames.sum += dt;
-    frames.used = (frames.used || 0) + 1;
-    if (frames.used < 60) return;
-    const avg = frames.sum / frames.used;
-    frames = null;
-    if (avg > 40 && lightBudget > MIN_LIGHTS) {
-      // Por debajo de 25 fps: menos luces reales.
+  // Algo ha cambiado: que se pinte ya.
+  const wake = () => { lastDraw = 0; };
+  let pressed = 0;
+  addEventListener('pointerdown', () => { pressed++; }, true);
+  for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { pressed = Math.max(0, pressed - 1); }, true);
+  addEventListener('blur', () => { pressed = 0; });
+  for (const e of ['wheel', 'keydown', 'resize']) addEventListener(e, wake, { capture: true, passive: true });
+
+  // Empieza a medir de cero: los primeros cuadros compilan o reservan memoria.
+  function remeasure() { paces = []; skip = 6; }
+
+  // Si se está moviendo algo que se ve.
+  function inMotion(now, dt) {
+    cam.updateMatrixWorld();
+    const moved = !seenCam.equals(cam.matrixWorld) || !seenProj.equals(cam.projectionMatrix);
+    seenCam.copy(cam.matrixWorld);
+    seenProj.copy(cam.projectionMatrix);
+    // Un parón del equipo a mitad de un movimiento no es estar quieto.
+    if (dt > 100 && wasMoving) lastMove = Math.max(lastMove, now - 100);
+    if (moved || play || fly || anim || rigBusy || pressed) lastMove = now;
+    return (wasMoving = now - lastMove < REST_MS);
+  }
+
+  function watchFrames(dt) {
+    // Un salto grande es una recarga o una pausa, no el ritmo del visor.
+    if (document.hidden || dt > 400) return;
+    if (skip > 0) { skip--; return; }
+    paces.push(dt);
+    if (paces.length < 15) return;
+    const pace = paces.slice().sort((a, b) => a - b)[7];
+    if (pace > 26 && sharp > MIN_SHARP) {
+      // El tiempo va con los píxeles: se salta de una vez a la que toca.
+      slowSharp = sharp;
+      sharp = Math.max(MIN_SHARP, Math.floor(sharp * Math.sqrt(20 / pace) * 20) / 20);
+      remeasure();
+    } else if (pace > 40 && lightBudget > MIN_LIGHTS && litInfo.lit > MIN_LIGHTS) {
       slowAt = lightBudget;
-      lightBudget = Math.max(MIN_LIGHTS, Math.ceil(lightBudget * 0.66));
+      lightBudget = Math.max(MIN_LIGHTS, Math.ceil(Math.min(lightBudget, litInfo.lit) * 0.66));
       if (lastScene) load(lastScene);
-    } else if (avg < 22 && lightBudget < lightCap && litInfo.lit < litInfo.on) {
-      // Holgado (más de 45 fps) y faltan luces: se recuperan (antes el
-      // tope solo bajaba y las luces se iban apagando).
+    } else if (pace < 22 && paces.length >= 90) {
+      // Va holgado: primero vuelven las luces y después la nitidez.
       const up = Math.min(lightCap, Math.ceil(lightBudget * 1.5), slowAt ? slowAt - 1 : lightCap);
-      if (up > lightBudget) {
+      if (litInfo.lit < litInfo.on && up > lightBudget) {
         lightBudget = up;
         if (lastScene) load(lastScene);
+      } else {
+        const next = Math.min(1, sharp + 0.1);
+        if (sharp < 1 && (!slowSharp || next < slowSharp - 0.01)) sharp = next;
+        remeasure();
       }
-    }
+    } else if (paces.length >= 90) paces = paces.slice(-15);
   }
 
   // ── La imagen (ST.3, ST.4): tono, falso color y profundidad de campo ────
@@ -4032,7 +4079,12 @@
     const pr = renderer.getPixelRatio();
     const W = Math.max(1, Math.floor(w * pr)), H = Math.max(1, Math.floor(h * pr));
     if (fx.rt && fx.rt.width === W && fx.rt.height === H) return;
-    if (fx.rt) fx.rt.dispose();
+    // Se guarda el anterior: al parar y arrancar se alternan los dos.
+    const other = fx.other;
+    fx.other = fx.rt;
+    fx.rt = other;
+    if (fx.rt && fx.rt.width === W && fx.rt.height === H) return;
+    if (fx.rt) { fx.rt.depthTexture.dispose(); fx.rt.dispose(); }
     fx.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
     fx.rt.depthTexture = new THREE.DepthTexture(W, H);
   }
@@ -4076,7 +4128,7 @@
   function renderMain(w, h) {
     // Por la cámara se ve como en su visor: sin conos de luz ni los de las
     // otras cámaras (UI.13).
-    const hidden = camView && cam === camP ? cones.filter((o) => o.visible) : [];
+    const hidden = camView && cam === camP ? [floorGrid, ...cones].filter((o) => o && o.visible) : [];
     hidden.forEach((o) => (o.visible = false));
     try {
       renderScene(w, h);
@@ -4106,9 +4158,12 @@
     trussMaterials: [steel, lattice],
     camera: () => camP,
     center: () => center,
+    // [f] devuelve si se está moviendo algo.
     onFrame: (f) => { onFrame = f; },
+    touch: () => { lastMove = performance.now(); },
     // Una imagen del encuadre actual, sin cubo ni marcos.
     snapshot(w, h) {
+      wake();
       const ratio = renderer.getPixelRatio(), aspect = camP.aspect;
       renderer.setPixelRatio(1);
       renderer.setSize(w, h, false);
@@ -4128,13 +4183,28 @@
   function loop(now) {
     requestAnimationFrame(loop);
     if (paused) return;
-    if (frames && now) watchFrames(now);
+    now = now || performance.now();
+    const dt = now - lastTick;
+    lastTick = now;
     if (anim) anim(now || performance.now());
-    if (onFrame) onFrame(now || performance.now());
+    if (onFrame) rigBusy = !!onFrame(now);
     stepRecording(now || performance.now());
     if (play) stepPlaying(now || performance.now());
     else if (fly) stepFly(now || performance.now());
     else controls.update();
+    // Quieto: resolución completa y menos repintados.
+    const moving = inMotion(now, dt);
+    if (moving) watchFrames(dt);
+    else {
+      skip = Math.max(skip, 2);
+      if (renderer.getPixelRatio() === fullRatio && now - lastDraw < REST_EVERY) return;
+    }
+    const ratio = moving ? fullRatio * sharp : fullRatio;
+    if (Math.abs(renderer.getPixelRatio() - ratio) > 1e-3) {
+      renderer.setPixelRatio(ratio);
+      skip = Math.max(skip, 2);
+    }
+    lastDraw = now;
     if (selectedBox) selectedBox.update();
     scaleLabels();
     scaleVertices();
@@ -4513,6 +4583,7 @@
     kit,
     // La animación de las marcas (UI.14): [{id, at:[x,y], dir:[x,y]}].
     pose(list) {
+      lastMove = performance.now();
       setPoses(list);
     },
     // El pellizco del trackpad, desde la app (UI.10): en el Mac, Flutter se
@@ -4583,6 +4654,7 @@
       }
     },
     set: (o) => {
+      wake();
       if (o.snap) for (const k of ['move', 'rotate', 'scale']) if (typeof o.snap[k] === 'number') snap[k] = o.snap[k];
       if ('scalable' in o) {
         scalableIds = new Set(o.scalable || []);
@@ -4614,8 +4686,8 @@
       if ('paused' in o && paused !== !!o.paused) {
         paused = !!o.paused;
         // Con el otro visor parado o andando cambia lo que da de sí la GPU.
-        slowAt = 0;
-        if (!paused && frames) frames = { n: 0, sum: 0, last: 0 };
+        slowAt = slowSharp = 0;
+        remeasure();
       }
       if ('measure' in o) {
         measuring = !!o.measure;

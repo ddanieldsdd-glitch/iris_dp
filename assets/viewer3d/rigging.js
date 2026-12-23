@@ -521,6 +521,7 @@
   }
 
   function go(i, t, instant) {
+    K.touch();
     if (!rig || !rig.spec.steps.length) return;
     const was = rig.step;
     rig.step = clamp(i, 0, rig.spec.steps.length - 1);
@@ -590,7 +591,7 @@
   // Si se gira a mano, la cámara se queda donde la ha dejado cada uno hasta
   // el paso siguiente.
   K.controls.addEventListener('start', () => { if (rig) { rig.follow = false; rig.move = null; } });
-  K.onFrame(step);
+  K.onFrame((now) => { step(now); return !!rig && (rig.playing || !!rig.move); });
   window.irisRig = { load, go, play, still, clear };
   K.post({ type: 'rigReady' });
 })();
