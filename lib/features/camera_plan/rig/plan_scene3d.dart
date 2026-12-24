@@ -521,7 +521,7 @@ class PlanScene3d {
                 exposure?.shutterDeg ??
                 180,
             'nd': CameraExposure.settingsOf(el).ndStops,
-            'tStop': CameraExposure.stopOf(el),
+            'tStop': CameraExposure.stopOf(el, stop),
             'hfovDeg': _r(
               cameraFovDegrees(
                     el.lens,

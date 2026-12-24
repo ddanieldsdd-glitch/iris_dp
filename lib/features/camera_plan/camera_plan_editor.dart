@@ -78,6 +78,7 @@ import 'plan_room_panel.dart';
 import 'plan_trash_ui.dart';
 import 'light/ambient.dart';
 import 'light/exposure.dart';
+import 'light/free_view_nd.dart';
 import 'light/plan_light.dart';
 import 'light_overrides.dart';
 import 'light_setup_actions.dart' show askPlanName;
@@ -666,6 +667,34 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
       (_meterCamera?.props[CameraExposure.stopKey] as num?)?.toDouble() ??
       CameraExposure.parseStop(_shot?.fStop) ??
       _planPrefs.tStop;
+
+  /// El ND que se pone solo para ver el 3D de día sin cámara. Se guarda
+  /// mientras no cambie la luz.
+  double get _freeNd {
+    if (_environment.isStudio) return 0;
+    final scene = _lightScene, exposure = _exposure, stop = _targetStop;
+    final key = (scene, exposure, stop, _environment.kind, _elements.length);
+    if (key != _freeNdKey) {
+      _freeNdKey = key;
+      _freeNdValue = FreeViewNd.stopsFor(
+        scene,
+        _elements,
+        exposure: exposure,
+        stop: stop,
+        exterior: _environment.kind == SetEnvironmentKind.exterior,
+      );
+    }
+    return _freeNdValue;
+  }
+
+  Object? _freeNdKey;
+  double _freeNdValue = 0;
+
+  /// La exposición del 3D: la del fotómetro y, sin cámara y de día, su ND.
+  ExposureSettings get _exposure3d {
+    final nd = _freeNd;
+    return nd > 0 ? _exposure.copyWith(ndStops: nd) : _exposure;
+  }
 
   /// Lectura de fotómetro donde está un elemento.
   MeterReading _readingFor(PlanElement el) => MeterReading.at(
@@ -3823,7 +3852,8 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
       onScanTop: _addScanTop,
       onCapture: _saveCapture,
       onRoom: _saveRoom,
-      exposure: _exposure,
+      exposure: _exposure3d,
+      autoNd: _freeNd,
       stop: _targetStop,
       navTarget: _navTarget,
       onNavigate: (t) => _navigateFrom3d(t, fullScreen: true),
@@ -4031,7 +4061,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
       point,
       camera: cam,
       exposure: base.copyWith(ndStops: 0),
-      targetStop: CameraExposure.stopOf(cam),
+      targetStop: CameraExposure.stopOf(cam, _targetStop),
     );
     return reading.lux <= 0 ? null : reading.stop;
   }

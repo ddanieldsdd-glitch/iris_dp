@@ -73,4 +73,28 @@ void main() {
     expect(find.byKey(const ValueKey('open-vf')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('el ND automático avisa, y sin él no hay aviso', (tester) async {
+    const notice = ValueKey('auto-nd-notice');
+    for (final nd in [0.0, 9.0]) {
+      await pump(
+        tester,
+        Plan3dView(
+          elements: const [],
+          metersPerUnit: 0.02,
+          full: true,
+          autoNd: nd,
+        ),
+      );
+      (tester.state(find.byType(Plan3dView)) as dynamic).debugMessage({
+        'type': 'lightMode',
+        'physical': true,
+        'ev100': 14.5,
+      });
+      await tester.pump();
+      expect(find.byKey(notice), nd > 0 ? findsOneWidget : findsNothing);
+    }
+    expect(find.textContaining('9 stops'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

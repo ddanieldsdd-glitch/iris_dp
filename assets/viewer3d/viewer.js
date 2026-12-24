@@ -155,13 +155,51 @@
 		}
 		float ao = aoSum / aoW;
 		vec3 aoTint = clamp( diffuseColor.rgb, 0.0, 1.0 );
+		#ifdef RE_IndirectSpecular
+			reflectedLight.indirectSpecular *= ao;
+		#endif
 		reflectedLight.indirectDiffuse *= max( vec3( ao ), ( ( ao * ( 2.0404 * aoTint - 0.3324 ) + ( 0.6417 - 4.7951 * aoTint ) ) * ao + ( 2.7552 * aoTint + 0.6903 ) ) * ao );
 	}
 #endif`;
-    THREE.Material.prototype.onBeforeCompile = function (shader) {
-      shader.uniforms.irisAo = aoUniforms.irisAo;
-      shader.uniforms.irisAoBox = aoUniforms.irisAoBox;
-    };
+    THREE.ShaderChunk.aomap_fragment += `
+#if defined( RE_IndirectSpecular ) && defined( USE_ENVMAP ) && ! defined( OPAQUE ) && ! defined( USE_TRANSMISSION )
+	// El reflejo de un cristal no se vuelve transparente con él.
+	reflectedLight.indirectSpecular /= max( diffuseColor.a, 0.08 );
+#endif`;
+  }
+  // El aire lejano: más claro hacia el sol que en contra, como el cielo que
+  // tiene detrás. Son factores sobre el color de la bruma; con humo o niebla,
+  // que van parejos, valen 1.
+  const airUniforms = {
+    irisAirSun: { value: new THREE.Vector3(1, 1, 1) }, irisAirAway: { value: new THREE.Vector3(1, 1, 1) }, irisAirAt: { value: new THREE.Vector2(1, 0) },
+  };
+  const AIR = `uniform vec3 irisAirSun, irisAirAway; uniform vec2 irisAirAt;
+    vec3 irisAir(vec2 d) { return mix(irisAirAway, irisAirSun, pow(max(0.5 + 0.5 * dot(d / max(length(d), 1e-4), irisAirAt), 0.0), 3.0)); }`;
+  const FOG_DEPTH = 'vFogDepth = - mvPosition.z;', FOG_MIX = 'mix( gl_FragColor.rgb, fogColor, fogFactor )';
+  const airReady = (THREE.ShaderChunk.fog_vertex || '').includes(FOG_DEPTH) && (THREE.ShaderChunk.fog_fragment || '').includes(FOG_MIX);
+  if (airReady) {
+    THREE.ShaderChunk.fog_pars_vertex += '\n#ifdef USE_FOG\n\tvarying vec2 vIrisAir;\n#endif';
+    THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace(FOG_DEPTH, FOG_DEPTH + '\n\tvIrisAir = ( transpose( mat3( viewMatrix ) ) * mvPosition.xyz ).xz;');
+    THREE.ShaderChunk.fog_pars_fragment += '\n#ifdef USE_FOG\n\tvarying vec2 vIrisAir;\n\t' + AIR + '\n#endif';
+    THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(FOG_MIX, 'mix( gl_FragColor.rgb, fogColor * irisAir( vIrisAir ), fogFactor )');
+  }
+  THREE.Material.prototype.onBeforeCompile = function (shader) {
+    Object.assign(shader.uniforms, aoUniforms, airUniforms);
+  };
+  // Los reflejos (R.2) salen de una vista de 360° tomada en el set. La luz
+  // difusa ya la dan las sondas, así que de ahí solo se coge el brillo; donde
+  // hay más o menos luz que en el punto de la toma, se ajusta con ellas. Lo
+  // mate no lleva: su medida de reflectancia ya lo cuenta.
+  const IBL_DIFFUSE = 'iblIrradiance += getIBLIrradiance( geometryNormal );', IBL_GLOSS = 'radiance += iblRadiance;';
+  const mirrorReady = [IBL_DIFFUSE, IBL_GLOSS].every((s) => (THREE.ShaderChunk.lights_fragment_maps || '').includes(s));
+  if (mirrorReady) {
+    THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.replace(IBL_DIFFUSE, '').replace(IBL_GLOSS, `#ifdef STANDARD
+		const vec3 irisLum = vec3( 0.2126, 0.7152, 0.0722 );
+		float irisHere = dot( irradiance, irisLum ), irisThere = dot( getIBLIrradiance( geometryNormal ), irisLum );
+		iblRadiance *= mix( 1.0, clamp( irisHere / max( irisThere, 1e-9 ), 0.0, 4.0 ), smoothstep( 0.1, 0.6, material.roughness ) )
+			* mix( 1.0 - smoothstep( 0.7, 0.95, material.roughness ), 1.0, material.metalness );
+	#endif
+	radiance += iblRadiance;`);
   }
   let physicalLights = false;
   const power = (v) => (physicalLights ? v : v * Math.PI);
@@ -2920,11 +2958,14 @@
       // De día la bruma lleva el color y el brillo del cielo de esa hora.
       const color = light && skyOn ? horizon.clone().lerp(new THREE.Color(1, 1, 1).multiplyScalar((skyLux + (sc.sun ? sc.sun.lux * sc.sun.dir[2] : 0)) * k / Math.PI), 0.35) : new THREE.Color(light ? 0xc9ced6 : 0x24272d);
       scene.fog = new THREE.FogExp2(color, perM * fogAmount);
+      airUniforms.irisAirSun.value.set(1, 1, 1);
+      airUniforms.irisAirAway.value.set(1, 1, 1);
       dome.material.uniforms.fogColor2.value.set(color.r, color.g, color.b);
       dome.material.uniforms.fogMix.value = Math.min(1, fogAmount * 1.6);
     } else {
       // Sin niebla, el aire: a cientos de metros todo se va al color del cielo.
-      scene.fog = skyOn ? new THREE.FogExp2(horizon, 0.0015) : null;
+      // El suelo llega a 750 m y ahí ya no se distingue de él.
+      scene.fog = skyOn ? new THREE.FogExp2(horizon, 0.0027) : null;
       dome.material.uniforms.fogMix.value = 0;
     }
 
@@ -3072,11 +3113,14 @@
     // foco atraviesa la pared. La dan los que más cuentan, en el mismo orden
     // en que se eligen arriba; se pintan una vez y se guardan mientras nada
     // se mueva (shadowsDirty). Cada una gasta una textura: caben las que deja
-    // el equipo quitando las del material (7), los perfiles IES y el sol.
+    // el equipo (16) quitando las del material, los perfiles IES, el sol y,
+    // con rebote, las sondas, la sombra de contacto y los reflejos.
     const iesOn = [...chosen].filter((i) => Array.isArray(fixtures[i].ies) && fixtures[i].ies.length > 2 && (fixtures[i].beamDeg || 360) < 180).length;
+    const metalMaps = Object.values(sc.materials || {}).some((d) => d && d.tex && d.tex.metalMap) || !!((sc.props || []).length || (sc.assets || []).length || (sc.scans || []).length);
+    const shadowRoom = Math.min(renderer.capabilities.maxTextures, 16) - 4 - ((sc.soft || []).length ? 2 : 0) - (metalMaps ? 1 : 0);
     const maxShadows = Math.max(0, Math.min(
       navigator.maxTouchPoints > 1 && !(sc.grip || []).length ? 4 : 8,
-      shadowRoom - iesOn - (sc.sun ? 1 : 0) - (bounce ? 1 : 0)));
+      shadowRoom - iesOn - (sc.sun ? 1 : 0) - (bounce ? 3 : 0)));
     const shadowed = new Set();
     let cubes = 0;
     for (const i of chosen) {
@@ -3423,7 +3467,6 @@
 
   // Los mapas de sombra se repintan solo si ha cambiado algo de lo que tapa o
   // de lo que alumbra: su sitio, su forma o si se ve.
-  const shadowRoom = Math.min(renderer.capabilities.maxTextures, 16) - 7;
   const hashF = new Float32Array(1), hashI = new Int32Array(hashF.buffer);
   let shadowHash = 0;
   function shadowsDirty() {
@@ -4141,7 +4184,7 @@
         float hor = exp(-up * 4.5);
         vec3 col = mix(vec3(0.16, 0.36, 0.92), vec3(0.55, 0.74, 1.0), hor);
         float side = dot(normalize(vec3(d.x, 0.0, d.z) + 1e-5), normalize(vec3(sun.x, 0.0, sun.z) + 1e-5)) * 0.5 + 0.5;
-        vec3 warm = mix(vec3(0.82, 0.58, 0.72), vec3(1.0, 0.52, 0.2), pow(side, 1.5));
+        vec3 warm = mix(vec3(0.82, 0.58, 0.72), vec3(1.0, 0.52, 0.2), pow(max(side, 0.0), 1.5));
         col = mix(col, warm, low * (1.0 - night) * exp(-up * 3.2) * 0.9);
         col = mix(col, vec3(0.9, 0.97, 1.05), grey);
         col /= max(lum(col), 1e-3);
@@ -4180,20 +4223,23 @@
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
     uniforms: {
       map: { value: null }, gain: { value: 1 }, sun: { value: new THREE.Vector3(0, 1, 0) }, disc: { value: new THREE.Vector3() },
-      low: { value: new THREE.Vector3() }, high: { value: new THREE.Vector3() }, fogColor2: { value: new THREE.Vector3() }, fogMix: { value: 0 }, seen: { value: 1 },
+      low: { value: new THREE.Vector3() }, high: { value: new THREE.Vector3() }, haze: { value: new THREE.Vector3() }, ...airUniforms, fogColor2: { value: new THREE.Vector3() }, fogMix: { value: 0 }, seen: { value: 1 },
     },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: SKY_DIR + `
+    fragmentShader: SKY_DIR + AIR + `
       varying vec3 vDir;
-      uniform sampler2D map; uniform vec3 sun, disc, low, high, fogColor2; uniform float gain, fogMix, seen;
+      uniform sampler2D map; uniform vec3 sun, disc, low, high, haze, fogColor2; uniform float gain, fogMix, seen;
       void main() {
         vec3 d = normalize(vDir);
         vec3 c = textureLod(map, skyUv(d), 0.0).rgb * gain;
         // Solo para verlo, no alumbra: de noche una cámara lo vería casi negro.
         if (seen > 0.5) {
-          c += mix(high, low, exp(-max(d.y, 0.0) * 5.0)) * smoothstep(-0.02, 0.0, d.y);
+          c += mix(high, low, exp(-max(d.y, 0.0) * 5.0));
           float a = acos(clamp(dot(d, sun), -1.0, 1.0));
           c += disc * (smoothstep(0.0056, 0.0044, a) + 0.004 * exp(-a * 22.0) + 0.0006 * exp(-a * 5.0)) * step(0.0, d.y);
+          // A ras de suelo, el color del aire: el del suelo lejano. Así no hay
+          // raya donde acaba el suelo.
+          c = mix(haze * irisAir(d.xz), c, smoothstep(0.0, 0.07, d.y));
         }
         c = mix(c, fogColor2, fogMix * exp(-max(d.y, 0.0) * 3.0));
         gl_FragColor = vec4(min(c, vec3(6.0e4)), 1.0);
@@ -4253,17 +4299,17 @@
       renderer.readRenderTargetPixels(skyMaker.small, 0, 0, 64, 32, px);
       const h = THREE.DataUtils.fromHalfFloat;
       let e = 0;
-      const hor = [0, 0, 0];
+      const rim = [];
       for (let y = 16; y < 32; y++) {
         const a = (y + 0.5 - 16) / 32 * Math.PI;
         for (let x = 0; x < 64; x++) {
           const i = (y * 64 + x) * 4, r = h(px[i]), g = h(px[i + 1]), b = h(px[i + 2]);
           e += (0.2126 * r + 0.7152 * g + 0.0722 * b) * Math.sin(a) * Math.cos(a) * (Math.PI / 32) * (2 * Math.PI / 64);
-          if (y === 17) { hor[0] += r / 64; hor[1] += g / 64; hor[2] += b / 64; }
+          if (y === 16) rim.push([r, g, b]);
         }
       }
       skyMaker.lux = e;
-      skyMaker.horizon = hor;
+      skyMaker.rim = rim;
       skyMaker.key = key;
     }
     const gain = skyMaker.lux > 0 ? (sky.lux || 0) * k / skyMaker.lux : 0;
@@ -4277,7 +4323,33 @@
     const city = sky.kind === 'city';
     u.low.value.set(...(day ? [0, 0, 0] : city ? [0.05, 0.034, 0.022] : sky.kind === 'dark' ? [0.012, 0.012, 0.016] : [0.026, 0.026, 0.034]));
     u.high.value.set(...(day ? [0, 0, 0] : city ? [0.014, 0.012, 0.014] : sky.kind === 'dark' ? [0.002, 0.003, 0.007] : [0.006, 0.01, 0.024]));
-    return new THREE.Color(skyMaker.horizon[0] * gain, skyMaker.horizon[1] * gain, skyMaker.horizon[2] * gain);
+    // El color del aire en el horizonte, con todo lo que ahí se ve del cielo:
+    // también el resplandor del sol y, de noche, lo que no alumbra. De la
+    // vuelta entera salen los dos colores, hacia el sol y en contra, que
+    // mejor la cuentan.
+    const low = u.low.value.toArray(), disc = u.disc.value.toArray(), flat = Math.hypot(at.x, at.z);
+    const ax = flat > 1e-3 ? at.x / flat : 1, az = flat > 1e-3 ? at.z / flat : 0;
+    const mean = [0, 0, 0], wc = [0, 0, 0];
+    let m = 0, mm = 0;
+    skyMaker.rim.forEach((c, x) => {
+      const t = ((x + 0.5) / 64 - 0.5) * 2 * Math.PI, side = Math.cos(t) * ax + Math.sin(t) * az;
+      const w = Math.pow(Math.max(0.5 + 0.5 * side, 0), 3), a = Math.acos(Math.max(-1, Math.min(1, side * flat)));
+      const halo = 0.0006 * Math.exp(-a * 5);
+      m += w / 64; mm += w * w / 64;
+      for (let i = 0; i < 3; i++) {
+        const v = c[i] * gain + low[i] + disc[i] * halo;
+        mean[i] += v / 64; wc[i] += w * v / 64;
+      }
+    });
+    const slope = mean.map((v, i) => (wc[i] - m * v) / Math.max(mm - m * m, 1e-6));
+    const away = mean.map((v, i) => Math.max(0, v - slope[i] * m));
+    const share = (c) => c.map((v, i) => v / Math.max(mean[i], 1e-9));
+    airUniforms.irisAirAway.value.set(...share(away));
+    airUniforms.irisAirSun.value.set(...share(away.map((v, i) => Math.max(0, v + slope[i]))));
+    airUniforms.irisAirAt.value.set(ax, az);
+    skyMaker.horizon = mean;
+    u.haze.value.set(...mean);
+    return new THREE.Color(u.haze.value.x, u.haze.value.y, u.haze.value.z);
   }
 
   // ── El rebote de la luz (G.6) ────────────────────────────────────────────
@@ -4365,7 +4437,17 @@
     gi.on = on;
     gi.sky = sky;
     gi.light.visible = on;
-    if (!on) { gi.busy = gi.waiting = false; gi.key = ''; return; }
+    giMetals(false);
+    gi.metals = new Set();
+    if (!on) { gi.busy = gi.waiting = false; gi.key = ''; scene.environment = null; return; }
+    if (!gi.env) mirrorSet(true);
+    if (mirrorReady) {
+      scene.environment = gi.env.texture;
+      const note = (m) => { if (m && m.userData && m.userData.metal > 0.35 && 'metalness' in m) gi.metals.add(m); };
+      root.traverse((o) => { if (o.isMesh) [].concat(o.material).forEach(note); });
+      for (const m of looks) { note(m.userData.looks.solid); note(m.userData.looks.seen); }
+      giMetals(scene.environmentIntensity > 0);
+    }
     // Qué ven las sondas: el decorado y el cielo. Los aparatos no (su luz ya
     // cuenta aparte), ni las personas, ni telas y rebotes, que tienen la suya.
     const skip = new Set();
@@ -4407,11 +4489,56 @@
     at.max.y = Math.max(at.max.y, at.min.y + 2.5);
     }
     gi.box.copy(at);
+    // Los reflejos, desde la primera cámara: ahí seguro que no hay un muro.
+    const eye = (sc.cameras || [])[0] || (sc.people || [])[0];
+    if (eye) gi.eye = V(eye.at[0], eye.at[1], (eye.z0 || 0) + (eye.z || 1.6));
+    else gi.eye = at.getCenter(new THREE.Vector3());
     if (!gi.light.texture) {
       gi.light.texture = giFlat(ambient);
       gi.light.boundingBox.copy(at);
     }
     restartBounce();
+  }
+
+  // Sin reflejos un metal se ve negro: con ellos va el suyo de verdad, y para
+  // las sondas, que no los ven, el rebajado de siempre.
+  function giMetals(real) {
+    for (const m of gi.metals || []) m.metalness = real ? m.userData.metal : Math.min(m.userData.metal, 0.35);
+  }
+
+  // La vista de 360° para los reflejos, desde donde se rueda.
+  function mirrorSet(blank) {
+    if (!mirrorReady) return;
+    if (!gi.cube) {
+      gi.cube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+      gi.cubeCam = new THREE.CubeCamera(0.05, 1500, gi.cube);
+      gi.cubeCam.layers.set(GI_LAYER);
+      gi.pmrem = new THREE.PMREMGenerator(renderer);
+    }
+    const old = { rt: renderer.getRenderTarget(), before: scene.onBeforeRender, opaque: opaqueWalls, shadows: renderer.shadowMap.autoUpdate };
+    scene.environmentIntensity = 0;
+    if (!blank) {
+      setOpaque(true);
+      giMetals(false);
+      scene.onBeforeRender = () => {};
+      renderer.shadowMap.autoUpdate = false;
+      dome.material.uniforms.seen.value = 0;
+      gi.cubeCam.position.copy(gi.eye);
+      gi.cubeCam.updateMatrixWorld();
+      try {
+        gi.cubeCam.update(renderer, scene);
+      } finally {
+        dome.material.uniforms.seen.value = 1;
+        renderer.shadowMap.autoUpdate = old.shadows;
+        scene.onBeforeRender = old.before;
+        setOpaque(old.opaque);
+      }
+    }
+    // Siempre en la misma textura: cambiarla rehace los materiales.
+    gi.env = gi.pmrem.fromCubemap(gi.cube.texture, gi.env || null);
+    renderer.setRenderTarget(old.rt);
+    scene.environment = gi.env.texture;
+    if (!blank) { giMetals(true); scene.environmentIntensity = 1; }
   }
 
   function inOutline(o, x, y) {
@@ -4455,6 +4582,9 @@
     const count = Math.min(some, total - gi.next);
     const old = { rt: renderer.getRenderTarget(), before: scene.onBeforeRender, auto: scene.matrixWorldAutoUpdate, tex: gi.light.texture, opaque: opaqueWalls };
     if (gi.pass === 0) gi.light.texture = giBlack;
+    const gloss = scene.environmentIntensity;
+    scene.environmentIntensity = 0;
+    giMetals(false);
     setOpaque(true);
     scene.onBeforeRender = () => {};
     scene.matrixWorldAutoUpdate = false;
@@ -4479,6 +4609,8 @@
       scene.onBeforeRender = old.before;
       scene.matrixWorldAutoUpdate = old.auto;
       gi.light.texture = old.tex;
+      scene.environmentIntensity = gloss;
+      giMetals(gloss > 0);
       setOpaque(old.opaque);
       renderer.setRenderTarget(old.rt);
     }
@@ -4564,7 +4696,7 @@
     gi.light.resolution.copy(res);
     gi.light.boundingBox.copy(gi.box);
     gi.next = 0;
-    if (++gi.pass >= GI_PASSES) { gi.busy = false; remeasure(); }
+    if (++gi.pass >= GI_PASSES) { gi.busy = false; mirrorSet(); remeasure(); }
     wake();
   }
 

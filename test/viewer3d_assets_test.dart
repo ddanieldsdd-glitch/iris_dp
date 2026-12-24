@@ -99,6 +99,25 @@ void main() {
     expect(bundle, contains('#define OPAQUE'));
   });
 
+  test('los textos de los reflejos siguen en three (R.2)', () {
+    // Si faltan, los metales y cristales vuelven a verse apagados.
+    for (final name in ['IBL_DIFFUSE', 'IBL_GLOSS']) {
+      final text = RegExp("$name = '([^']+)'").firstMatch(viewer)?[1];
+      expect(text, isNotNull, reason: name);
+      expect(bundle, contains(text), reason: name);
+    }
+    expect(bundle, contains('PMREMGenerator'));
+  });
+
+  test('los textos del aire lejano siguen en three', () {
+    // Si faltan, vuelve la raya entre el suelo y el cielo.
+    for (final name in ['FOG_DEPTH', 'FOG_MIX']) {
+      final text = RegExp("$name = '([^']+)'").firstMatch(viewer)?[1];
+      expect(text, isNotNull, reason: name);
+      expect(bundle, contains(text), reason: name);
+    }
+  });
+
   test('cada cielo de IRIS tiene el suyo en el visor (N.2)', () {
     for (final name in [
       ...SkyCondition.values.map((c) => c.name),
