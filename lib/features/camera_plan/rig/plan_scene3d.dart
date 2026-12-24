@@ -569,23 +569,24 @@ class PlanScene3d {
       ..['assets'] = [
         for (final (i, el) in elements.indexed) ?_asset(el, idOf(el, i), mpu),
       ];
+    final rooms = _rooms(litScene().rooms, elements, fixtures, mpu, xy);
+    // El rebote va por salas (R.3), también en un plató o sin techo.
+    out['rooms'] = [for (final (room, _) in rooms) room];
     if (ambient != null && !(environment?.isStudio ?? false)) {
-      out['ceilings'] = _ceilings(
-        litScene().rooms,
-        elements,
-        fixtures,
-        mpu,
-        xy,
-      );
+      out['ceilings'] = [
+        for (final (room, drawn) in rooms)
+          if (room['roofed'] == true && !drawn)
+            {'outline': room['outline'], 'z': room['z']},
+      ];
     }
     out['materials'] = materialsOf(out);
     return out;
   }
 
-  /// Los techos que el fotómetro da por puestos: una sala cerrada tiene techo
-  /// aunque nadie lo dibuje, y sin él el cielo entraría por arriba. No van los
-  /// de naves y forjados, que ya son piezas, ni en un plató.
-  static List<Map<String, dynamic>> _ceilings(
+  /// Las salas cerradas por paredes, y si su techo ya es una pieza dibujada
+  /// (nave o forjado). A las demás el visor les pone el que el fotómetro da
+  /// por puesto: sin él, el cielo entraría por arriba.
+  static List<(Map<String, dynamic>, bool)> _rooms(
     List<SceneRoom> rooms,
     List<PlanElement> elements,
     List<Map<String, dynamic>> fixtures,
@@ -609,8 +610,10 @@ class PlanScene3d {
 
     return [
       for (final room in rooms)
-        if (room.roofed && !drawn(room))
+        (
           {
+            'roofed': room.roofed,
+            'floor': _r(room.groundM),
             'outline': [for (final p in room.room.polygon) xy(p)],
             // Por encima de lo que cuelga dentro, para no taparlo.
             'z': _r(
@@ -630,6 +633,8 @@ class PlanScene3d {
                   ),
             ),
           },
+          drawn(room),
+        ),
     ];
   }
 

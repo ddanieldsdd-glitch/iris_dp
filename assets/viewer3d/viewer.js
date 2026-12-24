@@ -170,6 +170,7 @@
   // El aire lejano: más claro hacia el sol que en contra, como el cielo que
   // tiene detrás. Son factores sobre el color de la bruma; con humo o niebla,
   // que van parejos, valen 1.
+  const giUniforms = {};
   const airUniforms = {
     irisAirSun: { value: new THREE.Vector3(1, 1, 1) }, irisAirAway: { value: new THREE.Vector3(1, 1, 1) }, irisAirAt: { value: new THREE.Vector2(1, 0) },
   };
@@ -184,7 +185,7 @@
     THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(FOG_MIX, 'mix( gl_FragColor.rgb, fogColor * irisAir( vIrisAir ), fogFactor )');
   }
   THREE.Material.prototype.onBeforeCompile = function (shader) {
-    Object.assign(shader.uniforms, aoUniforms, airUniforms);
+    Object.assign(shader.uniforms, aoUniforms, airUniforms, giUniforms);
   };
   // Los reflejos (R.2) salen de una vista de 360° tomada en el set. La luz
   // difusa ya la dan las sondas, así que de ahí solo se coge el brillo; donde
@@ -2468,7 +2469,8 @@
     const geo = new THREE.ShapeGeometry(new THREE.Shape(c.outline.map((p) => new THREE.Vector2(p[0], p[1]))));
     const m = new THREE.Mesh(boxUV(geo, solid) || geo, solid);
     m.rotation.x = -Math.PI / 2;
-    m.position.y = c.z;
+    // Un poco metido en la pared: a ras, el cielo se cuela por la junta.
+    m.position.y = c.z - 0.012;
     m.raycast = () => {};
     twoLooks(m, solid, unseen);
     root.add(m);
@@ -4353,7 +4355,7 @@
   }
 
   // ── El rebote de la luz (G.6) ────────────────────────────────────────────
-  // Una rejilla de sondas por el set. Cada una mira en todas direcciones,
+  // Una rejilla de sondas por sala, y otra fuera. Cada sonda mira en todas direcciones,
   // guarda la luz que le llega (armónicos esféricos de orden 2) y three.js la
   // reparte por las superficies. La primera pasada recoge lo que devuelven
   // paredes y suelo con luz directa, y el cielo que se ve desde ahí; las
@@ -4363,21 +4365,89 @@
   const GI_MAX = navigator.maxTouchPoints > 1 ? 220 : 900;
   // Fuera de la rejilla (lo alto de una fachada, el suelo hasta el horizonte)
   // la sonda del borde se apaga en unos metros y queda la luz del cielo, que
-  // va en el hueco que sobra en la textura (en negativo, si la rejilla es una
-  // sala: entonces se corta en la pared, con margen para suelo y techo).
+  // va en el hueco que sobra en la textura. En una sala con techo, no.
   const GI_INSIDE = 'return all( greaterThanEqual( samplePos, probesMin - margin ) ) && all( lessThanEqual( samplePos, probesMax + margin ) );';
   // Cada superficie lee un paso por delante de sí: a medio, una pared cogía
   // luz de las sondas del otro lado.
   const GI_AHEAD = 'vec3 samplePos = worldPos + worldNormal * probeSpacing * 0.5;';
   const GI_RESULT = 'return max( result, vec3( 0.0 ) );';
+  // Cada sala lee solo sus sondas (R.3): si no, la luz pasa por las paredes.
+  // Van todas en la misma textura, una detrás de otra; en cuál cae un punto lo
+  // dice su contorno. Lo que no está en ninguna usa la rejilla de fuera.
+  const GI_GRID = 'vec3 gridRange = probesMax - probesMin;', GI_RES = 'vec3 res = probesResolution;';
+  const GI_LOW = '( samplePos - probesMin ) / gridRange', GI_DEPTH = 'float atlasDepth  = 7.0 * paddedSlices;', GI_BASE = 'float uvZBase     = uvw.z * nz + 1.0;';
+  const GI_ROOMS = renderer.capabilities.maxFragmentUniforms >= 1024 ? 12 : 4, GI_EDGES = GI_ROOMS * 8, GI_DOORS = GI_ROOMS;
+  const vec4s = (n) => ({ value: Array.from({ length: n }, () => new THREE.Vector4()) });
+  Object.assign(giUniforms, {
+    irisRooms: { value: 0 }, irisOutside: { value: 1 }, irisRoomLow: vec4s(GI_ROOMS), irisRoomHigh: vec4s(GI_ROOMS), irisRoomRes: vec4s(GI_ROOMS), irisRoomEdges: vec4s(GI_ROOMS), irisEdges: vec4s(GI_EDGES),
+    irisDoors: { value: 0 }, irisDoorAt: vec4s(GI_DOORS), irisDoorTo: vec4s(GI_DOORS),
+  });
   const giChunk = THREE.ShaderChunk.lightprobes_pars_fragment || '';
-  const giReady = [GI_INSIDE, GI_RESULT, GI_AHEAD].every((s) => giChunk.includes(s));
+  const giReady = [GI_INSIDE, GI_RESULT, GI_AHEAD, GI_GRID, GI_RES, GI_LOW, GI_DEPTH, GI_BASE].every((s) => giChunk.includes(s));
   if (giReady) {
-    THREE.ShaderChunk.lightprobes_pars_fragment = giChunk.replace(GI_INSIDE, 'return true;').replace(GI_AHEAD, 'vec3 samplePos = worldPos + worldNormal * probeSpacing;').replace(GI_RESULT, `vec3 past = max( max( probesMin - worldPos, worldPos - probesMax ), vec3( 0.0 ) );
-\tvec3 open = abs( s6.w ) * vec3( 0.84, 0.99, 1.4 ) * ( 0.55 + 0.45 * y );
-\treturn mix( open, max( result, vec3( 0.0 ) ), s6.w < 0.0 ? step( max( past.y - 0.2, max( past.x, past.z ) ), 0.06 ) : exp( - length( past ) / 2.5 ) );`);
+    const at = 'vec3 getLightProbeGridIrradiance(';
+    THREE.ShaderChunk.lightprobes_pars_fragment = giChunk.replace(GI_INSIDE, 'return true;').replace(at, `uniform int irisRooms;
+uniform float irisOutside;
+uniform vec4 irisRoomLow[ ${GI_ROOMS} ]; // esquina baja; dónde empieza en la textura
+uniform vec4 irisRoomHigh[ ${GI_ROOMS} ]; // esquina alta; techo
+uniform vec4 irisRoomRes[ ${GI_ROOMS} ]; // sondas por lado; 1 si no entra el cielo
+uniform vec4 irisRoomEdges[ ${GI_ROOMS} ]; // primer lado del contorno, cuántos, suelo
+uniform vec4 irisEdges[ ${GI_EDGES} ];
+uniform int irisDoors;
+uniform vec4 irisDoorAt[ ${GI_DOORS} ]; // un hueco entre dos salas, de lado a lado
+uniform vec4 irisDoorTo[ ${GI_DOORS} ]; // qué salas; de qué altura a cuál
+int irisRoomAt( vec3 p, vec3 n ) {
+	vec2 q = p.xz + n.xz * 0.02;
+	float h = p.y + n.y * 0.1;
+	for ( int i = 0; i < irisRooms; i ++ ) {
+		vec4 lo = irisRoomLow[ i ], hi = irisRoomHigh[ i ], e = irisRoomEdges[ i ];
+		if ( h > hi.w || h < e.z - 0.1 ) continue;
+		bool inside = false;
+		int end = int( e.x + e.y );
+		for ( int j = int( e.x ); j < end; j ++ ) {
+			vec4 s = irisEdges[ j ];
+			if ( ( s.y > q.y ) != ( s.w > q.y ) && q.x < ( s.z - s.x ) * ( q.y - s.y ) / ( s.w - s.y ) + s.x ) inside = ! inside;
+		}
+		if ( inside ) return i;
+	}
+	return - 1;
+}
+vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES, `vec3 low = probesMin, high = probesMax, res = probesResolution;
+	float first = 0.0, closed = 0.0;
+	if ( room >= 0 ) {
+		low = irisRoomLow[ room ].xyz; high = irisRoomHigh[ room ].xyz; res = irisRoomRes[ room ].xyz;
+		first = irisRoomLow[ room ].w; closed = irisRoomRes[ room ].w;
+	}`).replace(GI_GRID, 'vec3 gridRange = high - low;').replace(GI_LOW, '( samplePos - low ) / gridRange')
+      .replace(GI_DEPTH, 'vec3 atlas = vec3( textureSize( probesSH, 0 ) );\n\tfloat atlasDepth = atlas.z;')
+      .replace(GI_BASE, 'float uvZBase = uvw.z * nz + 1.0 + first;\n\tuvw.xy *= res.xy / atlas.xy;')
+      .replace(GI_AHEAD, 'vec3 samplePos = worldPos + worldNormal * probeSpacing;').replace(GI_RESULT, `vec3 past = max( max( low - worldPos, worldPos - high ), vec3( 0.0 ) );
+	vec3 open = s6.w * vec3( 0.84, 0.99, 1.4 ) * ( 0.55 + 0.45 * y );
+	float mine = closed > 0.5 ? 1.0 : room < 0 && irisOutside < 0.5 ? 0.0 : exp( - length( past ) / 2.5 );
+	return mix( open, max( result, vec3( 0.0 ) ), mine );`);
+    // En una puerta abierta las dos salas se funden: el suelo no cambia de
+    // golpe en el umbral.
+    const end = THREE.ShaderChunk.lightprobes_pars_fragment.lastIndexOf('#endif');
+    THREE.ShaderChunk.lightprobes_pars_fragment = THREE.ShaderChunk.lightprobes_pars_fragment.slice(0, end) + `${at} highp sampler3D probesSH, vec3 probesMin, vec3 probesMax, vec3 probesResolution, vec3 worldPos, vec3 worldNormal ) {
+	int room = irisRoomAt( worldPos, worldNormal ), other = - 1;
+	float share = 0.0;
+	if ( room >= 0 ) for ( int i = 0; i < irisDoors; i ++ ) {
+		vec4 a = irisDoorAt[ i ], b = irisDoorTo[ i ];
+		int to = int( b.x ) == room ? int( b.y ) : int( b.y ) == room ? int( b.x ) : - 1;
+		if ( to < 0 || worldPos.y < b.z - 0.1 || worldPos.y > b.w + 0.1 ) continue;
+		vec2 along = a.zw - a.xy, d = worldPos.xz - a.xy;
+		float len = length( along ), t = dot( d, along ) / len;
+		vec2 gap = vec2( 4.0 * max( 0.0, max( - t, t - len ) ), abs( d.x * along.y - d.y * along.x ) / len );
+		// La pared del propio hueco mira a su sala: no recibe de la otra.
+		float w = 0.5 * smoothstep( 1.0, 0.0, length( gap ) ) * ( 1.0 - abs( worldNormal.x * along.y - worldNormal.z * along.x ) / len );
+		if ( w > share ) { share = w; other = to; }
+	}
+	vec3 light = irisRoomLight( room, probesSH, probesMin, probesMax, probesResolution, worldPos, worldNormal );
+	if ( other >= 0 ) light = mix( light, irisRoomLight( other, probesSH, probesMin, probesMax, probesResolution, worldPos, worldNormal ), share );
+	return light;
+}
+#endif`;
   }
-  const gi = { on: false, key: '', busy: false, waiting: false, pass: 0, next: 0, job: 0, turn: 0, box: new THREE.Box3() };
+  const gi = { on: false, key: '', busy: false, waiting: false, pass: 0, next: 0, job: 0, turn: 0, grids: [] };
   gi.light = Object.assign(new THREE.Light(0xffffff, 1), {
     isLightProbeGrid: true, priority: 0, texture: null, boundingBox: new THREE.Box3(), resolution: new THREE.Vector3(1, 1, 1),
   });
@@ -4414,9 +4484,8 @@
     });
   }
 
-  function giTexture(res) {
-    const depth = 7 * (res.z + 2);
-    const t = new THREE.Data3DTexture(new Uint16Array(res.x * res.y * depth * 4), res.x, res.y, depth);
+  function giTexture(x, y, depth) {
+    const t = new THREE.Data3DTexture(new Uint16Array(x * y * depth * 4), x, y, depth);
     t.format = THREE.RGBAFormat;
     t.type = THREE.HalfFloatType;
     t.minFilter = t.magFilter = THREE.LinearFilter;
@@ -4424,10 +4493,11 @@
     t.needsUpdate = true;
     return t;
   }
-  const giBlack = giTexture({ x: 1, y: 1, z: 1 });
+  const giOne = new THREE.Vector3(1, 1, 1), giBlack = { texture: giTexture(1, 1, 21), res: giOne, box: new THREE.Box3(giOne.clone().negate(), giOne), outside: 1, rooms: [] };
+  gi.maxDepth = renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE);
   // Mientras llega la primera pasada: una luz pareja, como la de antes.
   function giFlat(c) {
-    const t = giTexture({ x: 1, y: 1, z: 1 }), h = THREE.DataUtils.toHalfFloat;
+    const t = giTexture(1, 1, 21), h = THREE.DataUtils.toHalfFloat;
     for (let s = 0; s < 3; s++) t.image.data.set([h(c.r / 0.886227), h(c.g / 0.886227), h(c.b / 0.886227), 0], s * 4);
     return t;
   }
@@ -4459,44 +4529,70 @@
     });
     scansGroup.traverse((o) => { if (o.isMesh) o.layers.enable(GI_LAYER); });
     dome.layers.enable(GI_LAYER);
-    const key = JSON.stringify([sc.walls, sc.ceilings, sc.surfaces, sc.solids, sc.halls, sc.fixtures, sc.soft, sc.grip, sc.sun, sc.sky, sc.exposure && sc.exposure.scale,
+    const key = JSON.stringify([sc.walls, sc.ceilings, sc.rooms, sc.surfaces, sc.solids, sc.halls, sc.fixtures, sc.soft, sc.grip, sc.sun, sc.sky, sc.exposure && sc.exposure.scale,
       sc.materials, sc.stairs, sc.sweeps, sc.terrains, sc.drapes, sc.props, sc.pillars, sc.environment, (sc.scans || []).length, lightBudget]);
     if (key === gi.key) return;
     gi.key = key;
     // Donde se rueda: alrededor de lo que hay puesto, con margen.
-    const at = new THREE.Box3(), points = [];
-    for (const f of sc.fixtures || []) points.push(f.pos);
-    for (const p of [...(sc.people || []), ...(sc.cameras || [])]) points.push(p.at);
-    // Todo dentro de una sala cerrada: la rejilla es la sala, y fuera (lo que
-    // se ve por las ventanas) queda el cielo.
-    const rooms = sc.ceilings || [];
-    const own = rooms.filter((c) => points.every((p) => inOutline(c.outline, p[0], p[1])));
-    gi.zones = rooms;
-    gi.room = own.length === 1 && (points.length || rooms.length === 1) ? own[0] : null;
-    if (gi.room) {
-      for (const p of gi.room.outline) at.expandByPoint(V(p[0], p[1], 0.02));
-      at.expandByScalar(-0.07);
-      at.min.y = 0.02;
-      at.max.y = gi.room.z - 0.02;
-    } else {
-    for (const f of sc.fixtures || []) at.expandByPoint(V(f.pos[0], f.pos[1], f.pos[2]));
-    for (const p of [...(sc.people || []), ...(sc.cameras || [])]) at.expandByPoint(V(p.at[0], p.at[1], (p.z0 || 0) + 1.7));
-    if (at.isEmpty()) at.copy(box);
-    at.expandByScalar(3.5);
-    at.intersect(box.clone().expandByScalar(0.5));
-    if (at.isEmpty()) at.copy(box);
-    at.min.y = Math.min(0, Math.max(at.min.y, -3)) + 0.02;
-    at.max.y = Math.max(at.max.y, at.min.y + 2.5);
+    const points = [];
+    for (const f of sc.fixtures || []) points.push([f.pos[0], f.pos[1], f.pos[2]]);
+    for (const p of [...(sc.people || []), ...(sc.cameras || [])]) points.push([p.at[0], p.at[1], (p.z0 || 0) + 1.7]);
+    const around = new THREE.Box3();
+    for (const p of points) around.expandByPoint(V(...p));
+    if (around.isEmpty()) around.copy(box);
+    around.expandByScalar(3.5);
+    around.intersect(box.clone().expandByScalar(0.5));
+    if (around.isEmpty()) around.copy(box);
+    around.min.y = Math.min(0, Math.max(around.min.y, -3)) + 0.02;
+    around.max.y = Math.max(around.max.y, around.min.y + 2.5);
+    // Las salas: primero donde se rueda y luego las mayores, hasta que quepan.
+    let edges = 0;
+    const area = (o) => Math.abs(o.reduce((s, p, i) => { const q = o[(i + 1) % o.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+    const rooms = (sc.rooms || sc.ceilings || []).map((c) => {
+      const b = new THREE.Box3(), floor = c.floor || 0;
+      for (const p of c.outline) b.expandByPoint(V(p[0], p[1], 0));
+      b.min.x += 0.07; b.min.z += 0.07; b.max.x -= 0.07; b.max.z -= 0.07;
+      b.min.y = floor + 0.02;
+      b.max.y = c.z - 0.02;
+      const closed = c.roofed !== false;
+      // A cielo abierto y muy grande, solo la parte donde se rueda.
+      if (!closed && b.intersectsBox(around)) b.intersect(around);
+      const used = points.filter((p) => p[2] < c.z && inOutline(c.outline, p[0], p[1])).length;
+      return { box: b, outline: c.outline, floor, top: c.z, closed, used, area: area(c.outline) };
+    }).filter((c) => !c.box.isEmpty() && c.area > 0.5).sort((a, b) => (b.used > 0) - (a.used > 0) || b.area - a.area);
+    rooms.forEach((c, i) => { c.fits = i < GI_ROOMS && edges + c.outline.length <= GI_EDGES; if (c.fits) edges += c.outline.length; });
+    const over = rooms.some((c) => !c.fits);
+    // Una sala dentro de otra manda sobre la grande.
+    gi.rooms = rooms.filter((c) => c.fits).sort((a, b) => a.area - b.area);
+    const apart = points.some((p) => !gi.rooms.some((c) => p[2] < c.top && inOutline(c.outline, p[0], p[1])));
+    gi.places = gi.rooms.slice();
+    // Los huecos abiertos entre dos salas.
+    gi.doors = [];
+    const side = (x, y, z) => gi.rooms.find((c) => z < c.top && z >= c.floor && inOutline(c.outline, x, y));
+    for (const w of sc.walls || []) for (const o of w.openings || []) {
+      // Un hueco sin marco solo dice a qué distancia está por la pared.
+      const spot = (d) => {
+        let i = 1, left = d;
+        for (; i < w.points.length - 1; i++) { const l = Math.hypot(w.points[i][0] - w.points[i - 1][0], w.points[i][1] - w.points[i - 1][1]); if (left <= l) break; left -= l; }
+        const [a, b] = [w.points[i - 1], w.points[i]], f = left / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
+        return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      };
+      const [ax, ay, bx, by] = o.span || [...spot(o.from), ...spot(o.to)], len = Math.hypot(bx - ax, by - ay);
+      if (!(len > 0.2)) continue;
+      const nx = (by - ay) / len, ny = (ax - bx) / len, away = (w.thick || 0.1) / 2 + 0.1, off = (x, y) => Math.abs((x - ax) * nx + (y - ay) * ny);
+      const shut = (o.leaves || []).reduce((s, l) => s + (off(l[0], l[1]) < 0.15 && off(l[2], l[3]) < 0.15 ? Math.hypot(l[2] - l[0], l[3] - l[1]) : 0), 0);
+      if (shut > len * 0.6) continue;
+      const mx = (ax + bx) / 2, my = (ay + by) / 2, low = (w.z0 || 0) + (o.sill || 0), high = (w.z0 || 0) + (o.head || 2.1);
+      const one = side(mx + nx * away, my + ny * away, (low + high) / 2), two = side(mx - nx * away, my - ny * away, (low + high) / 2);
+      if (one && two && one !== two) gi.doors.push({ at: [ax, -ay, bx, -by], one, two, low, high });
     }
-    gi.box.copy(at);
+    gi.doors = gi.doors.slice(0, GI_DOORS);
+    if (!gi.rooms.length || over || apart) gi.places.unshift({ box: around, out: true, used: 1 });
     // Los reflejos, desde la primera cámara: ahí seguro que no hay un muro.
     const eye = (sc.cameras || [])[0] || (sc.people || [])[0];
     if (eye) gi.eye = V(eye.at[0], eye.at[1], (eye.z0 || 0) + (eye.z || 1.6));
-    else gi.eye = at.getCenter(new THREE.Vector3());
-    if (!gi.light.texture) {
-      gi.light.texture = giFlat(ambient);
-      gi.light.boundingBox.copy(at);
-    }
+    else gi.eye = gi.places[0].box.getCenter(new THREE.Vector3());
+    if (!gi.lit) giUse(gi.lit = { texture: giFlat(ambient), res: giOne, box: gi.places[0].box, outside: 1, rooms: [] });
     restartBounce();
   }
 
@@ -4549,39 +4645,71 @@
     return inside;
   }
 
-  function giPlace(n, v) {
-    const { res, box } = gi, s = (a, c) => box.min[a] + (c + 0.5) * (box.max[a] - box.min[a]) / res[a];
+  function giPlace(g, n, v) {
+    const { res, box } = g, s = (a, c) => box.min[a] + (c + 0.5) * (box.max[a] - box.min[a]) / res[a];
     return v.set(s('x', n % res.x), s('y', Math.floor(n / res.x) % res.y), s('z', Math.floor(n / (res.x * res.y))));
   }
 
   function restartBounce() {
     if (!gi.on) return;
-    const s = gi.box.getSize(new THREE.Vector3());
-    let step = Math.max(0.5, Math.cbrt(s.x * s.y * s.z / GI_MAX));
-    const cells = () => new THREE.Vector3(...[s.x, s.y, s.z].map((v) => Math.max(2, Math.round(v / step))));
-    let res = cells();
-    while (res.x * res.y * res.z > GI_MAX) { step *= 1.05; res = cells(); }
-    gi.res = res;
-    gi.data = new Float32Array(res.x * res.y * res.z * 27);
-    // En qué sala cae cada sonda (0, en ninguna): no se mezclan entre sí.
-    const v = new THREE.Vector3();
-    gi.zone = Uint8Array.from({ length: res.x * res.y * res.z }, (_, n) => {
-      giPlace(n, v);
-      return (gi.zones || []).findIndex((c) => v.y < c.z && inOutline(c.outline, v.x, -v.z)) + 1;
-    });
+    const v = new THREE.Vector3(), sizes = gi.places.map((g) => g.box.getSize(new THREE.Vector3()));
+    const roomAt = () => gi.rooms.find((c) => v.y < c.top && v.y > c.floor && inOutline(c.outline, v.x, -v.z));
+    let step = Math.max(0.5, Math.cbrt(sizes.reduce((s, b) => s + b.x * b.y * b.z, 0) / GI_MAX) * 0.8);
+    for (let turn = 0; turn < 90; turn++, step *= 1.05) {
+      gi.grids = [];
+      gi.live = [];
+      let depth = 0;
+      gi.places.forEach((p, i) => {
+        // Donde no se rueda, sondas más separadas.
+        const each = p.used ? step : Math.max(1, step * 1.6);
+        const res = new THREE.Vector3(...['x', 'y', 'z'].map((a) => Math.max(2, Math.round(sizes[i][a] / each))));
+        const g = { ...p, res, first: depth, data: null, known: null };
+        depth += 7 * (res.z + 2);
+        // Solo cuentan las sondas de su sala: las demás toman la luz de esas.
+        g.known = Array.from({ length: res.x * res.y * res.z }, (_, n) => { giPlace(g, n, v); return p.out ? !roomAt() : roomAt() === p; });
+        if (!g.known.includes(true)) g.known.fill(true);
+        g.known.forEach((ok, n) => { if (ok) gi.live.push([g, n]); });
+        gi.grids.push(g);
+      });
+      gi.depth = depth;
+      if (gi.live.length <= GI_MAX && depth <= gi.maxDepth) break;
+    }
+    for (const g of gi.grids) g.data = new Float32Array(g.known.length * 27);
     gi.pass = gi.next = 0;
     gi.job++;
     gi.busy = true;
     gi.waiting = false;
   }
 
+  // Lo que leen los materiales: la textura y dónde está cada sala en ella.
+  function giUse(u) {
+    gi.light.texture = u.texture;
+    gi.light.resolution.copy(u.res);
+    gi.light.boundingBox.copy(u.box);
+    giUniforms.irisOutside.value = u.outside;
+    giUniforms.irisRooms.value = u.rooms.length;
+    giUniforms.irisDoors.value = (u.doors || []).length;
+    (u.doors || []).forEach((d, i) => {
+      giUniforms.irisDoorAt.value[i].set(...d.at);
+      giUniforms.irisDoorTo.value[i].set(d.rooms[0], d.rooms[1], d.low, d.high);
+    });
+    let edge = 0;
+    u.rooms.forEach((g, i) => {
+      const { min, max } = g.box, o = g.outline;
+      giUniforms.irisRoomLow.value[i].set(min.x, min.y, min.z, g.first);
+      giUniforms.irisRoomHigh.value[i].set(max.x, max.y, max.z, g.top);
+      giUniforms.irisRoomRes.value[i].set(g.res.x, g.res.y, g.res.z, g.closed ? 1 : 0);
+      giUniforms.irisRoomEdges.value[i].set(edge, o.length, g.floor, 0);
+      o.forEach((p, j) => { const q = o[(j + 1) % o.length]; giUniforms.irisEdges.value[edge++].set(p[0], -p[1], q[0], -q[1]); });
+    });
+  }
+
   // Pinta lo que ven unas cuantas sondas seguidas, cada una en su fila.
   function giRender(some = GI_BATCH) {
     if (!gi.rt) gi.rt = new THREE.WebGLRenderTarget(GI_FACE * 6, GI_FACE * GI_BATCH, { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
-    const { res, rt } = gi, total = res.x * res.y * res.z;
-    const count = Math.min(some, total - gi.next);
-    const old = { rt: renderer.getRenderTarget(), before: scene.onBeforeRender, auto: scene.matrixWorldAutoUpdate, tex: gi.light.texture, opaque: opaqueWalls };
-    if (gi.pass === 0) gi.light.texture = giBlack;
+    const { rt } = gi, count = Math.min(some, gi.live.length - gi.next);
+    const old = { rt: renderer.getRenderTarget(), before: scene.onBeforeRender, auto: scene.matrixWorldAutoUpdate, opaque: opaqueWalls };
+    if (gi.pass === 0) giUse(giBlack);
     const gloss = scene.environmentIntensity;
     scene.environmentIntensity = 0;
     giMetals(false);
@@ -4593,8 +4721,7 @@
       // Con fondo de color, three.js limpia en cada pintado: solo su cuadro.
       rt.scissorTest = true;
       for (let i = 0; i < count; i++) {
-        const n = gi.next + i;
-        giPlace(n, gi.cam.position);
+        giPlace(...gi.live[gi.next + i], gi.cam.position);
         for (let f = 0; f < 6; f++) {
           gi.cam.quaternion.copy(GI_FACES[f].q);
           gi.cam.updateMatrixWorld();
@@ -4608,7 +4735,7 @@
       dome.material.uniforms.seen.value = 1;
       scene.onBeforeRender = old.before;
       scene.matrixWorldAutoUpdate = old.auto;
-      gi.light.texture = old.tex;
+      giUse(gi.lit);
       scene.environmentIntensity = gloss;
       giMetals(gloss > 0);
       setOpaque(old.opaque);
@@ -4619,14 +4746,14 @@
 
   // Una sonda pegada a una mancha de luz la cuenta de más: se mezcla con sus
   // vecinas para que no salgan bandas en las paredes.
-  function giSmooth(data, res) {
-    let from = data;
+  function giSmooth({ data, res, known }) {
+    let from = data.slice();
     for (const [n, step] of [[res.x, 1], [res.y, res.x], [res.z, res.x * res.y]]) {
       if (n < 3) continue;
       const to = new Float32Array(from.length);
       for (let i = 0; i < from.length / 27; i++) {
         const at = Math.floor(i / step) % n;
-        const same = (j) => gi.zone[j] === gi.zone[i] ? j : i;
+        const same = (j) => known[j] ? j : i;
         const a = at > 0 ? same(i - step) : i, b = at < n - 1 ? same(i + step) : i;
         for (let c = 0; c < 27; c++) to[i * 27 + c] = from[i * 27 + c] * 0.5 + (from[a * 27 + c] + from[b * 27 + c]) * 0.25;
       }
@@ -4635,12 +4762,11 @@
     return from;
   }
 
-  // En una sala que no es un rectángulo quedan sondas fuera de ella: toman la
-  // luz de las de dentro que tienen al lado, para no colarla por la pared.
-  function giFill(data, res) {
-    if (!gi.room) return data;
-    const mine = gi.zones.indexOf(gi.room) + 1, known = Array.from(gi.zone, (z) => z === mine);
-    if (!known.includes(true)) return data;
+  // En una sala que no es un rectángulo quedan sondas fuera de ella, y en la
+  // rejilla de fuera las hay dentro de las salas: toman la luz de las que
+  // tienen al lado, para no colarla por la pared.
+  function giFill(data, { res, known: own }) {
+    const known = own.slice();
     const axes = [[res.x, 1], [res.y, res.x], [res.z, res.x * res.y]];
     for (let left = known.length; left > 0 && known.includes(false); left--) {
       const found = [];
@@ -4665,36 +4791,38 @@
   function giTake(px, count) {
     const h = THREE.DataUtils.fromHalfFloat, W = GI_FACE * 6;
     for (let i = 0; i < count; i++) {
-      const at = (gi.next + i) * 27;
-      gi.data.fill(0, at, at + 27);
+      const [g, n] = gi.live[gi.next + i], at = n * 27, sum = g.data;
+      sum.fill(0, at, at + 27);
       for (let f = 0; f < 6; f++) for (let y = 0; y < GI_FACE; y++) for (let x = 0; x < GI_FACE; x++) {
         const p = ((i * GI_FACE + y) * W + f * GI_FACE + x) * 4, b = (f * GI_FACE * GI_FACE + y * GI_FACE + x) * 9;
-        const r = h(px[p]), g = h(px[p + 1]), bl = h(px[p + 2]);
+        const r = h(px[p]), gr = h(px[p + 1]), bl = h(px[p + 2]);
         for (let c = 0; c < 9; c++) {
           const k = giBasis[b + c];
-          gi.data[at + c * 3] += r * k; gi.data[at + c * 3 + 1] += g * k; gi.data[at + c * 3 + 2] += bl * k;
+          sum[at + c * 3] += r * k; sum[at + c * 3 + 1] += gr * k; sum[at + c * 3 + 2] += bl * k;
         }
       }
     }
     gi.next += count;
-    const { res } = gi;
-    if (gi.next < res.x * res.y * res.z) return;
+    if (gi.next < gi.live.length) return;
     // Pasada entera: a la textura. Cada tercio de coeficientes, en sus capas
     // y con una de más a cada lado para que al mezclar no se junten.
-    const data = giFill(giSmooth(gi.data.slice(), res), res);
-    const open = Math.min(gi.sky, 6e4) * (gi.room ? -1 : 1) - (gi.room ? 1e-5 : 0);
-    const t = giTexture(res), to = THREE.DataUtils.toHalfFloat, slice = res.x * res.y;
-    for (let s = 0; s < 7; s++) for (let z = -1; z <= res.z; z++) {
-      const from = clamp(z, 0, res.z - 1) * slice, into = (s * (res.z + 2) + z + 1) * slice;
-      for (let j = 0; j < slice; j++) for (let c = 0; c < 4; c++) {
-        const v = s * 4 + c;
-        t.image.data[(into + j) * 4 + c] = v < 27 ? to(clamp(data[(from + j) * 27 + v], -6e4, 6e4)) : to(open);
+    const W3 = Math.max(...gi.grids.map((g) => g.res.x)), H3 = Math.max(...gi.grids.map((g) => g.res.y));
+    const t = giTexture(W3, H3, gi.depth), to = THREE.DataUtils.toHalfFloat, open = to(Math.min(gi.sky, 6e4));
+    for (let i = 3; i < t.image.data.length; i += 4) t.image.data[i] = open;
+    for (const g of gi.grids) {
+      const { res, first } = g, data = giFill(giSmooth(g), g), slice = res.x * res.y;
+      for (let s = 0; s < 7; s++) for (let z = -1; z <= res.z; z++) {
+        const from = clamp(z, 0, res.z - 1) * slice, into = (first + s * (res.z + 2) + z + 1) * W3 * H3;
+        for (let j = 0; j < slice; j++) for (let c = 0; c < 4; c++) {
+          const v = s * 4 + c, at = into + Math.floor(j / res.x) * W3 + j % res.x;
+          t.image.data[at * 4 + c] = v < 27 ? to(clamp(data[(from + j) * 27 + v], -6e4, 6e4)) : open;
+        }
       }
     }
-    if (gi.light.texture) gi.light.texture.dispose();
-    gi.light.texture = t;
-    gi.light.resolution.copy(res);
-    gi.light.boundingBox.copy(gi.box);
+    gi.lit.texture.dispose();
+    const base = gi.grids[0];
+    const doors = gi.doors.map((d) => ({ ...d, rooms: [gi.rooms.indexOf(d.one), gi.rooms.indexOf(d.two)] }));
+    giUse(gi.lit = { texture: t, res: base.res, box: base.box, outside: base.out ? 1 : 0, rooms: gi.grids.filter((g) => !g.out), doors });
     gi.next = 0;
     if (++gi.pass >= GI_PASSES) { gi.busy = false; mirrorSet(); remeasure(); }
     wake();

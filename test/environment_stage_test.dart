@@ -214,4 +214,34 @@ void main() {
       isEmpty,
     );
   });
+
+  test('las salas van al 3D aunque no lleven techo, para el rebote (R.3)', () {
+    // Dos salas con una pared en común.
+    final two = [
+      wall(0, 0, 800, 0),
+      wall(800, 0, 800, 400),
+      wall(800, 400, 0, 400),
+      wall(0, 400, 0, 0),
+      wall(400, 0, 400, 400),
+    ];
+    List rooms(PlanAmbient a, [SetEnvironment? env]) =>
+        PlanScene3d.build(
+              two,
+              metersPerUnit: mpu,
+              ambient: a,
+              environment: env,
+            )['rooms']
+            as List;
+    expect(rooms(day), hasLength(2));
+    for (final room in rooms(day)) {
+      expect((room as Map)['roofed'], isTrue);
+      expect(room['floor'], 0);
+      expect(room['z'], greaterThan(2));
+    }
+    expect(rooms(day, studio), hasLength(2));
+    final open = rooms(
+      day.copyWith(rooms: const [RoomSetting(x: 200, y: 200, openSky: true)]),
+    );
+    expect(open.where((r) => (r as Map)['roofed'] == false), hasLength(1));
+  });
 }

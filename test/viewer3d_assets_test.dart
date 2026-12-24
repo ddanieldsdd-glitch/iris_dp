@@ -83,8 +83,17 @@ void main() {
 
   test('los textos de las sondas de rebote siguen en three (G.6)', () {
     // Si faltan, no hay rebote y vuelve el relleno parejo.
-    for (final name in ['GI_INSIDE', 'GI_RESULT', 'GI_AHEAD']) {
-      final text = RegExp("const $name = '([^']+)'").firstMatch(viewer)?[1];
+    for (final name in [
+      'GI_INSIDE',
+      'GI_RESULT',
+      'GI_AHEAD',
+      'GI_GRID',
+      'GI_RES',
+      'GI_LOW',
+      'GI_DEPTH',
+      'GI_BASE',
+    ]) {
+      final text = RegExp("\\b$name = '([^']+)'").firstMatch(viewer)?[1];
       expect(text, isNotNull, reason: name);
       expect(bundle, contains(text), reason: name);
     }
