@@ -1036,7 +1036,16 @@ class _Plan3dViewState extends State<Plan3dView> {
     if (json == _sent) return;
     _sent = json;
     setState(() => _scene = scene);
-    await web.evaluateJavascript(source: 'iris.load($json);');
+    // Si se abre mirando por una cámara, el visor no prepara antes la vista
+    // general: son segundos para algo que no se llega a ver.
+    final looks =
+        !_lookedThrough &&
+        (widget.lookRequests?.value != null ||
+            (!_initialUsed && widget.initialView != null) ||
+            (widget.lookThrough && _cameras.isNotEmpty));
+    await web.evaluateJavascript(
+      source: 'iris.load($json);${looks ? 'iris.hold();' : ''}',
+    );
     // La escena nueva pone a cada uno en su marca 1: si se está viendo el
     // movimiento, vuelven a donde iban.
     if (PlanPlayback.instance.active) _onPlayback();

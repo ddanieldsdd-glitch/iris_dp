@@ -2474,6 +2474,47 @@
     m.raycast = () => {};
     twoLooks(m, solid, unseen);
     root.add(m);
+    // El techo puede ir más alto que las paredes (un foco colgado a ras, o el
+    // alto que se le puso a la sala): cada una sigue hasta él, o por el hueco
+    // se vería el cielo.
+    const turn = Math.sign(c.outline.reduce((s, p, i) => { const q = c.outline[(i + 1) % c.outline.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0));
+    c.outline.forEach((start, i) => {
+      const stop = c.outline[(i + 1) % c.outline.length], w = wallAlong(start, stop);
+      if (!w || c.z - Math.min(w.a, w.b) < 0.005) return;
+      // Dos centímetros hacia dentro y cuatro más larga: se cruza con el techo
+      // y con la de al lado, sin rendijas en las juntas.
+      const len = Math.hypot(stop[0] - start[0], stop[1] - start[1]) || 1, dx = (stop[0] - start[0]) / len, dy = (stop[1] - start[1]) / len;
+      const shift = (o, k) => [o[0] - dy * turn * 0.02 + dx * k, o[1] + dx * turn * 0.02 + dy * k];
+      const p = shift(start, -0.04), q = shift(stop, 0.04);
+      const pos = [], mat = wallMaterial(w.wall, true);
+      const from = (z) => Math.min(z, c.z) - 0.02;
+      quad(pos, V(p[0], p[1], from(w.a)), V(q[0], q[1], from(w.b)), V(q[0], q[1], c.z), V(p[0], p[1], c.z));
+      const up = meshFrom(pos, mat, null);
+      if (mat.map) boxUV(up.geometry, mat);
+      up.raycast = () => {};
+      twoLooks(up, mat, unseen);
+      root.add(up);
+    });
+  }
+  // La pared que hay en el lado [p]-[q] de una sala, y su alto en cada punta.
+  function wallAlong(p, q) {
+    let best = null, near = 0.4;
+    const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+    for (const w of lastScene.walls || []) {
+      for (let k = 1; k < w.points.length; k++) {
+        const a = w.points[k - 1], b = w.points[k], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+        if (l2 < 1e-9) continue;
+        const at = (x, y) => clamp(((x - a[0]) * dx + (y - a[1]) * dy) / l2, 0, 1);
+        const m = at(mx, my), d = Math.hypot(a[0] + dx * m - mx, a[1] + dy * m - my);
+        // Una que solo toca el lado de punta no es la suya.
+        const turn = Math.abs(dx * (q[1] - p[1]) - dy * (q[0] - p[0])) / Math.sqrt(l2) / (Math.hypot(q[0] - p[0], q[1] - p[1]) || 1);
+        if (d >= near || turn > 0.3) continue;
+        near = d;
+        const top = (s) => (w.z0 || 0) + lerp(w.tops[k - 1], w.tops[k], s);
+        best = { wall: w, a: top(at(p[0], p[1])), b: top(at(q[0], q[1])) };
+      }
+    }
+    return best;
   }
 
   function addDrape(d) {
@@ -2874,7 +2915,23 @@
     }
   }
 
+  // Al quitar la escena anterior, three.js tira los programas que se quedan
+  // sin material y los vuelve a compilar con la nueva: medio segundo por cada
+  // cambio. Se guardan para la siguiente, que casi siempre lleva los mismos;
+  // hasta un tope, y de ahí en adelante, como antes.
+  const KEPT = navigator.maxTouchPoints > 1 ? 60 : 160;
+  let kept = 0;
+  function keepPrograms() {
+    for (const p of renderer.info.programs) {
+      if (p.irisKept || kept >= KEPT) continue;
+      p.irisKept = true;
+      p.usedTimes++;
+      kept++;
+    }
+  }
+
   function load(sc) {
+    keepPrograms();
     dispose(root);
     dispose(labelsGroup);
     labelsGroup.clear();
@@ -3581,6 +3638,7 @@
   }
 
   function setView(v, instant) {
+    warm.hold = 0;
     if (typeof v === 'string' && v.startsWith('cam:')) {
       viewFromCamera(v.slice(4));
       // Si no caben todas las luces, se eligen otra vez para este encuadre.
@@ -5479,6 +5537,78 @@ void main() {
     },
   };
 
+  // three.js prepara cada material al pintarlo por primera vez, de uno en uno
+  // y con el visor parado: segundos al abrir. Aquí se piden todos a la vez y
+  // se sigue con la imagen que había hasta que están.
+  const warm = { key: '', since: 0, next: '', asked: 0, hold: 0, ok: false, shown: false, told: false, spare: 0 };
+  function askMaterials(camera, target, list) {
+    const old = { rt: renderer.getRenderTarget(), auto: renderer.shadowMap.autoUpdate };
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(target);
+    try {
+      renderer.compile({ traverse: (f) => list.forEach(f), traverseVisible() {} }, camera, scene);
+    } finally {
+      renderer.setRenderTarget(old.rt);
+      renderer.shadowMap.autoUpdate = old.auto;
+    }
+  }
+  // Un objeto por material: los demás usan el mismo programa.
+  function inUse(camera) {
+    const seen = new Set(), list = [];
+    scene.traverseVisible((o) => {
+      if (!(o.isMesh || o.isLine || o.isPoints || o.isSprite) || !o.layers.test(camera.layers)) return;
+      const key = [].concat(o.material).map((m) => m.uuid).join() + !!o.receiveShadow + !!o.isInstancedMesh + !!(o.geometry && o.geometry.attributes.color);
+      if (!seen.has(key)) { seen.add(key); list.push(o); }
+    });
+    return list;
+  }
+  const allReady = () => renderer.info.programs.every((p) => p.isReady());
+  // Si ya se puede pintar esta vista sin pararse.
+  function viewReady(w, h, now) {
+    if (now < warm.hold) return false;
+    const opaque = insideSet(), blur = !!falseColor || dofScale() > 0, key = [lastLoad, opaque, blur, cam.type].join();
+    if (key !== warm.key) {
+      warm.key = key;
+      warm.since = now;
+      warm.ok = false;
+      dome.visible = domeOn && cam === camP;
+      setOpaque(opaque);
+      if (blur) fxTarget(w, h);
+      askMaterials(cam, blur ? fx.rt : null, inUse(cam));
+    }
+    // Lista una vez, lista: lo que se prepare después para otra cosa no la para.
+    return (warm.ok = warm.ok || allReady() || now - warm.since > 10000);
+  }
+  // Lo mismo para el rebote.
+  function bounceReady(now) {
+    if (!gi.on) return true;
+    const key = lastLoad + '|gi';
+    if (key !== warm.next) {
+      warm.next = key;
+      warm.asked = now;
+      giAside(() => {
+        askMaterials(gi.cam, gi.sheets[0], inUse(gi.cam));
+        gi.dots.visible = true;
+        askMaterials(gi.cam, gi.sheets[2], [gi.dots]);
+        gi.dots.visible = false;
+      });
+    }
+    return allReady() || now - warm.asked > 10000;
+  }
+
+  // Con todo quieto y visto desde fuera, lo que hará falta al entrar en una
+  // cámara: las paredes macizas y el techo.
+  function readyInside() {
+    if (warm.spare === lastLoad || insideSet() || gi.busy || gi.mirror || !(lastScene.cameras || []).length) return;
+    warm.spare = lastLoad;
+    setOpaque(true);
+    try {
+      askMaterials(camP, null, inUse(camP));
+    } finally {
+      setOpaque(false);
+    }
+  }
+
   function loop(now) {
     requestAnimationFrame(loop);
     if (paused) return;
@@ -5498,8 +5628,9 @@ void main() {
       skip = Math.max(skip, 2);
       if (renderer.getPixelRatio() === fullRatio && now - lastDraw < (gi.busy ? 600 : REST_EVERY)) {
         // El rebote avanza sin repintar lo demás: nada se ha movido.
-        if (lastDraw > lastLoad && (giLooked() || now - lastLoad > 200)) stepBounce();
+        if (lastDraw > lastLoad && (giLooked() || now - lastLoad > 200) && bounceReady(now)) stepBounce();
         if (now - lastLoad > 200) settleMirror();
+        if (lastScene && now - lastLoad > 1500) readyInside();
         return;
       }
     }
@@ -5508,11 +5639,24 @@ void main() {
       renderer.setPixelRatio(ratio);
       skip = Math.max(skip, 2);
     }
+    const { w, h } = size();
+    if (!viewReady(w, h, now)) {
+      skip = Math.max(skip, 2);
+      // La primera vez no hay imagen que dejar puesta: se dice qué pasa.
+      if (!warm.shown && lastScene && msg.style.display === 'none') {
+        msg.textContent = 'Preparando la imagen…';
+        msg.style.display = 'grid';
+        warm.told = true;
+      }
+      return;
+    }
+    if (warm.told) msg.style.display = 'none';
+    warm.told = false;
+    warm.shown = warm.shown || !!lastScene;
     lastDraw = now;
     if (selectedBox) selectedBox.update();
     scaleLabels();
     scaleVertices();
-    const { w, h } = size();
     renderer.setViewport(0, 0, w, h);
     renderer.setScissorTest(false);
     renderer.clear();
@@ -5534,7 +5678,7 @@ void main() {
       renderer.render(cubeScene, cubeCam);
     }
     renderer.setScissorTest(false);
-    if (!gi.busy || (now - lastLoad <= 200 && !giLooked())) return;
+    if (!gi.busy || (now - lastLoad <= 200 && !giLooked()) || !bounceReady(now)) return;
     if (!moving) stepBounce();
     else if (giLooked() || ++gi.turn % 4 === 0) {
       // En movimiento, a sorbos; y esa imagen no cuenta para el ritmo.
@@ -5924,6 +6068,9 @@ void main() {
       if (p) post({ type: 'place', x: p.x, y: -p.z });
     },
     load,
+    // La app va a pedir una vista nada más cargar (el VF, una cámara): no se
+    // prepara antes la general, que no se llegaría a ver.
+    hold() { warm.hold = performance.now() + 800; },
     scanToPlan,
     planToScan,
     scanTop,
