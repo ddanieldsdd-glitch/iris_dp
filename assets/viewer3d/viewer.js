@@ -3429,6 +3429,23 @@
       }
     }
 
+    // Las apagadas que cabrían guardan su sitio, para encenderlas sin esperar.
+    // Con muchas encendidas no: cada una cuesta un poco en cada imagen.
+    const spare = [];
+    if (!clearView) {
+      let shadows = maxShadows - shadowed.size;
+      fixtures.forEach((f) => {
+        if (f.on || chosen.size + spare.length >= Math.min(maxLights, 16)) return;
+        const point = (f.beamDeg || 360) >= 180, ies = !point && Array.isArray(f.ies) && f.ies.length > 2;
+        // La sombra y el perfil gastan una textura cada uno.
+        const map = ies && shadows > 0, cast = shadows - (map ? 1 : 0) > 0 && !(point && cubes >= 3);
+        shadows -= (map ? 1 : 0) + (cast ? 1 : 0);
+        if (point && cast) cubes++;
+        spare.push((point ? 'point' : 'spot') + (cast ? '+' : '') + (map ? '*' : ''));
+      });
+    }
+    steadyLights(spare, JSON.stringify([fixtures.map((f) => f.id), (sc.grip || []).map((g) => g.id), (sc.walls || []).length, maxLights, clearView, bounce]));
+
     // Quién da sombra: todo menos los haces, el suelo, el cristal, el agua y
     // el propio cuerpo de los aparatos, que taparía su luz.
     if (!clearView) {
@@ -3492,6 +3509,48 @@
     const dirty = h !== shadowHash;
     shadowHash = h;
     for (const l of lights) { l.shadow.autoUpdate = false; if (dirty) l.shadow.needsUpdate = true; }
+  }
+  // three.js rehace todos los materiales cuando cambia cuántas luces hay de
+  // cada clase: segundos con el visor parado al apagar un foco. Su sitio lo
+  // guarda una luz a cero, que no se calcula en ningún punto (G.9b).
+  const idle = new THREE.Group(), idlePool = {}, idleMap = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+  idleMap.needsUpdate = true;
+  scene.add(idle);
+  let slots = {}, slotsKey = '';
+  function steadyLights(spare, key) {
+    const now = {}, add = (k) => { now[k] = (now[k] || 0) + 1; };
+    root.traverse((o) => {
+      if (!o.isLight || !(o.layers.mask & 1)) return;
+      if (o.isPointLight || o.isSpotLight) add((o.isPointLight ? 'point' : 'spot') + (o.castShadow ? '+' : '') + (o.map ? '*' : ''));
+      else if (o.isRectAreaLight) add('area');
+    });
+    const lit = { ...now };
+    spare.forEach(add);
+    // Lo que ya hubo en este mismo set, si caben sus texturas.
+    const kinds = new Set([...Object.keys(now), ...Object.keys(slots)]), want = {};
+    const maps = (c) => Object.entries(c).reduce((s, [k, n]) => s + n * ((k.includes('+') ? 1 : 0) + (k.includes('*') ? 1 : 0)), 0);
+    for (const k of kinds) want[k] = Math.max(now[k] || 0, key === slotsKey ? slots[k] || 0 : 0);
+    slots = maps(want) <= Math.max(maps(now), key === slotsKey ? maps(slots) : 0) ? want : now;
+    slotsKey = key;
+    idle.clear();
+    for (const k of Object.keys(slots)) {
+      const pool = idlePool[k] = idlePool[k] || [];
+      for (let i = 0; i < slots[k] - (lit[k] || 0); i++) {
+        if (!pool[i]) {
+          const l = pool[i] = k === 'area' ? new THREE.RectAreaLight(0x000000, 0, 0.01, 0.01) : k.startsWith('point') ? new THREE.PointLight(0x000000, 0, 1) : new THREE.SpotLight(0x000000, 0, 1, 0.1);
+          if (k.includes('*')) l.map = idleMap;
+          if (k.includes('+')) {
+            l.castShadow = true;
+            l.shadow.mapSize.set(16, 16);
+            l.shadow.camera.near = 0.01;
+            l.shadow.camera.far = 0.02;
+          }
+          l.layers.enable(GI_LAYER);
+          l.layers.enable(GI_LIT);
+        }
+        idle.add(pool[i]);
+      }
+    }
   }
   // Antes de cada imagen, también las fotos por pasadas (mueven las fuentes).
   scene.onBeforeRender = shadowsDirty;
@@ -3657,7 +3716,7 @@
     wake();
     dome.visible = domeOn;
     setOpaque(true);
-    if (gi.on && gi.busy) {
+    if (gi.on && (gi.busy || gi.mirror)) {
       renderer.render(scene, cam); // las sombras, al día antes de las sondas
       finishBounce();
     }
@@ -4359,9 +4418,11 @@
   // guarda la luz que le llega (armónicos esféricos de orden 2) y three.js la
   // reparte por las superficies. La primera pasada recoge lo que devuelven
   // paredes y suelo con luz directa, y el cielo que se ve desde ahí; las
-  // siguientes suman un rebote más. Se calcula a ratos, sin parar el visor, y
-  // se guarda hasta que cambie la luz o el decorado.
-  const GI_LAYER = 5, GI_FACE = 12, GI_BATCH = 16, GI_PASSES = 3;
+  // siguientes suman un rebote más. Se calcula a ratos, sin parar el visor.
+  // Lo lento es mirar, así que se hace una vez (R.4): de cada punto que ve una
+  // sonda se guarda a qué distancia está, hacia dónde mira y de qué color es.
+  // Al cambiar una luz solo se iluminan esos puntos, todos de una vez.
+  const GI_LAYER = 5, GI_LIT = 7, GI_FACE = 12, GI_COLS = 12, GI_RAYS = 6 * GI_FACE * GI_FACE, GI_PASSES = 3;
   const GI_MAX = navigator.maxTouchPoints > 1 ? 220 : 900;
   // Fuera de la rejilla (lo alto de una fachada, el suelo hasta el horizonte)
   // la sonda del borde se apaga en unos metros y queda la luz del cielo, que
@@ -4382,8 +4443,37 @@
     irisRooms: { value: 0 }, irisOutside: { value: 1 }, irisRoomLow: vec4s(GI_ROOMS), irisRoomHigh: vec4s(GI_ROOMS), irisRoomRes: vec4s(GI_ROOMS), irisRoomEdges: vec4s(GI_ROOMS), irisEdges: vec4s(GI_EDGES),
     irisDoors: { value: 0 }, irisDoorAt: vec4s(GI_DOORS), irisDoorTo: vec4s(GI_DOORS),
   });
+  // Lo que guarda una sonda: 1, la superficie; 2, lo que brilla por sí mismo
+  // (y la bruma que hay delante). Antes de calcular ninguna luz.
+  giUniforms.irisLook = { value: 0 };
+  THREE.ShaderChunk.clipping_planes_pars_fragment += '\nuniform int irisLook;';
+  THREE.ShaderChunk.opaque_fragment = 'if ( irisLook == 1 ) { gl_FragColor = vec4( 0.0 ); return; }\n' + THREE.ShaderChunk.opaque_fragment;
+  THREE.ShaderChunk.emissivemap_fragment += `
+if ( irisLook > 0 ) {
+	#ifndef OPAQUE
+		discard;
+	#endif
+	float clear = 1.0;
+	vec3 haze = vec3( 0.0 );
+	#ifdef USE_FOG
+		#ifdef FOG_EXP2
+			clear = exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+		#else
+			clear = 1.0 - smoothstep( fogNear, fogFar, vFogDepth );
+		#endif
+		haze = fogColor;
+	#endif
+	if ( irisLook == 2 ) { gl_FragColor = vec4( mix( haze, totalEmissiveRadiance, clear ), 1.0 ); return; }
+	vec3 n = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
+	n /= abs( n.x ) + abs( n.y ) + abs( n.z );
+	vec2 o = n.y >= 0.0 ? n.xz : ( 1.0 - abs( n.zx ) ) * vec2( n.x < 0.0 ? - 1.0 : 1.0, n.z < 0.0 ? - 1.0 : 1.0 );
+	o = floor( clamp( o * 0.5 + 0.5, 0.0, 1.0 ) * 4095.0 + 0.5 );
+	vec3 c = floor( sqrt( clamp( diffuseColor.rgb, 0.0, 1.0 ) ) * 255.0 + 0.5 );
+	gl_FragColor = vec4( length( vViewPosition ), o.x * 4096.0 + o.y, ( c.r * 256.0 + c.g ) * 256.0 + c.b, max( clear, 0.0001 ) );
+	return;
+}`;
   const giChunk = THREE.ShaderChunk.lightprobes_pars_fragment || '';
-  const giReady = [GI_INSIDE, GI_RESULT, GI_AHEAD, GI_GRID, GI_RES, GI_LOW, GI_DEPTH, GI_BASE].every((s) => giChunk.includes(s));
+  const giReady = [GI_INSIDE, GI_RESULT, GI_AHEAD, GI_GRID, GI_RES, GI_LOW, GI_DEPTH, GI_BASE].every((s) => giChunk.includes(s)) && !!renderer.getContext().getExtension('EXT_color_buffer_float');
   if (giReady) {
     const at = 'vec3 getLightProbeGridIrradiance(';
     THREE.ShaderChunk.lightprobes_pars_fragment = giChunk.replace(GI_INSIDE, 'return true;').replace(at, `uniform int irisRooms;
@@ -4447,11 +4537,12 @@ vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES,
 }
 #endif`;
   }
-  const gi = { on: false, key: '', busy: false, waiting: false, pass: 0, next: 0, job: 0, turn: 0, grids: [] };
+  const gi = { on: false, key: '', busy: false, waiting: false, again: false, mirror: false, pass: 0, seen: 0, glowed: 0, job: 0, turn: 0, live: [], grids: [] };
   gi.light = Object.assign(new THREE.Light(0xffffff, 1), {
     isLightProbeGrid: true, priority: 0, texture: null, boundingBox: new THREE.Box3(), resolution: new THREE.Vector3(1, 1, 1),
   });
   gi.light.layers.enable(GI_LAYER);
+  gi.light.layers.enable(GI_LIT);
   gi.light.visible = false;
   scene.add(gi.light);
   gi.cam = new THREE.PerspectiveCamera(90, 1, 0.03, 1500);
@@ -4484,6 +4575,70 @@ vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES,
     });
   }
 
+  // Los puntos guardados, para iluminarlos: uno por píxel, colocado donde está
+  // en el set para la luz y las sombras, y pintado en su casilla. Mates: el
+  // brillo depende de desde dónde se mira y aquí no se mira.
+  const giTable = (() => {
+    const d = new Float32Array(GI_RAYS * 4 * 4), v = new THREE.Vector3();
+    for (let i = 0; i < GI_RAYS; i++) {
+      const f = GI_FACES[Math.floor(i / (GI_FACE * GI_FACE))], x = i % GI_FACE, y = Math.floor(i / GI_FACE) % GI_FACE;
+      v.set((x + 0.5) / GI_FACE * 2 - 1, (y + 0.5) / GI_FACE * 2 - 1, -1).transformDirection(f.m);
+      d.set([v.x, v.y, v.z, 0], i * 4);
+      for (let c = 0; c < 9; c++) d[(GI_RAYS * (1 + Math.floor(c / 3)) + i) * 4 + c % 3] = giBasis[i * 9 + c];
+    }
+    const t = new THREE.DataTexture(d, GI_RAYS, 4, THREE.RGBAFormat, THREE.FloatType);
+    t.needsUpdate = true;
+    return t;
+  })();
+  const giSheets = { irisSeen: { value: null }, irisGlow: { value: null }, irisTable: { value: giTable }, irisSpots: { value: null }, irisSheet: { value: new THREE.Vector2(1, 1) }, irisGain: { value: 1 } };
+  gi.dots = new THREE.Points(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, fog: false }));
+  gi.dots.material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, aoUniforms, airUniforms, giUniforms, giSheets);
+    shader.vertexShader = shader.vertexShader.replace('void main() {', `uniform highp sampler2D irisSeen, irisGlow, irisTable, irisSpots;
+uniform vec2 irisSheet;
+uniform float irisGain;
+flat varying vec3 vIrisTint, vIrisShine, vIrisUp;
+void main() {
+	int probe = gl_VertexID / ${GI_RAYS}, ray = gl_VertexID % ${GI_RAYS};
+	ivec2 cell = ivec2( ( probe % ${GI_COLS} ) * ${GI_FACE * 6} + ( ray / ${GI_FACE * GI_FACE} ) * ${GI_FACE} + ray % ${GI_FACE}, ( probe / ${GI_COLS} ) * ${GI_FACE} + ( ray / ${GI_FACE} ) % ${GI_FACE} );
+	vec4 seen = texelFetch( irisSeen, cell, 0 );
+	vec3 irisAt = texelFetch( irisSpots, ivec2( probe, 0 ), 0 ).xyz + texelFetch( irisTable, ivec2( ray, 0 ), 0 ).xyz * seen.x;
+	vec2 o = vec2( floor( seen.y / 4096.0 ), mod( seen.y, 4096.0 ) ) / 4095.0 * 2.0 - 1.0;
+	vec3 irisUp = vec3( o.x, 1.0 - abs( o.x ) - abs( o.y ), o.y );
+	if ( irisUp.y < 0.0 ) irisUp.xz = ( 1.0 - abs( irisUp.zx ) ) * vec2( irisUp.x < 0.0 ? - 1.0 : 1.0, irisUp.z < 0.0 ? - 1.0 : 1.0 );
+	irisUp = seen.w > 0.0 ? normalize( irisUp ) : vec3( 0.0, 1.0, 0.0 );
+	vIrisUp = irisUp;
+	vec3 tint = vec3( floor( seen.z / 65536.0 ), mod( floor( seen.z / 256.0 ), 256.0 ), mod( seen.z, 256.0 ) ) / 255.0;
+	vIrisTint = tint * tint * seen.w;
+	vIrisShine = texelFetch( irisGlow, cell, 0 ).rgb * irisGain;`)
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = irisUp;').replace('#include <begin_vertex>', 'vec3 transformed = irisAt;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\n\tgl_Position = vec4( ( vec2( cell ) + 0.5 ) / irisSheet * 2.0 - 1.0, 0.0, 1.0 );\n\tgl_PointSize = 1.0;');
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'flat varying vec3 vIrisTint, vIrisShine, vIrisUp;\nvoid main() {')
+      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( ( viewMatrix * vec4( vIrisUp, 0.0 ) ).xyz ), nonPerturbedNormal = normal;')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = vIrisTint;\n\ttotalEmissiveRadiance = vIrisShine;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n\tmaterial.specularColor = vec3( 0.0 );\n\tmaterial.specularColorBlended = vec3( 0.0 );\n\tmaterial.specularF90 = 0.0;\n\tmaterial.roughness = 1.0;');
+  };
+  Object.assign(gi.dots, { frustumCulled: false, receiveShadow: true, visible: false, raycast: () => {} });
+  gi.dots.layers.set(GI_LIT);
+  scene.add(gi.dots);
+  // Y lo que suma cada sonda: sus nueve coeficientes, en una fila.
+  gi.sum = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { lit: { value: null }, irisTable: giSheets.irisTable },
+    vertexShader: 'in vec3 position; void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+    fragmentShader: `precision highp float; precision highp int; uniform highp sampler2D lit, irisTable; out vec4 color;
+      void main() {
+        int c = int( gl_FragCoord.x ), probe = int( gl_FragCoord.y );
+        ivec2 at = ivec2( ( probe % ${GI_COLS} ) * ${GI_FACE * 6}, ( probe / ${GI_COLS} ) * ${GI_FACE} );
+        vec3 s = vec3( 0.0 );
+        for ( int i = 0; i < ${GI_RAYS}; i ++ ) s += texelFetch( irisTable, ivec2( i, 1 + c / 3 ), 0 )[ c % 3 ] * texelFetch( lit, at + ivec2( ( i / ${GI_FACE * GI_FACE} ) * ${GI_FACE} + i % ${GI_FACE}, ( i / ${GI_FACE} ) % ${GI_FACE} ), 0 ).rgb;
+        color = vec4( s, 1.0 );
+      }`,
+  }));
+  gi.sum.frustumCulled = false;
+  gi.sum.layers.set(GI_LIT);
+  gi.sumScene = new THREE.Scene();
+  gi.sumScene.add(gi.sum);
+
   function giTexture(x, y, depth) {
     const t = new THREE.Data3DTexture(new Uint16Array(x * y * depth * 4), x, y, depth);
     t.format = THREE.RGBAFormat;
@@ -4509,7 +4664,7 @@ vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES,
     gi.light.visible = on;
     giMetals(false);
     gi.metals = new Set();
-    if (!on) { gi.busy = gi.waiting = false; gi.key = ''; scene.environment = null; return; }
+    if (!on) { gi.busy = gi.waiting = gi.again = gi.mirror = false; gi.job++; gi.key = gi.look = ''; scene.environment = null; return; }
     if (!gi.env) mirrorSet(true);
     if (mirrorReady) {
       scene.environment = gi.env.texture;
@@ -4524,15 +4679,19 @@ vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES,
     for (const g of [L.fixtures, L.people, L.glass]) if (g) g.traverse((o) => skip.add(o));
     for (const o of picks) if (o.userData.cam || o.userData.grip) o.traverse((x) => skip.add(x));
     root.traverse((o) => {
-      if (o.isLight) { if (o.layers.mask === 1) o.layers.enable(GI_LAYER); return; }
+      if (o.isLight) { if (o.layers.mask === 1) { o.layers.enable(GI_LAYER); o.layers.enable(GI_LIT); } return; }
       if (o.isMesh && o.receiveShadow && !skip.has(o)) o.layers.enable(GI_LAYER);
     });
     scansGroup.traverse((o) => { if (o.isMesh) o.layers.enable(GI_LAYER); });
     dome.layers.enable(GI_LAYER);
-    const key = JSON.stringify([sc.walls, sc.ceilings, sc.rooms, sc.surfaces, sc.solids, sc.halls, sc.fixtures, sc.soft, sc.grip, sc.sun, sc.sky, sc.exposure && sc.exposure.scale,
-      sc.materials, sc.stairs, sc.sweeps, sc.terrains, sc.drapes, sc.props, sc.pillars, sc.environment, (sc.scans || []).length, lightBudget]);
+    // Lo que se ve desde las sondas y lo que brilla solo (cielo, bruma).
+    const look = JSON.stringify([sc.walls, sc.ceilings, sc.rooms, sc.surfaces, sc.solids, sc.halls, sc.materials, sc.stairs, sc.sweeps, sc.terrains, sc.drapes, sc.props, sc.pillars, sc.environment, (sc.scans || []).length]);
+    const glow = JSON.stringify([sc.sun, sc.sky, sc.fog]);
+    const scale = (sc.exposure && sc.exposure.scale) || 1;
+    const key = JSON.stringify([look, glow, scale, sc.fixtures, sc.soft, sc.grip, lightBudget]);
     if (key === gi.key) return;
     gi.key = key;
+    gi.scale = scale;
     // Donde se rueda: alrededor de lo que hay puesto, con margen.
     const points = [];
     for (const f of sc.fixtures || []) points.push([f.pos[0], f.pos[1], f.pos[2]]);
@@ -4540,11 +4699,19 @@ vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES,
     const around = new THREE.Box3();
     for (const p of points) around.expandByPoint(V(...p));
     if (around.isEmpty()) around.copy(box);
-    around.expandByScalar(3.5);
-    around.intersect(box.clone().expandByScalar(0.5));
-    if (around.isEmpty()) around.copy(box);
-    around.min.y = Math.min(0, Math.max(around.min.y, -3)) + 0.02;
-    around.max.y = Math.max(around.max.y, around.min.y + 2.5);
+    const fit = (margin) => {
+      const b = around.clone().expandByScalar(margin).intersect(box.clone().expandByScalar(0.5));
+      if (b.isEmpty()) b.copy(box);
+      b.min.y = Math.min(0, Math.max(b.min.y, -3)) + 0.02;
+      b.max.y = Math.max(b.max.y, b.min.y + 2.5);
+      return b;
+    };
+    // Mover un foco no cambia la rejilla, que lleva margen: habría que volver
+    // a mirar. Solo si se sale, o si le sobra mucho sitio.
+    const roomy = (b) => { const v = b.getSize(new THREE.Vector3()); return v.x * v.y * v.z; };
+    const keep = gi.look === look && gi.around && gi.around.containsBox(fit(2.5)) && roomy(gi.around) < roomy(fit(4.5)) * 2;
+    around.copy(keep ? gi.around : fit(4.5));
+    gi.around = around;
     // Las salas: primero donde se rueda y luego las mayores, hasta que quepan.
     let edges = 0;
     const area = (o) => Math.abs(o.reduce((s, p, i) => { const q = o[(i + 1) % o.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
@@ -4593,7 +4760,18 @@ vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES,
     if (eye) gi.eye = V(eye.at[0], eye.at[1], (eye.z0 || 0) + (eye.z || 1.6));
     else gi.eye = gi.places[0].box.getCenter(new THREE.Vector3());
     if (!gi.lit) giUse(gi.lit = { texture: giFlat(ambient), res: giOne, box: gi.places[0].box, outside: 1, rooms: [] });
-    restartBounce();
+    const spots = JSON.stringify(gi.places.map((g) => [g.box, g.outline, g.used > 0]));
+    if (gi.look !== look || gi.spots !== spots) {
+      gi.look = look;
+      gi.spots = spots;
+      gi.glow = glow;
+      restartBounce();
+      return;
+    }
+    // La rejilla sirve: las salas ya colocadas siguen siendo las mismas.
+    if (gi.glow !== glow) { gi.glow = glow; gi.glowed = 0; }
+    if (gi.busy && gi.seen >= gi.live.length) gi.again = true;
+    else if (!gi.busy) { gi.busy = true; gi.pass = 0; }
   }
 
   // Sin reflejos un metal se ve negro: con ellos va el suyo de verdad, y para
@@ -4675,7 +4853,29 @@ vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES,
       if (gi.live.length <= GI_MAX && depth <= gi.maxDepth) break;
     }
     for (const g of gi.grids) g.data = new Float32Array(g.known.length * 27);
-    gi.pass = gi.next = 0;
+    // Dónde está cada sonda y las hojas donde apunta lo que ve.
+    const count = gi.live.length, high = Math.ceil(count / GI_COLS) * GI_FACE, wide = GI_COLS * 6 * GI_FACE;
+    const spots = new Float32Array(count * 4);
+    gi.live.forEach(([g, n], i) => { giPlace(g, n, v); spots.set([v.x, v.y, v.z, 1], i * 4); });
+    if (giSheets.irisSpots.value) giSheets.irisSpots.value.dispose();
+    giSheets.irisSpots.value = new THREE.DataTexture(spots, count, 1, THREE.RGBAFormat, THREE.FloatType);
+    giSheets.irisSpots.value.needsUpdate = true;
+    if (!gi.sheets || gi.sheets[0].height !== high) {
+      for (const t of gi.sheets || []) t.dispose();
+      const near = { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter };
+      gi.sheets = [THREE.FloatType, THREE.HalfFloatType, THREE.HalfFloatType].map((type, i) => new THREE.WebGLRenderTarget(wide, high, { type, depthBuffer: i < 2, ...near }));
+      giSheets.irisSeen.value = gi.sheets[0].texture;
+      giSheets.irisGlow.value = gi.sheets[1].texture;
+      gi.sum.material.uniforms.lit.value = gi.sheets[2].texture;
+      giSheets.irisSheet.value.set(wide, high);
+    }
+    if (!gi.sums || gi.sums.height !== count) {
+      if (gi.sums) gi.sums.dispose();
+      gi.sums = new THREE.WebGLRenderTarget(9, count, { type: THREE.FloatType, depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
+    }
+    gi.dots.geometry.setDrawRange(0, count * GI_RAYS);
+    gi.pass = gi.seen = gi.glowed = 0;
+    gi.again = false;
     gi.job++;
     gi.busy = true;
     gi.waiting = false;
@@ -4704,44 +4904,86 @@ vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES,
     });
   }
 
-  // Pinta lo que ven unas cuantas sondas seguidas, cada una en su fila.
-  function giRender(some = GI_BATCH) {
-    if (!gi.rt) gi.rt = new THREE.WebGLRenderTarget(GI_FACE * 6, GI_FACE * GI_BATCH, { type: THREE.HalfFloatType, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
-    const { rt } = gi, count = Math.min(some, gi.live.length - gi.next);
-    const old = { rt: renderer.getRenderTarget(), before: scene.onBeforeRender, auto: scene.matrixWorldAutoUpdate, opaque: opaqueWalls };
-    if (gi.pass === 0) giUse(giBlack);
-    const gloss = scene.environmentIntensity;
+  const giLooked = () => gi.seen >= gi.live.length && gi.glowed >= gi.live.length;
+
+  // Prepara la escena para las sondas, hace [work] y la deja como estaba.
+  function giAside(work) {
+    const old = { rt: renderer.getRenderTarget(), before: scene.onBeforeRender, auto: scene.matrixWorldAutoUpdate, opaque: opaqueWalls, gloss: scene.environmentIntensity, back: scene.background, color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), dome: dome.visible, box: aoUniforms.irisAoBox.value.clone() };
     scene.environmentIntensity = 0;
-    giMetals(false);
+    aoUniforms.irisAoBox.value.set(0, 0, 0, 0);
     setOpaque(true);
     scene.onBeforeRender = () => {};
     scene.matrixWorldAutoUpdate = false;
     dome.material.uniforms.seen.value = 0;
     try {
-      // Con fondo de color, three.js limpia en cada pintado: solo su cuadro.
-      rt.scissorTest = true;
-      for (let i = 0; i < count; i++) {
-        giPlace(...gi.live[gi.next + i], gi.cam.position);
-        for (let f = 0; f < 6; f++) {
-          gi.cam.quaternion.copy(GI_FACES[f].q);
-          gi.cam.updateMatrixWorld();
-          rt.viewport.set(f * GI_FACE, i * GI_FACE, GI_FACE, GI_FACE);
-          rt.scissor.copy(rt.viewport);
-          renderer.setRenderTarget(rt);
-          renderer.render(scene, gi.cam);
-        }
-      }
+      work(old);
     } finally {
+      giUniforms.irisLook.value = 0;
       dome.material.uniforms.seen.value = 1;
+      dome.visible = old.dome;
+      scene.background = old.back;
+      renderer.setClearColor(old.color, old.alpha);
       scene.onBeforeRender = old.before;
       scene.matrixWorldAutoUpdate = old.auto;
-      giUse(gi.lit);
-      scene.environmentIntensity = gloss;
-      giMetals(gloss > 0);
+      aoUniforms.irisAoBox.value.copy(old.box);
+      scene.environmentIntensity = old.gloss;
       setOpaque(old.opaque);
       renderer.setRenderTarget(old.rt);
     }
-    return count;
+  }
+
+  // Apunta lo que ven las sondas que faltan, durante [ms] como mucho.
+  function giSee(ms) {
+    const end = performance.now() + ms, total = gi.live.length;
+    if (gi.glowed === 0) giSheets.irisGain.at = gi.scale;
+    giAside((old) => {
+      while (!giLooked() && performance.now() < end) {
+        // Primero las superficies y después lo que brilla: menos cambios.
+        const glow = gi.seen >= total, from = glow ? gi.glowed : gi.seen, to = Math.min(total, from + 8), rt = gi.sheets[glow ? 1 : 0];
+        giUniforms.irisLook.value = glow ? 2 : 1;
+        dome.visible = glow && old.dome;
+        scene.background = glow ? old.back : null;
+        renderer.setClearColor(0x000000, 0);
+        rt.scissorTest = true;
+        for (let i = from; i < to; i++) {
+          giPlace(...gi.live[i], gi.cam.position);
+          for (let f = 0; f < 6; f++) {
+            gi.cam.quaternion.copy(GI_FACES[f].q);
+            gi.cam.updateMatrixWorld();
+            rt.viewport.set((i % GI_COLS * 6 + f) * GI_FACE, Math.floor(i / GI_COLS) * GI_FACE, GI_FACE, GI_FACE);
+            rt.scissor.copy(rt.viewport);
+            renderer.setRenderTarget(rt);
+            renderer.clear();
+            renderer.render(scene, gi.cam);
+          }
+        }
+        if (glow) gi.glowed = to; else gi.seen = to;
+      }
+    });
+  }
+
+  // Ilumina todo lo que ven y suma cada sonda: un rebote.
+  function giLight() {
+    giAside(() => {
+      giUse(gi.pass === 0 ? giBlack : gi.half);
+      giSheets.irisGain.value = gi.scale / giSheets.irisGain.at;
+      gi.cam.position.set(0, 0, 0);
+      gi.cam.quaternion.identity();
+      gi.cam.updateMatrixWorld();
+      gi.cam.layers.set(GI_LIT);
+      gi.dots.visible = true;
+      scene.background = null;
+      try {
+        renderer.setRenderTarget(gi.sheets[2]);
+        renderer.render(scene, gi.cam);
+        renderer.setRenderTarget(gi.sums);
+        renderer.render(gi.sumScene, gi.cam);
+      } finally {
+        gi.dots.visible = false;
+        gi.cam.layers.set(GI_LAYER);
+        giUse(gi.lit);
+      }
+    });
   }
 
   // Una sonda pegada a una mancha de luz la cuenta de más: se mezcla con sus
@@ -4788,22 +5030,10 @@ vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES,
     return data;
   }
 
-  function giTake(px, count) {
-    const h = THREE.DataUtils.fromHalfFloat, W = GI_FACE * 6;
-    for (let i = 0; i < count; i++) {
-      const [g, n] = gi.live[gi.next + i], at = n * 27, sum = g.data;
-      sum.fill(0, at, at + 27);
-      for (let f = 0; f < 6; f++) for (let y = 0; y < GI_FACE; y++) for (let x = 0; x < GI_FACE; x++) {
-        const p = ((i * GI_FACE + y) * W + f * GI_FACE + x) * 4, b = (f * GI_FACE * GI_FACE + y * GI_FACE + x) * 9;
-        const r = h(px[p]), gr = h(px[p + 1]), bl = h(px[p + 2]);
-        for (let c = 0; c < 9; c++) {
-          const k = giBasis[b + c];
-          sum[at + c * 3] += r * k; sum[at + c * 3 + 1] += gr * k; sum[at + c * 3 + 2] += bl * k;
-        }
-      }
-    }
-    gi.next += count;
-    if (gi.next < gi.live.length) return;
+  function giTake(px) {
+    gi.live.forEach(([g, n], i) => {
+      for (let c = 0; c < 9; c++) for (let k = 0; k < 3; k++) g.data[n * 27 + c * 3 + k] = px[(i * 9 + c) * 4 + k];
+    });
     // Pasada entera: a la textura. Cada tercio de coeficientes, en sus capas
     // y con una de más a cada lado para que al mezclar no se junten.
     const W3 = Math.max(...gi.grids.map((g) => g.res.x)), H3 = Math.max(...gi.grids.map((g) => g.res.y));
@@ -4819,38 +5049,59 @@ vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES,
         }
       }
     }
-    gi.lit.texture.dispose();
-    const base = gi.grids[0];
+    const base = gi.grids[0], first = gi.pass === 0;
     const doors = gi.doors.map((d) => ({ ...d, rooms: [gi.rooms.indexOf(d.one), gi.rooms.indexOf(d.two)] }));
-    giUse(gi.lit = { texture: t, res: base.res, box: base.box, outside: base.out ? 1 : 0, rooms: gi.grids.filter((g) => !g.out), doors });
-    gi.next = 0;
-    if (++gi.pass >= GI_PASSES) { gi.busy = false; mirrorSet(); remeasure(); }
+    if (!first) gi.half.texture.dispose();
+    gi.half = { texture: t, res: base.res, box: base.box, outside: base.out ? 1 : 0, rooms: gi.grids.filter((g) => !g.out), doors };
+    // Se enseña cuando está completo: a medias, la imagen daría saltos.
+    if (++gi.pass < GI_PASSES) return;
+    gi.lit.texture.dispose();
+    giUse(gi.lit = gi.half);
+    gi.mirror = true;
+    gi.busy = gi.again;
+    gi.again = false;
+    gi.pass = 0;
     wake();
   }
 
   // Un rato de cálculo. Con la escena recién pintada: así las sombras están al
   // día y no se tocan.
-  function stepBounce(some = GI_BATCH) {
+  function stepBounce(ms = 24) {
     if (!gi.on || !gi.busy || gi.waiting) return;
-    const count = giRender(some), job = gi.job, px = new Uint16Array(gi.rt.width * gi.rt.height * 4);
+    if (!giLooked()) { giSee(ms); return; }
+    giLight();
+    const job = gi.job, px = new Float32Array(gi.sums.height * 36);
     gi.waiting = true;
-    renderer.readRenderTargetPixelsAsync(gi.rt, 0, 0, gi.rt.width, gi.rt.height, px).then(() => {
+    renderer.readRenderTargetPixelsAsync(gi.sums, 0, 0, 9, gi.sums.height, px).then(() => {
       if (job !== gi.job || !gi.waiting) return;
       gi.waiting = false;
-      giTake(px, count);
+      giTake(px);
+      // Las sombras siguen al día: el siguiente rebote, sin esperar.
+      if (gi.busy && lastDraw > lastLoad) stepBounce(ms);
     }, () => { if (job === gi.job) gi.busy = gi.waiting = false; });
+  }
+
+  // Los reflejos cuestan más: cuando ya no cambia nada.
+  function settleMirror() {
+    if (!gi.on || !gi.mirror || gi.busy) return;
+    gi.mirror = false;
+    mirrorSet();
+    remeasure();
+    wake();
   }
 
   // Para una foto: se termina antes de hacerla.
   function finishBounce() {
-    if (!gi.on || !gi.busy) return;
+    if (!gi.on) return;
     if (gi.waiting) { gi.job++; gi.waiting = false; }
-    const px = new Uint16Array(GI_FACE * 6 * GI_FACE * GI_BATCH * 4);
     while (gi.busy) {
-      const count = giRender();
-      renderer.readRenderTargetPixels(gi.rt, 0, 0, gi.rt.width, gi.rt.height, px);
-      giTake(px, count);
+      if (!giLooked()) { giSee(1e4); continue; }
+      giLight();
+      const px = new Float32Array(gi.sums.height * 36);
+      renderer.readRenderTargetPixels(gi.sums, 0, 0, 9, gi.sums.height, px);
+      giTake(px);
     }
+    settleMirror();
   }
   // Las texturas llegan después que la escena: el rebote depende de su color.
   THREE.DefaultLoadingManager.onLoad = () => { wake(); restartBounce(); };
@@ -5247,7 +5498,8 @@ vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES,
       skip = Math.max(skip, 2);
       if (renderer.getPixelRatio() === fullRatio && now - lastDraw < (gi.busy ? 600 : REST_EVERY)) {
         // El rebote avanza sin repintar lo demás: nada se ha movido.
-        if (lastDraw > lastLoad && now - lastLoad > 200) stepBounce();
+        if (lastDraw > lastLoad && (giLooked() || now - lastLoad > 200)) stepBounce();
+        if (now - lastLoad > 200) settleMirror();
         return;
       }
     }
@@ -5282,11 +5534,11 @@ vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES,
       renderer.render(cubeScene, cubeCam);
     }
     renderer.setScissorTest(false);
-    if (now - lastLoad <= 200 || !gi.busy) return;
+    if (!gi.busy || (now - lastLoad <= 200 && !giLooked())) return;
     if (!moving) stepBounce();
-    else if (++gi.turn % 4 === 0) {
+    else if (giLooked() || ++gi.turn % 4 === 0) {
       // En movimiento, a sorbos; y esa imagen no cuenta para el ritmo.
-      stepBounce(3);
+      stepBounce(6);
       skip = Math.max(skip, 1);
     }
   }

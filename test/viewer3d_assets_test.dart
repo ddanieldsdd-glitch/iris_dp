@@ -101,6 +101,36 @@ void main() {
     expect(bundle, contains('diffuseColor *= sampledDiffuseColor;'));
   });
 
+  test('los textos de la respuesta rápida siguen en three (R.4)', () {
+    // Si faltan, el rebote sale a oscuras: los puntos guardados no se pintan.
+    for (final chunk in [
+      'beginnormal_vertex',
+      'begin_vertex',
+      'fog_vertex',
+      'normal_fragment_begin',
+      'color_fragment',
+      'lights_physical_fragment',
+    ]) {
+      expect(viewer, contains("'#include <$chunk>'"), reason: chunk);
+      expect(bundle, contains('#include <$chunk>'), reason: chunk);
+    }
+    for (final chunk in [
+      'emissivemap_fragment',
+      'opaque_fragment',
+      'clipping_planes_pars_fragment',
+    ]) {
+      expect(viewer, contains('ShaderChunk.$chunk'), reason: chunk);
+      expect(bundle, contains('#include <$chunk>'), reason: chunk);
+    }
+    for (final text in [
+      'specularF90',
+      'specularColorBlended',
+      'EXT_color_buffer_float',
+    ]) {
+      expect(bundle, contains(text), reason: text);
+    }
+  });
+
   test('los textos de la sombra de contacto siguen en three (R.1)', () {
     expect(viewer, contains('withContact('));
     expect(bundle, contains('#ifdef USE_AOMAP\n\tfloat ambientOcclusion'));
