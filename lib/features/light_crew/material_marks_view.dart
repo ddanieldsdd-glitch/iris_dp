@@ -238,7 +238,7 @@ class _MaterialMarksViewState extends ConsumerState<MaterialMarksView> {
                     style: AppTypography.titleMedium(palette),
                   ),
                 ],
-                _LineTile(
+                MaterialLineTile(
                   line: line,
                   count: done(line),
                   mark: marks[line.key],
@@ -271,25 +271,28 @@ String materialWhen(String iso, DateTime now) {
   return today ? 'hoy $time' : '${at.day}/${at.month} $time';
 }
 
-class _LineTile extends StatelessWidget {
+/// Una línea de material con lo hecho. Sin [onReport] no ofrece avisar de
+/// problemas (el ejemplo de `MaterialHowTo`).
+class MaterialLineTile extends StatelessWidget {
   final CrewMaterialLine line;
   final int count;
   final MaterialMark? mark;
   final List<MaterialIssue> issues;
   final bool canMark;
   final ValueChanged<int> onCount;
-  final VoidCallback onReport;
-  final ValueChanged<MaterialIssue> onResolve;
+  final VoidCallback? onReport;
+  final ValueChanged<MaterialIssue>? onResolve;
 
-  const _LineTile({
+  const MaterialLineTile({
+    super.key,
     required this.line,
     required this.count,
-    required this.mark,
-    required this.issues,
     required this.canMark,
     required this.onCount,
-    required this.onReport,
-    required this.onResolve,
+    this.mark,
+    this.issues = const [],
+    this.onReport,
+    this.onResolve,
   });
 
   @override
@@ -382,15 +385,15 @@ class _LineTile extends StatelessWidget {
                       icon: const Icon(Icons.photo_outlined),
                       onPressed: () => _showPhoto(context, issue),
                     ),
-                  if (canMark)
+                  if (canMark && onResolve != null)
                     TextButton(
-                      onPressed: () => onResolve(issue),
+                      onPressed: () => onResolve!(issue),
                       child: const Text('Resuelto'),
                     ),
                 ],
               ),
             ),
-          if (canMark)
+          if (canMark && onReport != null)
             TextButton.icon(
               onPressed: onReport,
               icon: const Icon(Icons.report_problem_outlined, size: 18),

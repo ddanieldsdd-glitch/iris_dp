@@ -16,6 +16,7 @@ import 'app_access.dart';
 import 'app_access_service.dart';
 import 'app_invite.dart';
 import 'app_invite_service.dart';
+import 'guest_welcome_store.dart';
 
 /// Las compilaciones que traen la nube de IRIS (las que se reparten) piden
 /// sesión y permiso del administrador. Las de desarrollo, sin claves, no.
@@ -45,6 +46,10 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
   StreamSubscription<void>? _notices;
   StreamSubscription<AuthState>? _authSub;
   int? _localBuild;
+
+  /// Se está usando un código: hasta apuntar a qué proyecto da paso no se
+  /// abre la app, que si no empezaría por el recorrido de siempre.
+  Future<void>? _redeeming;
 
   @override
   void initState() {
@@ -136,6 +141,7 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
         check = await AppAccessService(client).fetch();
       }
       await AccessCheckCache.save(check);
+      await _redeeming;
       _set(_decide(check, fresh: true), check);
     } on AccessCheckUnavailable {
       // La nube aún no tiene la migración 016: se entra como hasta ahora.
@@ -149,7 +155,9 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
   /// Una cuenta nueva a la que invitaron por correo entra sin código.
   Future<bool> _redeemForEmail(SupabaseClient client) async {
     try {
-      return (await AppInviteService(client).redeem()).access;
+      final result = await AppInviteService(client).redeem();
+      await _rememberWelcome(client, result);
+      return result.access;
     } on InviteLinksUnavailable {
       return false;
     } catch (e, st) {
@@ -162,6 +170,16 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
     }
   }
 
+  /// Al abrirse, la app empezará por el proyecto al que le han invitado.
+  Future<void> _rememberWelcome(
+    SupabaseClient client,
+    InviteRedemption result,
+  ) async {
+    final user = client.auth.currentUser;
+    if (user == null) return;
+    await GuestWelcomeStore.add(user.id, result.projects);
+  }
+
   Future<String?> _redeemCode(String input) async {
     final code = normalizeInviteCode(input);
     if (code == null) {
@@ -169,8 +187,13 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
     }
     final client = ref.read(supabaseClientProvider);
     if (client == null) return inviteErrorText('IRIS_INVITE_SIGNIN');
+    final saved = Completer<void>();
+    _redeeming = saved.future;
     try {
       final result = await AppInviteService(client).redeem(code);
+      await _rememberWelcome(client, result);
+      await GuestWelcomeStore.setPendingCode(null);
+      saved.complete();
       await _evaluate();
       if (!result.access && _verdict != AccessVerdict.open) {
         return 'El código es bueno, pero no da acceso a IRIS: el '
@@ -181,6 +204,9 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
       return e.toString();
     } catch (e) {
       return inviteErrorText(e);
+    } finally {
+      if (!saved.isCompleted) saved.complete();
+      _redeeming = null;
     }
   }
 
@@ -202,15 +228,18 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
     });
   }
 
+  /// Vuelve a la nube de IRIS si se había elegido solo local u otra.
+  Future<void> _useIrisCloud() async {
+    if (_onIrisCloud) return;
+    await CloudRuntimeConfig.enable();
+    ref.invalidate(supabaseClientProvider);
+    ref.invalidate(authStateProvider);
+    ref.invalidate(isCloudModeProvider);
+    _listenAuth();
+  }
+
   Future<void> _signIn() async {
-    if (!_onIrisCloud) {
-      // Vuelve a la nube de IRIS si se había elegido solo local u otra.
-      await CloudRuntimeConfig.enable();
-      ref.invalidate(supabaseClientProvider);
-      ref.invalidate(authStateProvider);
-      ref.invalidate(isCloudModeProvider);
-      _listenAuth();
-    }
+    await _useIrisCloud();
     if (!mounted) return;
     await openAuthFromGate(context);
     ref.invalidate(currentUserProvider);
@@ -242,6 +271,7 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
         onSignIn: _signIn,
         onSignOut: _signOut,
         onRedeem: _redeemCode,
+        onUseIrisCloud: _useIrisCloud,
       ),
       child: check != null && check.overQuota
           ? Column(

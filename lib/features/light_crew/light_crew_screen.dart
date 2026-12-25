@@ -16,6 +16,7 @@ import '../camera_plan/plan_elevation_screen.dart';
 import '../camera_plan/plan_gear_list.dart';
 import '../camera_plan/plan_thumbnail.dart';
 import 'light_crew_data.dart';
+import 'material_how_to.dart';
 import 'material_marks_view.dart';
 
 /// Vista de consulta de los eléctricos (LZ.3), pensada para el móvil: por
@@ -28,20 +29,30 @@ class LightCrewScreen extends ConsumerStatefulWidget {
   /// Los datos ya cargados (pruebas).
   final LightCrewData? preloaded;
 
+  /// Se abre en el material en vez de en las plantas.
+  final bool material;
+
   const LightCrewScreen({
     super.key,
     required this.projectId,
     required this.projectName,
+    this.material = false,
     @visibleForTesting this.preloaded,
   });
 
-  static Future<void> open(BuildContext context, Project project) =>
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              LightCrewScreen(projectId: project.id, projectName: project.name),
-        ),
-      );
+  static Future<void> open(
+    BuildContext context,
+    Project project, {
+    bool material = false,
+  }) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => LightCrewScreen(
+        projectId: project.id,
+        projectName: project.name,
+        material: material,
+      ),
+    ),
+  );
 
   @override
   ConsumerState<LightCrewScreen> createState() => _LightCrewScreenState();
@@ -54,7 +65,7 @@ class _LightCrewScreenState extends ConsumerState<LightCrewScreen> {
   int? _dayIndex;
 
   /// Se ve el material en vez de las plantas.
-  bool _material = false;
+  late bool _material = widget.material;
 
   Future<LightCrewData?> _load() =>
       LightCrewData.load(ref.read(databaseProvider), widget.projectId);
@@ -93,6 +104,12 @@ class _LightCrewScreenState extends ConsumerState<LightCrewScreen> {
           ],
         ),
         actions: [
+          if (_material)
+            IconButton(
+              tooltip: 'Cómo se marca',
+              icon: const Icon(Icons.help_outline),
+              onPressed: () => MaterialHowTo.show(context),
+            ),
           IconButton(
             tooltip: 'Actualizar',
             icon: const Icon(Icons.refresh),

@@ -34,7 +34,9 @@ class _AppButtonState extends State<AppButton> {
 
     final bg = switch (widget.variant) {
       AppButtonVariant.primary => palette.accent,
-      AppButtonVariant.secondary => palette.surfaceOverlay.withValues(alpha: 0.55),
+      AppButtonVariant.secondary => palette.surfaceOverlay.withValues(
+        alpha: 0.55,
+      ),
       AppButtonVariant.ghost => Colors.transparent,
       AppButtonVariant.destructive => palette.error,
     };
@@ -63,7 +65,8 @@ class _AppButtonState extends State<AppButton> {
             decoration: BoxDecoration(
               color: bg,
               borderRadius: AppRadius.pill,
-              border: widget.variant == AppButtonVariant.secondary ||
+              border:
+                  widget.variant == AppButtonVariant.secondary ||
                       widget.variant == AppButtonVariant.ghost
                   ? Border.all(
                       color: palette.border.withValues(
@@ -82,26 +85,38 @@ class _AppButtonState extends State<AppButton> {
                   : null,
             ),
             child: widget.loading
-                ? SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: fg,
+                // Centrada: en un botón a lo ancho, la rueda se estiraba.
+                ? Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: fg,
+                      ),
                     ),
                   )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (widget.icon != null) ...[
-                        Icon(widget.icon, color: fg, size: 16),
-                        const SizedBox(width: 8),
+                // Con letra grande o en un móvil estrecho, encoge en vez de
+                // salirse; en un botón a lo ancho queda centrado.
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.icon != null) ...[
+                          Icon(widget.icon, color: fg, size: 16),
+                          const SizedBox(width: 8),
+                        ],
+                        Text(
+                          widget.label,
+                          style: AppTypography.titleMedium(
+                            palette,
+                          ).copyWith(color: fg),
+                        ),
                       ],
-                      Text(
-                        widget.label,
-                        style: AppTypography.titleMedium(palette).copyWith(color: fg),
-                      ),
-                    ],
+                    ),
                   ),
           ),
         ),
