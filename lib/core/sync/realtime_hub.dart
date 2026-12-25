@@ -113,6 +113,11 @@ class _Joined {
 /// proyecto en la nube: ahí coinciden las personas invitadas a él, que no
 /// comparten espacio. Lo de un proyecto va a su canal y al del espacio; un
 /// mismo mensaje puede llegar por los dos y se aplica una vez.
+///
+/// Son privados (migración 025): en el de un proyecto entran su dueño y las
+/// personas invitadas; en el del espacio, solo su dueño. Los canales abiertos
+/// de las versiones anteriores van aparte: con ellas no hay avisos en vivo,
+/// solo la pasada de cada minuto.
 class RealtimeHub {
   final SupabaseClient _client;
 
@@ -235,6 +240,7 @@ class RealtimeHub {
     await _leaveWorkspace();
     _workspaceId = workspaceId;
     _installId = await InstallId.get();
+    await _authorize();
     _workspace = _join('iris-ws-$workspaceId');
   }
 
@@ -243,6 +249,7 @@ class RealtimeHub {
   /// Como [connect], vuelve a entrar en los que se cerraron.
   Future<void> joinProjects(Map<String, String?> roles) async {
     _installId ??= await InstallId.get();
+    await _authorize();
     for (final gone in [
       for (final id in _projects.keys)
         if (!roles.containsKey(id)) id,
@@ -271,11 +278,24 @@ class RealtimeHub {
     unawaited(_track());
   }
 
+  /// Los canales son privados: la nube mira quién entra. Al abrir la app la
+  /// sesión puede no haber llegado aún al canal, y entraría sin nombre.
+  Future<void> _authorize() async {
+    final token = _client.auth.currentSession?.accessToken;
+    if (token == null) return;
+    try {
+      await _client.realtime.setAuth(token);
+    } catch (e) {
+      // Caducada: al renovarse, la librería la vuelve a dar.
+      debugPrint('Sesión del canal en vivo: $e');
+    }
+  }
+
   _Joined _join(String topic, {String? project, String? role}) {
     final installId = _installId!;
     final channel = _client.channel(
       topic,
-      opts: RealtimeChannelConfig(key: installId),
+      opts: RealtimeChannelConfig(key: installId, private: true),
     );
     final joined = _Joined(channel, project: project, role: role);
     channel
@@ -369,6 +389,7 @@ class RealtimeHub {
     channel.subscribe((status, error) {
       joined.joining = false;
       joined.subscribed = status == RealtimeSubscribeStatus.subscribed;
+      if (error != null) debugPrint('Canal $topic: $error');
       // Al conectarse (o reconectarse) se vuelve a decir qué se edita.
       if (joined.subscribed) unawaited(_trackOn(joined));
     });
