@@ -47,8 +47,8 @@ enum ProjectRole {
   String summary({required bool canEdit}) {
     if (canEdit) return 'Ve el proyecto entero y puede cambiarlo todo.';
     if (isLightCrew) {
-      return 'Solo ve la luz: jornadas, plantas, hojas de luz y material. No '
-          'cambia nada.';
+      return 'Solo ve la luz: jornadas, plantas, hojas de luz y material. '
+          'Puede marcar el material y avisar de problemas.';
     }
     return 'Ve el proyecto entero, pero lo que cambie no llega a los demás.';
   }
@@ -75,6 +75,11 @@ enum ProjectRole {
     if (code.endsWith(_views)) return true;
     return fromCode(code)?.canEdit == false;
   }
+
+  /// Si marca el material de la jornada: el dueño (sin papel), el gaffer y su
+  /// equipo, aunque solo vean el proyecto. Lo mismo dice la nube (024).
+  static bool canMarkMaterial(String? code) =>
+      code == null || fromCode(code)?.department == ProjectDepartment.light;
 
   static ProjectRole? fromCode(String? code) {
     final role = code?.split('+').first;

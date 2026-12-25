@@ -120,6 +120,7 @@ class RealtimeHub {
 
   static const _snapshotEvent = 'snapshot';
   static const _mediaEvent = 'media';
+  static const _materialEvent = 'material';
   static const _typingEvent = 'typing';
   static const _accessEvent = 'access';
   static const _drawingEvent = 'drawing';
@@ -179,6 +180,12 @@ class RealtimeHub {
   /// Las imágenes suben después del contenido, así que el aviso del
   /// contenido no basta para bajarlas enseguida.
   Stream<String> get mediaNotices => _mediaNotices.stream;
+
+  final _materialNotices = StreamController<String>.broadcast();
+
+  /// Alguien marcó material o avisó de un problema en un proyecto (su
+  /// `cloudId`). Lo marcado se pide a la nube: el aviso no lo trae.
+  Stream<String> get materialNotices => _materialNotices.stream;
 
   final _accessNotices = StreamController<void>.broadcast();
 
@@ -319,6 +326,16 @@ class RealtimeHub {
             if (payload['installId'] == installId) return;
             if (!_firstTime(payload)) return;
             _mediaNotices.add(project);
+          },
+        )
+        .onBroadcast(
+          event: _materialEvent,
+          callback: (payload) {
+            final project = payload['projectCloudId'];
+            if (project is! String) return;
+            if (payload['installId'] == installId) return;
+            if (!_firstTime(payload)) return;
+            _materialNotices.add(project);
           },
         )
         .onBroadcast(
@@ -568,6 +585,17 @@ class RealtimeHub {
     }
   }
 
+  /// Avisa de que hay marcas de material nuevas en [projectCloudId].
+  Future<void> announceMaterial(String projectCloudId) async {
+    try {
+      await _send(_materialEvent, {
+        'projectCloudId': projectCloudId,
+      }, project: projectCloudId);
+    } catch (e) {
+      debugPrint('Aviso de material no enviado: $e');
+    }
+  }
+
   /// Pide a los equipos de todos los proyectos compartidos que comprueben su
   /// acceso. Quien no comparta ninguno lo mira solo cada minuto.
   Future<void> announceAccess() async {
@@ -633,6 +661,7 @@ class RealtimeHub {
     _projects.clear();
     await _notices.close();
     await _mediaNotices.close();
+    await _materialNotices.close();
     await _accessNotices.close();
     await _drawings.close();
     await _updateRequests.close();

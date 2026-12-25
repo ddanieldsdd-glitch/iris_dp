@@ -20,6 +20,7 @@ import '../widgets/app_snackbar.dart';
 import '../widgets/sync/sync_conflict_history_sheet.dart';
 import 'content_sync_base_store.dart';
 import 'editing_guard.dart';
+import 'material_marks_sync.dart';
 import 'media_upload_queue.dart';
 import 'plan_library_store.dart';
 import 'project_content_sync_service.dart';
@@ -97,6 +98,24 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
             .map((rows) => rows.length)
             .listen(_onQueueCount);
     _readOnlyWatch = db.readOnlyEdits.listen(_onReadOnlyEdit);
+    _materialAlerts = ref
+        .read(materialMarksSyncProvider)
+        .alerts
+        .listen(_onMaterialAlert);
+  }
+
+  StreamSubscription<MaterialAlert>? _materialAlerts;
+  StreamSubscription<String>? _materialNotices;
+
+  /// Otra persona ha avisado de un problema con el material.
+  void _onMaterialAlert(MaterialAlert a) {
+    if (!mounted) return;
+    AppSnackBar.show(
+      context,
+      '${a.by}: problema con ${a.itemName}. ${a.note}',
+      duration: const Duration(seconds: 8),
+      isError: true,
+    );
   }
 
   /// Ha cambiado algo de un proyecto que solo consulta, desde la pantalla que
@@ -134,6 +153,8 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
     _editDebounce?.cancel();
     _queueWatch?.cancel();
     _readOnlyWatch?.cancel();
+    _materialAlerts?.cancel();
+    _materialNotices?.cancel();
     super.dispose();
   }
 
@@ -232,9 +253,13 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
     if (!identical(hub, _liveHub)) {
       await _liveNotices?.cancel();
       await _mediaNotices?.cancel();
+      await _materialNotices?.cancel();
       _liveHub = hub;
       _liveNotices = hub.snapshotNotices.listen(_onLiveNotice);
       _mediaNotices = hub.mediaNotices.listen(_onMediaNotice);
+      _materialNotices = hub.materialNotices.listen(
+        (id) => ref.read(materialMarksSyncProvider).syncCloudId(id),
+      );
     }
   }
 
@@ -359,6 +384,9 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
       await ref.read(syncEngineProvider).syncSilently(allMedia: full);
     } catch (e, st) {
       _report(e, st);
+    }
+    if (mounted) {
+      await ref.read(materialMarksSyncProvider).syncAll(all: full);
     }
   }
 
