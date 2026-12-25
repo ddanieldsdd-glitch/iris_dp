@@ -24,6 +24,10 @@ enum ProjectRole {
   /// Eléctricos: entran a la vista de consulta de luz (LZ.3).
   bool get isLightCrew => this == bestBoy || this == electrician;
 
+  /// Con este código guardado solo se consulta. Sin papel (proyecto propio) o
+  /// con uno que esta versión no conoce, no se limita nada.
+  static bool isReadOnly(String? code) => fromCode(code)?.canEdit == false;
+
   static ProjectRole? fromCode(String? code) {
     for (final r in values) {
       if (r.code == code) return r;

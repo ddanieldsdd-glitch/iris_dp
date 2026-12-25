@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../../core/cloud/project_role.dart';
 import '../../core/database/app_database.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_layout.dart';
@@ -50,6 +51,10 @@ class ProjectPosterCard extends StatefulWidget {
 
 class _ProjectPosterCardState extends State<ProjectPosterCard> {
   bool _hover = false;
+
+  /// El aspecto de la tarjeta (color, tamaño, datos) es de cada aparato; lo
+  /// demás es del proyecto y quien solo consulta no lo cambia.
+  bool get _readOnly => ProjectRole.isReadOnly(widget.project.memberRole);
 
   static Color syncColor(
     AppPalette palette,
@@ -271,12 +276,13 @@ class _ProjectPosterCardState extends State<ProjectPosterCard> {
       if (v == 'delete') widget.onDelete();
     },
     itemBuilder: (_) => [
-      _item(
-        'image',
-        Icons.image_outlined,
-        'Imagen de la tarjeta',
-        palette.textSecondary,
-      ),
+      if (!_readOnly)
+        _item(
+          'image',
+          Icons.image_outlined,
+          'Imagen de la tarjeta',
+          palette.textSecondary,
+        ),
       _item(
         'data',
         Icons.tune_outlined,
@@ -307,14 +313,17 @@ class _ProjectPosterCardState extends State<ProjectPosterCard> {
       if (canManageProjectTeam(widget.project) ||
           widget.project.mirrorCloudId != null)
         _item('activity', Icons.history, 'Actividad', palette.textSecondary),
-      _item('edit', Icons.edit_outlined, 'Editar', palette.textSecondary),
-      _item(
-        'duplicate',
-        Icons.copy_outlined,
-        'Duplicar',
-        palette.textSecondary,
-      ),
-      _item('delete', Icons.delete_outline, 'Eliminar', palette.error),
+      if (!_readOnly) ...[
+        _item('edit', Icons.edit_outlined, 'Editar', palette.textSecondary),
+        _item(
+          'duplicate',
+          Icons.copy_outlined,
+          'Duplicar',
+          palette.textSecondary,
+        ),
+        _item('delete', Icons.delete_outline, 'Eliminar', palette.error),
+      ] else
+        const PopupMenuItem(enabled: false, child: Text('Solo consulta')),
     ],
   );
 

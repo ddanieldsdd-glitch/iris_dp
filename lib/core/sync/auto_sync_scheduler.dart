@@ -27,6 +27,8 @@ import 'realtime_hub.dart';
 import 'sync_engine.dart';
 import 'sync_plan_applier.dart';
 
+export 'member_roles.dart' show fillMyRolesFromMembers;
+
 /// Sincroniza solo, sin que nadie pulse nada:
 /// - al volver a la app, una pasada completa;
 /// - cada minuto mientras está abierta, una ligera;
@@ -229,7 +231,6 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
         if (p.cloudId case final id?) id,
     ];
     final roles = <String, String>{};
-    final codes = <String, String>{};
     try {
       final rows = await client
           .from('project_members')
@@ -238,10 +239,8 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
       for (final row in rows) {
         if (row['project_id'] case final String id) {
           roles[id] = memberRoleLabel(row['role'] as String?);
-          if (row['role'] case final String code) codes[id] = code;
         }
       }
-      await fillMyRolesFromMembers(db, codes);
     } catch (e, st) {
       // Sin la lista, se entra igual: solo falta el papel en el aviso.
       unawaited(
@@ -388,30 +387,6 @@ Future<bool> liveNoticeIsNew(AppDatabase db, SnapshotNotice notice) async {
   if (project == null) return true;
   final base = await ContentSyncBaseStore.load(db, project.id);
   return base?.cloudHash != notice.hash;
-}
-
-/// Apunta en cada proyecto al que te invitaron tu papel en él (LZ.3), y
-/// lo pone en la página que le toca si aún no elegiste una (LZ.2): los
-/// eléctricos, en la de gaffer. Un papel sin página no elige ninguna.
-Future<void> fillMyRolesFromMembers(
-  AppDatabase db,
-  Map<String, String> roleByCloudId,
-) async {
-  const pageOf = {
-    'dp': 'dp',
-    'gaffer': 'gaffer',
-    'first_ac': 'first_ac',
-    'best_boy': 'gaffer',
-    'electrician': 'gaffer',
-  };
-  for (final p in await db.select(db.projects).get()) {
-    final code = roleByCloudId[p.cloudId];
-    if (code == null) continue;
-    if (p.memberRole != code) await db.setProjectMemberRole(p.id, code);
-    if (p.myRole != null) continue;
-    final page = pageOf[code];
-    if (page != null) await db.setProjectMyRole(p.id, page);
-  }
 }
 
 /// Cómo se dice en los avisos el papel de una cuenta en un proyecto

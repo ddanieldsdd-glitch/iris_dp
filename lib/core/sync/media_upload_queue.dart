@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../cloud/cloud_session.dart';
 import '../cloud/cloudinary_config.dart';
+import '../cloud/project_role.dart';
 import '../database/app_database.dart';
 import 'cloud_media_service.dart';
 import 'cloudinary_public_id.dart';
@@ -448,6 +449,8 @@ class MediaUploadQueue {
     if (project == null) return 0;
     final cloudId = project.cloudId;
     if (cloudId == null) return 0;
+    // La nube no admite imágenes de quien solo consulta.
+    if (ProjectRole.isReadOnly(project.memberRole)) return 0;
 
     final workspaceId = await CloudSessionStore.workspaceId();
     if (workspaceId == null) return 0;

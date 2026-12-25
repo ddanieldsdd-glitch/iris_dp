@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../utils/error_log.dart';
+import '../cloud/project_role.dart';
 import '../database/app_database.dart';
 import '../database/local_database_backup.dart';
 import 'bundle_changes.dart';
@@ -441,6 +442,16 @@ class CloudSyncQueueService {
         final cloudId = payload['cloudId'] as String?;
         final localId = int.tryParse(item.localEntityId);
         if (cloudId == null || localId == null) continue;
+
+        // En un proyecto que solo se consulta no se sube nada: la próxima
+        // pasada deja aquí lo de la nube.
+        final project = await _db.getProject(localId);
+        if (ProjectRole.isReadOnly(project?.memberRole)) {
+          await (_db.update(_db.cloudSyncQueue)
+                ..where((q) => q.id.equals(item.id)))
+              .write(const CloudSyncQueueCompanion(processed: Value(true)));
+          continue;
+        }
 
         // Sin sincronización previa no se sabe quién tiene la buena: lo
         // decide el usuario en el plan.

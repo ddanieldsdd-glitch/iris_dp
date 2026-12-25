@@ -121,6 +121,7 @@ class RealtimeHub {
   static const _snapshotEvent = 'snapshot';
   static const _mediaEvent = 'media';
   static const _typingEvent = 'typing';
+  static const _accessEvent = 'access';
   static const _drawingEvent = 'drawing';
   static const _updateRequestEvent = 'device-update-request';
   static const _updateStatusEvent = 'device-update-status';
@@ -178,6 +179,13 @@ class RealtimeHub {
   /// Las imágenes suben después del contenido, así que el aviso del
   /// contenido no basta para bajarlas enseguida.
   Stream<String> get mediaNotices => _mediaNotices.stream;
+
+  final _accessNotices = StreamController<void>.broadcast();
+
+  /// El administrador acaba de abrir o cerrar un acceso. No dice cuál: cada
+  /// equipo pregunta a la nube por el suyo, así que un aviso falso no abre ni
+  /// cierra nada.
+  Stream<void> get accessNotices => _accessNotices.stream;
 
   final _drawings = StreamController<Map<String, dynamic>>.broadcast();
   final _drawingParts = DrawingWireAssembler();
@@ -311,6 +319,14 @@ class RealtimeHub {
             if (payload['installId'] == installId) return;
             if (!_firstTime(payload)) return;
             _mediaNotices.add(project);
+          },
+        )
+        .onBroadcast(
+          event: _accessEvent,
+          callback: (payload) {
+            if (payload['installId'] == installId) return;
+            if (!_firstTime(payload)) return;
+            _accessNotices.add(null);
           },
         );
     if (project == null) {
@@ -552,6 +568,23 @@ class RealtimeHub {
     }
   }
 
+  /// Pide a los equipos de todos los proyectos compartidos que comprueben su
+  /// acceso. Quien no comparta ninguno lo mira solo cada minuto.
+  Future<void> announceAccess() async {
+    final message = {'installId': await InstallId.get(), 'mid': _newMid()};
+    for (final joined in _all.toList()) {
+      if (!joined.subscribed) continue;
+      try {
+        await joined.channel.sendBroadcastMessage(
+          event: _accessEvent,
+          payload: message,
+        );
+      } catch (e) {
+        debugPrint('Aviso de acceso no enviado: $e');
+      }
+    }
+  }
+
   /// Pide al Mac que actualice este dispositivo.
   Future<void> sendDeviceUpdateRequest(DeviceUpdateRequest request) =>
       _sendUpdateMessage(_updateRequestEvent, request.toPayload());
@@ -600,6 +633,7 @@ class RealtimeHub {
     _projects.clear();
     await _notices.close();
     await _mediaNotices.close();
+    await _accessNotices.close();
     await _drawings.close();
     await _updateRequests.close();
     await _updateStatuses.close();

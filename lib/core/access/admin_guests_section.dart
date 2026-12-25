@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../cloud/cloud_usage_service.dart' show formatBytes;
+import '../sync/realtime_hub.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -79,6 +82,7 @@ class _AccountCard extends ConsumerWidget {
     if (service == null) return;
     try {
       await action(service);
+      unawaited(ref.read(realtimeHubProvider)?.announceAccess());
       ref.invalidate(adminAccountsProvider);
       if (context.mounted) AppSnackBar.show(context, done);
     } catch (e) {
@@ -274,6 +278,7 @@ class _MaintenanceCardState extends ConsumerState<_MaintenanceCard> {
         maintenance: maintenance,
         message: _message.text,
       );
+      unawaited(ref.read(realtimeHubProvider)?.announceAccess());
       ref.invalidate(adminAppStateProvider);
       if (mounted) {
         AppSnackBar.show(

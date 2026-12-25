@@ -8,8 +8,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../cloud/cloud_providers.dart';
 import '../cloud/cloud_runtime_config.dart';
 import '../cloud/supabase_config.dart';
+import '../sync/realtime_hub.dart';
 import '../utils/error_log.dart';
 import 'access_blocked_screen.dart';
+import 'access_cover.dart';
 import 'app_access.dart';
 import 'app_access_service.dart';
 import 'app_invite.dart';
@@ -20,7 +22,8 @@ import 'app_invite_service.dart';
 bool get accessControlEnforced => SupabaseConfig.isConfigured;
 
 /// Deja pasar a la app solo con el acceso abierto. Comprueba al abrir, al
-/// volver a primer plano, cada hora y al cambiar la sesión. Nunca borra nada
+/// volver a primer plano, cada minuto, al cambiar la sesión y cuando el
+/// administrador avisa de un cambio. Nunca borra nada
 /// del equipo: con el acceso cerrado, la app simplemente no se abre.
 class AppAccessGate extends ConsumerStatefulWidget {
   const AppAccessGate({super.key, required this.child});
@@ -37,7 +40,9 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
   AccessCheck? _check;
   bool _checking = false;
   bool _again = false;
-  Timer? _hourly;
+  Timer? _ticker;
+  Timer? _noticed;
+  StreamSubscription<void>? _notices;
   StreamSubscription<AuthState>? _authSub;
   int? _localBuild;
 
@@ -46,7 +51,15 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
     super.initState();
     if (!accessControlEnforced) return;
     WidgetsBinding.instance.addObserver(this);
-    _hourly = Timer.periodic(const Duration(hours: 1), (_) => _evaluate());
+    _ticker = Timer.periodic(const Duration(minutes: 1), (_) => _evaluate());
+    ref.listenManual(realtimeHubProvider, fireImmediately: true, (_, hub) {
+      _notices?.cancel();
+      _notices = hub?.accessNotices.listen((_) {
+        // Varios avisos seguidos son una sola comprobación.
+        _noticed?.cancel();
+        _noticed = Timer(const Duration(milliseconds: 500), _evaluate);
+      });
+    });
     _listenAuth();
     _evaluate();
   }
@@ -54,7 +67,9 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _hourly?.cancel();
+    _ticker?.cancel();
+    _noticed?.cancel();
+    _notices?.cancel();
     _authSub?.cancel();
     super.dispose();
   }
@@ -214,26 +229,28 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
     if (verdict == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (verdict == AccessVerdict.open) {
-      final check = _check;
-      if (check != null && check.overQuota) {
-        return Column(
-          children: [
-            QuotaExceededBanner(check: check),
-            Expanded(child: widget.child),
-          ],
-        );
-      }
-      return widget.child;
-    }
-    return AccessBlockedScreen(
-      verdict: verdict,
-      check: _check,
-      checking: _checking,
-      onRetry: _evaluate,
-      onSignIn: _signIn,
-      onSignOut: _signOut,
-      onRedeem: _redeemCode,
+    final check = _check;
+    return AccessCover(
+      blocked: verdict != AccessVerdict.open,
+      // Quien cierra su sesión lo hace desde Ajustes, que se cierra solo.
+      overOpenScreens: verdict != AccessVerdict.needsSignIn,
+      cover: (_) => AccessBlockedScreen(
+        verdict: verdict,
+        check: _check,
+        checking: _checking,
+        onRetry: _evaluate,
+        onSignIn: _signIn,
+        onSignOut: _signOut,
+        onRedeem: _redeemCode,
+      ),
+      child: check != null && check.overQuota
+          ? Column(
+              children: [
+                QuotaExceededBanner(check: check),
+                Expanded(child: widget.child),
+              ],
+            )
+          : widget.child,
     );
   }
 }

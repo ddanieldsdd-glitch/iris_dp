@@ -2,7 +2,9 @@ import 'dart:isolate';
 
 import '../database/app_database.dart';
 import '../cloud/cloud_session.dart';
+import '../cloud/project_role.dart';
 import 'content_sync_base_store.dart';
+import 'member_roles.dart';
 import 'project_content_bundle.dart';
 import 'project_content_sync_service.dart';
 import 'sync_merge_store.dart';
@@ -11,17 +13,69 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Construye un [SyncPlan] comparando local vs nube sin aplicar cambios.
 class SyncPlanBuilder {
+  /// Con qué clave viaja en la fila del proyecto el papel de esta cuenta. No
+  /// es una columna: la pone este equipo.
+  static const memberRoleKey = 'iris_member_role';
+
+  /// Lo que guarda `AuthScreen` como espacio de una cuenta de dirección.
+  static const directorWorkspace = 'director';
+
   final AppDatabase _db;
   final SupabaseClient _client;
 
   SyncPlanBuilder(this._db, this._client);
 
-  Future<SyncPlan> build(String workspaceId) async {
-    final rows = await _client
-        .from('cloud_projects')
-        .select()
-        .eq('workspace_id', workspaceId)
-        .order('sort_order');
+  /// Lo que se pide a la nube: lo del espacio propio y lo compartido con esta
+  /// cuenta. No basta con lo que la nube deje leer: la del administrador lee
+  /// los proyectos de todos. Nulo: no hay nada que pedir.
+  static String? projectsFilter(String workspaceId, Iterable<String> shared) {
+    // Las cuentas de dirección no tienen espacio propio.
+    final own = workspaceId == directorWorkspace
+        ? null
+        : 'workspace_id.eq.$workspaceId';
+    final parts = [?own, if (shared.isNotEmpty) 'id.in.(${shared.join(',')})'];
+    return parts.isEmpty ? null : parts.join(',');
+  }
+
+  /// [userId]: la cuenta con sesión, si no es la del cliente (pruebas).
+  Future<SyncPlan> build(String workspaceId, {String? userId}) async {
+    final user = userId ?? _client.auth.currentUser?.id;
+    // Si esto falla se corta la pasada: sin la lista, un proyecto compartido
+    // parecería borrado de la nube.
+    final roles = user == null
+        ? const <String, String?>{}
+        : await fetchMemberRoles(_client, user);
+    final filter = projectsFilter(workspaceId, roles.keys);
+    final rows = filter == null
+        ? const <Map<String, dynamic>>[]
+        : [
+            for (final row
+                in await _client
+                    .from('cloud_projects')
+                    .select()
+                    .or(filter)
+                    .order('sort_order'))
+              {
+                ...row,
+                if (row['workspace_id'] != workspaceId)
+                  memberRoleKey: roles[row['id']],
+              },
+          ];
+
+    // En lo suyo manda siempre el dueño, aunque se invitara a sí mismo.
+    final own = {
+      for (final row in rows)
+        if (row['workspace_id'] == workspaceId) row['id'],
+    };
+    await fillMyRolesFromMembers(_db, {
+      for (final MapEntry(:key, :value) in roles.entries)
+        if (!own.contains(key)) key: ?value,
+    });
+    for (final p in await _db.select(_db.projects).get()) {
+      if (p.memberRole != null && own.contains(p.cloudId)) {
+        await _db.setProjectMemberRole(p.id, null);
+      }
+    }
 
     final tombstones = await CloudSessionStore.tombstonedCloudProjectIds();
     final locals = await _db.select(_db.projects).get();
@@ -47,7 +101,7 @@ class SyncPlanBuilder {
       }
     }
 
-    for (final row in rows as List) {
+    for (final row in rows) {
       final cloudId = row['id'] as String;
       cloudIds.add(cloudId);
 
@@ -166,7 +220,70 @@ class SyncPlanBuilder {
 
     await _appendContentItems(items, locals, tombstones);
 
-    return SyncPlan(items: items);
+    return SyncPlan(items: _followCloud(items, locals));
+  }
+
+  /// Cuándo se devolvió cada proyecto a la versión de la nube.
+  static final _restored = Expando<Map<String, DateTime>>();
+  static const _restoreEvery = Duration(minutes: 10);
+
+  /// En un proyecto que solo se consulta manda siempre la nube: rechazaría
+  /// la subida, y lo cambiado aquí dejaría una versión vieja a la vista. La
+  /// descarga guarda antes una copia de la base.
+  List<SyncPlanItem> _followCloud(
+    List<SyncPlanItem> items,
+    List<Project> locals,
+  ) {
+    final readOnly = {
+      for (final p in locals)
+        if (ProjectRole.isReadOnly(p.memberRole)) p.id,
+    };
+    if (readOnly.isEmpty) return items;
+    return [
+      for (final item in items)
+        if (!readOnly.contains(item.localProjectId))
+          item
+        else
+          ?_fromCloud(item),
+    ];
+  }
+
+  SyncPlanItem? _fromCloud(SyncPlanItem item) {
+    final action = switch (item.action) {
+      SyncPlanAction.updateCloudFromLocal ||
+      SyncPlanAction.conflict => SyncPlanAction.updateLocalFromCloud,
+      SyncPlanAction.pushContentLocal || SyncPlanAction.contentConflict =>
+        // Sin copia en la nube no hay nada que bajar ni permiso para subir.
+        item.cloudContentSummary == null
+            ? null
+            : SyncPlanAction.pullContentCloud,
+      _ => item.action,
+    };
+    if (action == null) return null;
+    if (action == item.action) return item;
+    // Si algo de este equipo volviera a cambiar solo, sin esto se bajaría lo
+    // mismo cada minuto.
+    if (item.action == SyncPlanAction.pushContentLocal) {
+      final once = '${item.cloudId}:${item.cloudContentHash}';
+      final seen = _restored[_db] ??= {};
+      final last = seen[once];
+      final now = DateTime.now();
+      if (last != null && now.difference(last) < _restoreEvery) return null;
+      seen[once] = now;
+    }
+    return SyncPlanItem(
+      action: action,
+      title: item.title,
+      description: 'Solo consulta: se queda la versión de la nube',
+      localProjectId: item.localProjectId,
+      cloudId: item.cloudId,
+      localProject: item.localProject,
+      cloudRow: item.cloudRow,
+      diffs: item.diffs,
+      localContentSummary: item.localContentSummary,
+      cloudContentSummary: item.cloudContentSummary,
+      cloudContentHash: item.cloudContentHash,
+    );
   }
 
   /// Proyectos ya comparados entero con la nube en esta sesión, por huella.

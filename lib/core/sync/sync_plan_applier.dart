@@ -5,7 +5,9 @@ import '../database/app_database.dart';
 import '../cloud/cloud_session.dart';
 import 'project_content_sync_service.dart';
 import 'project_content_bundle.dart' show bundleIntOr;
+import 'member_roles.dart';
 import 'sync_plan.dart';
+import 'sync_plan_builder.dart';
 import '../utils/error_log.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -214,6 +216,11 @@ class SyncPlanApplier {
   ) async {
     final localId = await _db.into(_db.projects).insert(_companionFromRow(row));
     final cloudId = row['id'] as String;
+    // Antes que el contenido: hasta saberlo, un eléctrico vería el proyecto
+    // como si pudiera editarlo.
+    if (row[SyncPlanBuilder.memberRoleKey] case final String role) {
+      await fillMyRolesFromMembers(_db, {cloudId: role});
+    }
     final sync = ProjectContentSyncService(_db, _client);
     final pulled = await sync.download(localId, cloudId);
     return (pushed: 0, pulled: pulled ? 1 : 0, deleted: 0);
