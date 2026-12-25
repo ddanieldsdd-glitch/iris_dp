@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../../core/cloud/cloud_runtime_config.dart';
 import '../../core/cloud/project_role.dart';
 import '../../core/database/app_database.dart';
 import '../../core/theme/app_colors.dart';
@@ -27,6 +28,8 @@ class ProjectPosterCard extends StatefulWidget {
   final ValueChanged<ProjectCardSize> onSetSize;
   final VoidCallback onEdit;
   final VoidCallback onDuplicate;
+
+  /// Eliminarlo o, si te invitaron a él, salir.
   final VoidCallback onDelete;
 
   const ProjectPosterCard({
@@ -51,6 +54,9 @@ class ProjectPosterCard extends StatefulWidget {
 
 class _ProjectPosterCardState extends State<ProjectPosterCard> {
   bool _hover = false;
+
+  /// Es de otra persona: se sale de él, no se elimina.
+  bool get _invited => widget.project.memberRole != null;
 
   /// El aspecto de la tarjeta (color, tamaño, datos) es de cada aparato; lo
   /// demás es del proyecto y quien solo consulta no lo cambia.
@@ -273,7 +279,7 @@ class _ProjectPosterCardState extends State<ProjectPosterCard> {
       if (v == 'activity') openProjectActivity(context, widget.project);
       if (v == 'edit') widget.onEdit();
       if (v == 'duplicate') widget.onDuplicate();
-      if (v == 'delete') widget.onDelete();
+      if (v == 'delete' || v == 'leave') widget.onDelete();
     },
     itemBuilder: (_) => [
       if (!_readOnly)
@@ -310,8 +316,7 @@ class _ProjectPosterCardState extends State<ProjectPosterCard> {
           'Equipo e invitaciones',
           palette.textSecondary,
         ),
-      if (canManageProjectTeam(widget.project) ||
-          widget.project.mirrorCloudId != null)
+      if (CloudRuntimeConfig.isActive || widget.project.mirrorCloudId != null)
         _item('activity', Icons.history, 'Actividad', palette.textSecondary),
       if (!_readOnly) ...[
         _item('edit', Icons.edit_outlined, 'Editar', palette.textSecondary),
@@ -321,9 +326,12 @@ class _ProjectPosterCardState extends State<ProjectPosterCard> {
           'Duplicar',
           palette.textSecondary,
         ),
-        _item('delete', Icons.delete_outline, 'Eliminar', palette.error),
       ] else
         const PopupMenuItem(enabled: false, child: Text('Solo consulta')),
+      if (_invited)
+        _item('leave', Icons.logout, 'Salir del proyecto', palette.error)
+      else if (!_readOnly)
+        _item('delete', Icons.delete_outline, 'Eliminar', palette.error),
     ],
   );
 
@@ -338,7 +346,12 @@ class _ProjectPosterCardState extends State<ProjectPosterCard> {
       children: [
         Icon(icon, color: color, size: 16),
         const SizedBox(width: 8),
-        Text(label, style: TextStyle(color: value == 'delete' ? color : null)),
+        Text(
+          label,
+          style: TextStyle(
+            color: value == 'delete' || value == 'leave' ? color : null,
+          ),
+        ),
       ],
     ),
   );

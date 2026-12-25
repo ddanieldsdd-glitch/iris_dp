@@ -6,6 +6,7 @@ import '../database/app_database.dart';
 import '../cloud/cloud_session.dart';
 import '../cloud/project_role.dart';
 import '../utils/error_log.dart';
+import 'member_roles.dart';
 
 /// Push/pull de proyectos entre Drift (cache) y Supabase.
 class ProjectSyncService {
@@ -204,7 +205,30 @@ class ProjectSyncService {
         .write(ProjectsCompanion(syncUpdatedAt: Value(DateTime.now())));
   }
 
+  /// Salir de un proyecto al que te invitaron: se quita solo tu sitio en el
+  /// equipo y, cuando la nube lo confirma, la copia de este aparato. Sin
+  /// conexión no se hace nada: el proyecto volvería a bajar.
+  Future<void> leaveProject(Project project, {String? userId}) async {
+    final user = userId ?? _client.auth.currentUser?.id;
+    final cloudId = project.cloudId;
+    if (user == null || cloudId == null || project.memberRole == null) {
+      throw StateError('No estás invitado a este proyecto.');
+    }
+    await _client
+        .from('project_members')
+        .delete()
+        .eq('project_id', cloudId)
+        .eq('user_id', user);
+    if ((await fetchMemberRoles(_client, user)).containsKey(cloudId)) {
+      throw StateError('La nube no ha dejado salir del proyecto.');
+    }
+    await _db.deleteProjectFully(project.id);
+  }
+
   Future<void> deleteProject(Project project) async {
+    if (project.memberRole != null) {
+      throw StateError('Solo puede eliminarlo el dueño del proyecto.');
+    }
     if (project.cloudId != null) {
       try {
         await _client

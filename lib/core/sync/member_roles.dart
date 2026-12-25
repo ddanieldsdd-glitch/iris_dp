@@ -29,6 +29,7 @@ Future<void> fillMyRolesFromMembers(
     'dp': 'dp',
     'gaffer': 'gaffer',
     'first_ac': 'first_ac',
+    'camera_assistant': 'first_ac',
     'best_boy': 'gaffer',
     'electrician': 'gaffer',
   };

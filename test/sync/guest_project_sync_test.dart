@@ -9,6 +9,7 @@ import 'package:iris_dp/core/database/app_database.dart';
 import 'package:iris_dp/core/sync/content_sync_base_store.dart';
 import 'package:iris_dp/core/sync/project_content_bundle.dart';
 import 'package:iris_dp/core/sync/project_content_sync_service.dart';
+import 'package:iris_dp/core/sync/project_sync_service.dart';
 import 'package:iris_dp/core/sync/sync_plan.dart';
 import 'package:iris_dp/core/sync/sync_plan_applier.dart';
 import 'package:iris_dp/core/sync/sync_plan_builder.dart';
@@ -146,6 +147,74 @@ void main() {
     );
     await SyncPlanBuilder(db, c).build(_ws, userId: 'yo');
     expect((await db.select(db.projects).get()).single.memberRole, isNull);
+  });
+
+  group('salir del proyecto', () {
+    SupabaseClient cloud({required bool lets, bool offline = false}) {
+      var member = true;
+      return SupabaseClient(
+        'http://127.0.0.1:9',
+        'clave',
+        httpClient: MockClient((request) async {
+          requests.add(request);
+          if (offline) throw http.ClientException('sin red');
+          expect(request.url.path, endsWith('/project_members'));
+          if (request.method == 'DELETE') {
+            expect(request.url.queryParameters['project_id'], 'eq.$_shared');
+            expect(request.url.queryParameters['user_id'], 'eq.yo');
+            if (lets) member = false;
+          }
+          return http.Response(
+            jsonEncode([
+              if (member) {'project_id': _shared, 'role': 'gaffer'},
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }),
+      );
+    }
+
+    Future<Project> mine(String? role) async {
+      final id = await localProject('gaffer');
+      if (role == null) await db.setProjectMemberRole(id, null);
+      return (await db.select(db.projects).get()).single;
+    }
+
+    test('quita mi sitio y la copia de aquí, no el proyecto', () async {
+      final p = await mine('gaffer');
+      await ProjectSyncService(
+        db,
+        cloud(lets: true),
+      ).leaveProject(p, userId: 'yo');
+      expect(await db.select(db.projects).get(), isEmpty);
+      expect(requests.where((r) => r.method == 'DELETE'), hasLength(1));
+    });
+
+    test('si la nube no deja, o no hay red, aquí no se borra nada', () async {
+      final p = await mine('gaffer');
+      for (final c in [cloud(lets: false), cloud(lets: true, offline: true)]) {
+        await expectLater(
+          ProjectSyncService(db, c).leaveProject(p, userId: 'yo'),
+          throwsA(anything),
+        );
+      }
+      expect(await db.select(db.projects).get(), hasLength(1));
+    });
+
+    test('ni se elimina lo ajeno ni se sale de lo propio', () async {
+      final guest = await mine('gaffer');
+      final service = ProjectSyncService(db, cloud(lets: true));
+      await expectLater(service.deleteProject(guest), throwsStateError);
+      await db.setProjectMemberRole(guest.id, null);
+      final own = (await db.select(db.projects).get()).single;
+      await expectLater(
+        service.leaveProject(own, userId: 'yo'),
+        throwsStateError,
+      );
+      expect(requests, isEmpty);
+    });
   });
 
   group('lo cambiado aquí', () {

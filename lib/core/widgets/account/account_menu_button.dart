@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../access/redeem_invite_dialog.dart';
 import '../../cloud/cloud_providers.dart';
 import '../../cloud/profile_providers.dart';
 import '../../cloud/user_profile.dart';
+import '../../sync/sync_engine.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
+import '../app_snackbar.dart';
+import '../../utils/error_log.dart';
 import 'edit_profile_dialog.dart';
 import 'user_avatar.dart';
 
@@ -73,6 +77,8 @@ class AccountMenuButton extends ConsumerWidget {
               current,
               pickImage: pickImage,
             );
+          case _AccountAction.invite:
+            await _redeem(context, ref);
           case _AccountAction.signOut:
             await _confirmSignOut(context, ref);
         }
@@ -120,6 +126,13 @@ class AccountMenuButton extends ConsumerWidget {
           child: _MenuRow(icon: Icons.edit_outlined, label: 'Editar perfil'),
         ),
         const PopupMenuItem(
+          value: _AccountAction.invite,
+          child: _MenuRow(
+            icon: Icons.key_outlined,
+            label: 'Usar un código de invitación',
+          ),
+        ),
+        const PopupMenuItem(
           value: _AccountAction.signOut,
           child: _MenuRow(icon: Icons.logout, label: 'Cerrar sesión'),
         ),
@@ -134,6 +147,19 @@ class AccountMenuButton extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _redeem(BuildContext context, WidgetRef ref) async {
+    final engine = ref.read(syncEngineProvider);
+    final result = await RedeemInviteDialog.show(context, ref);
+    if (result == null) return;
+    if (context.mounted) AppSnackBar.show(context, redemptionText(result));
+    // El proyecto baja ya, sin esperar a la pasada de cada minuto.
+    try {
+      await engine.syncSilently();
+    } catch (e, st) {
+      await ErrorLog.recordUnlessOffline(e, st, context: 'Tras una invitación');
+    }
   }
 
   Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {
@@ -161,7 +187,7 @@ class AccountMenuButton extends ConsumerWidget {
   }
 }
 
-enum _AccountAction { edit, signOut }
+enum _AccountAction { edit, invite, signOut }
 
 class _MenuRow extends StatelessWidget {
   const _MenuRow({required this.icon, required this.label});
@@ -176,7 +202,7 @@ class _MenuRow extends StatelessWidget {
       children: [
         Icon(icon, size: 18, color: palette.textSecondary),
         const SizedBox(width: 10),
-        Text(label, style: AppTypography.bodyMedium(palette)),
+        Flexible(child: Text(label, style: AppTypography.bodyMedium(palette))),
       ],
     );
   }

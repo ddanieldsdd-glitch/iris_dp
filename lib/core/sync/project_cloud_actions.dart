@@ -7,6 +7,7 @@ import '../cloud/cloud_session.dart';
 import '../cloud/cloud_runtime_config.dart';
 import '../database/app_database.dart';
 import '../database/database_provider.dart';
+import '../database/local_database_backup.dart';
 import '../sync/project_sync_service.dart';
 
 /// Operaciones de proyecto vinculadas a Supabase (crear / editar / eliminar).
@@ -34,6 +35,20 @@ abstract final class ProjectCloudActions {
       await CloudSessionStore.tombstoneCloudProject(project.cloudId!);
     }
     await db.deleteProjectFully(project.id);
+  }
+
+  /// Salir de un proyecto de otra persona (necesita conexión).
+  static Future<void> leaveProject(WidgetRef ref, Project project) async {
+    final sync = _service(ref);
+    if (sync == null || !CloudRuntimeConfig.isActive) {
+      throw StateError('Hace falta conexión para salir del proyecto.');
+    }
+    // Copia antes de borrar nada de este aparato.
+    await LocalDatabaseBackup.create(
+      ref.read(databaseProvider),
+      label: 'antes-de-salir',
+    );
+    await sync.leaveProject(project);
   }
 
   static Future<int> createProject(

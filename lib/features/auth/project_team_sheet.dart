@@ -16,9 +16,12 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_snackbar.dart';
 
 /// Se puede invitar a este proyecto desde este equipo: hay nube y el
-/// proyecto es propio (no una copia de consulta del de otra cuenta).
+/// proyecto es propio: ni una copia de consulta del de otra cuenta ni uno al
+/// que te invitaron (en la nube solo invita el dueño).
 bool canManageProjectTeam(Project project) =>
-    CloudRuntimeConfig.isActive && project.mirrorCloudId == null;
+    CloudRuntimeConfig.isActive &&
+    project.mirrorCloudId == null &&
+    project.memberRole == null;
 
 /// Abre «Equipo del proyecto». Mira el proyecto en la base por si se acaba
 /// de subir; si aún no está en la nube, lo explica.
@@ -86,7 +89,9 @@ class ProjectTeamSheet extends ConsumerStatefulWidget {
 
 class _ProjectTeamSheetState extends ConsumerState<ProjectTeamSheet> {
   final _emailCtrl = TextEditingController();
-  var _role = ProjectRole.director;
+
+  /// Sin puesto de partida: se elige siempre a propósito.
+  ProjectRole? _role;
   var _busy = false;
   List<ProjectTeamEntry>? _team;
   List<AppInvite> _links = const [];
@@ -172,6 +177,11 @@ class _ProjectTeamSheetState extends ConsumerState<ProjectTeamSheet> {
       AppSnackBar.showError(context, 'Escribe un correo válido');
       return;
     }
+    final role = _role;
+    if (role == null) {
+      AppSnackBar.showError(context, 'Elige el puesto de esa persona');
+      return;
+    }
     final invites = _invites;
     if (invites == null) return;
     setState(() => _busy = true);
@@ -179,7 +189,7 @@ class _ProjectTeamSheetState extends ConsumerState<ProjectTeamSheet> {
     try {
       created = await invites.create(
         projectCloudId: widget.projectCloudId,
-        role: _role,
+        role: role,
         email: email.isEmpty ? null : email,
       );
     } on InviteLinksUnavailable {
@@ -196,7 +206,7 @@ class _ProjectTeamSheetState extends ConsumerState<ProjectTeamSheet> {
           await _service?.invite(
             projectCloudId: widget.projectCloudId,
             email: email,
-            role: _role,
+            role: role,
           );
           if (mounted) {
             AppSnackBar.show(
@@ -355,7 +365,7 @@ class _ProjectTeamSheetState extends ConsumerState<ProjectTeamSheet> {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Todos los papeles editan todo salvo «Solo consulta». Después '
+              '${_role == null ? '' : '${_role!.summary} '}Después '
               'podrás mandarla por Correo, WhatsApp o Mensajes: el enlace lleva '
               'a la descarga de IRIS para su ordenador.',
               style: AppTypography.caption(palette),
@@ -450,7 +460,7 @@ class _RolePicker extends StatelessWidget {
       isExpanded: true,
       isDense: dense,
       decoration: InputDecoration(
-        labelText: dense ? null : 'Papel',
+        labelText: dense ? null : 'Puesto',
         isDense: dense,
       ),
       items: [

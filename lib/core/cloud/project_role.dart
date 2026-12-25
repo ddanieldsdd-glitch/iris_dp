@@ -19,6 +19,15 @@ enum ProjectRole {
   final String code;
   final String label;
 
+  /// Qué puede hacer, dicho a quien invita.
+  String get summary => switch (this) {
+    bestBoy || electrician =>
+      'Solo ve la luz: jornadas, plantas, hojas de luz y material. No cambia '
+          'nada.',
+    viewer => 'Ve el proyecto entero. Lo que cambie no llega a los demás.',
+    _ => 'Ve el proyecto entero y puede cambiarlo todo.',
+  };
+
   bool get canEdit => this != viewer && !isLightCrew;
 
   /// Eléctricos: entran a la vista de consulta de luz (LZ.3).
