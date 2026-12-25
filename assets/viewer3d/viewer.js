@@ -3890,12 +3890,13 @@ if ( irisWet.x > 0.0 ) {
     const g = out.getContext('2d', { willReadFrequently: quality });
     let rt = null;
     if (coc > 0) {
-      rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
+      // Lo que mide el trozo de lienzo donde va: un píxel, un píxel.
+      rt = new THREE.WebGLRenderTarget(Math.floor(bw * pr), Math.floor(bh * pr), { type: THREE.HalfFloatType, samples: 4 });
       rt.depthTexture = new THREE.DepthTexture(rt.width, rt.height);
     }
     function pass() {
       if (rt) {
-        withContact(c, aoBox.set(0, 0, W, H), bw, bh, 'still', () => {
+        withContact(c, aoBox.set(0, 0, rt.width, rt.height), bw, bh, 'still', () => {
           renderer.setRenderTarget(rt);
           renderer.clear();
           renderer.render(scene, c);
@@ -3959,7 +3960,7 @@ if ( irisWet.x > 0.0 ) {
       g.fillRect(-W / 2 * sx, -H / 2, W * sx, H);
       g.restore();
     }
-    if (rt) rt.dispose();
+    if (rt) dropImage(rt);
     hide.forEach((o) => (o.visible = true));
     return JSON.stringify({ png: out.toDataURL('image/png').split(',')[1], w: out.width, h: out.height });
   }
@@ -5283,52 +5284,45 @@ void main() {
   const fx = { rt: null, scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
   fx.mat = new THREE.ShaderMaterial({
     uniforms: {
-      tColor: { value: null }, tDepth: { value: null }, texel: { value: new THREE.Vector2() },
-      near: { value: 0.05 }, far: { value: 2000 }, gray: { value: GRAY },
+      tShown: { value: null }, tHalf: { value: null }, stage: { value: 0 }, texel: { value: new THREE.Vector2() }, gray: { value: GRAY },
       falseColor: { value: false }, dof: { value: false },
       focus: { value: 3 }, cocScale: { value: 0 }, maxR: { value: 14 },
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
-      #include <packing>
-      uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 texel;
-      uniform float near, far, gray, focus, cocScale, maxR;
+      uniform highp sampler2D tShown, tHalf; uniform vec2 texel; uniform int stage;
+      uniform float gray, focus, cocScale, maxR;
       uniform bool falseColor, dof;
       varying vec2 vUv;
-      float viewZ(vec2 uv) {
-        return -perspectiveDepthToViewZ(texture2D(tDepth, uv).x, near, far);
-      }
       float cocAt(float z) {
         return clamp(cocScale * abs(z - focus) / max(z, 1e-3), 0.0, maxR);
-      }
-      // Un píxel sin cuentas raras: lo que se sale del medio float (una
-      // bombilla, un cono sumado) no puede volverse negro al mezclarse.
-      vec3 clean(vec3 c) {
-        if (!(c.r == c.r) || !(c.g == c.g) || !(c.b == c.b)) return vec3(0.0);
-        return clamp(c, 0.0, 6.0e4);
-      }
-      // Lo que se ve en pantalla de un píxel: con su curva y su exposición,
-      // igual que sin desenfoque. El desenfoque mezcla esto, así la
-      // exposición no cambia al encenderlo (UI.13).
-      vec3 shown(vec3 c) {
-        c = clean(c);
-        #if defined( TONE_MAPPING )
-        c = toneMapping(c);
-        #endif
-        return clamp(c, 0.0, 1.0);
-      }
-      vec3 look(vec2 uv) {
-        vec3 c = texture2D(tColor, uv).rgb;
-        return falseColor ? clean(c) : shown(c);
       }
       // Ruido por píxel para girar el patrón: sin anillos.
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
-        vec3 c = look(vUv);
+        vec4 own = texture2D(tShown, vUv);
+        vec3 c = own.rgb;
         if (dof) {
-          float zc = viewZ(vUv);
+          float zc = own.a;
           float r0 = cocAt(zc);
-          if (r0 > 0.5) {
+          if (stage == 2) {
+            // Lo borroso viene a media resolución: de los cuatro vecinos
+            // cuentan los que están a la misma distancia, y así el fondo no
+            // se tiñe de quien está delante.
+            if (r0 > 0.5) {
+              ivec2 top = textureSize(tHalf, 0) - 1;
+              vec2 at = vUv * vec2(top + 1) - 0.5, f = fract(at);
+              vec3 sum = vec3(0.0); float ws = 0.0;
+              for (int i = 0; i < 4; i++) {
+                ivec2 o = ivec2(i & 1, i >> 1);
+                vec4 s = texelFetch(tHalf, clamp(ivec2(floor(at)) + o, ivec2(0), top), 0);
+                float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y) + 1e-3;
+                w *= max(1e-3, 1.0 - abs(s.a - zc) / (0.1 * zc + 0.02));
+                sum += s.rgb * w; ws += w;
+              }
+              c = mix(c, sum / ws, smoothstep(0.5, 2.0, r0));
+            }
+          } else if (r0 > 0.5) {
             // Disco de diafragma, muestreado en espiral (64 puntos). Lo de
             // detrás solo entra si también está desenfocado hasta aquí;
             // lo de delante, si su propio disco llega.
@@ -5339,15 +5333,16 @@ void main() {
               float r = sqrt((fi + 0.5) / 64.0) * r0;
               float a = fi * 2.39996 + spin;
               vec2 uv = vUv + vec2(cos(a), sin(a)) * r * texel;
-              float zs = viewZ(uv);
-              float rs = cocAt(zs);
-              float reach = zs < zc ? rs : min(rs, r0);
+              vec4 s = texture2D(tShown, uv);
+              float rs = cocAt(s.a);
+              float reach = s.a < zc ? rs : min(rs, r0);
               float w = smoothstep(r - 1.5, r + 0.5, reach);
-              sum += look(uv) * w; ws += w;
+              sum += s.rgb * w; ws += w;
             }
             c = sum / ws;
           }
         }
+        if (stage == 1) { gl_FragColor = vec4(c, own.a); return; }
         if (falseColor) {
           float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
           float s = log2(max(y, 1e-6) / gray);
@@ -5370,8 +5365,40 @@ void main() {
     depthTest: false,
     depthWrite: false,
   });
-  fx.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fx.mat));
+  // Antes, cada píxel como se ve en pantalla (con su curva y su exposición:
+  // así la exposición no cambia al encender el desenfoque, UI.13) y a qué
+  // distancia está. El desenfoque mira 64 vecinos por píxel: la curva se
+  // calcula una vez y no 64.
+  fx.shown = new THREE.ShaderMaterial({
+    uniforms: { tColor: { value: null }, tDepth: { value: null }, near: { value: 0.05 }, far: { value: 2000 }, toneMappingExposure: { value: 1 } },
+    defines: { CURVE: 'vec3' },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+      #include <packing>
+      #include <tonemapping_pars_fragment>
+      uniform highp sampler2D tColor; uniform highp sampler2D tDepth; uniform float near, far;
+      varying vec2 vUv;
+      void main() {
+        vec3 c = texture2D(tColor, vUv).rgb;
+        // Un píxel sin cuentas raras: lo que se sale del medio float (una
+        // bombilla, un cono sumado) no puede volverse negro al mezclarse.
+        c = c.r == c.r && c.g == c.g && c.b == c.b ? clamp(c, 0.0, 6.0e4) : vec3(0.0);
+        #ifndef RAW
+          c = clamp(CURVE(c), 0.0, 1.0);
+        #endif
+        gl_FragColor = vec4(c, -perspectiveDepthToViewZ(texture2D(tDepth, vUv).x, near, far));
+      }`,
+    depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
+  });
+  fx.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fx.mat);
+  fx.scene.add(fx.quad);
 
+  function dropImage(rt) {
+    rt.depthTexture.dispose();
+    if (rt.shown) rt.shown.dispose();
+    if (rt.half) rt.half.dispose();
+    rt.dispose();
+  }
   function fxTarget(w, h) {
     const pr = renderer.getPixelRatio();
     const W = Math.max(1, Math.floor(w * pr)), H = Math.max(1, Math.floor(h * pr));
@@ -5381,7 +5408,7 @@ void main() {
     fx.other = fx.rt;
     fx.rt = other;
     if (fx.rt && fx.rt.width === W && fx.rt.height === H) return;
-    if (fx.rt) { fx.rt.depthTexture.dispose(); fx.rt.dispose(); }
+    if (fx.rt) dropImage(fx.rt);
     fx.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
     fx.rt.depthTexture = new THREE.DepthTexture(W, H);
   }
@@ -5404,19 +5431,48 @@ void main() {
 
   // El paso de imagen: lo pintado en [rt] con [camera], a la pantalla (o al
   // trozo de ella que marquen el viewport y el scissor).
-  function fxDraw(rt, camera, cocScale, focus, fc) {
+  // [fast]: en movimiento, el desenfoque se calcula a media resolución.
+  function fxDraw(rt, camera, cocScale, focus, fc, fast) {
+    const near = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
+    rt.shown = rt.shown || new THREE.WebGLRenderTarget(rt.width, rt.height, { type: THREE.HalfFloatType, depthBuffer: false, ...near });
+    const s = fx.shown.uniforms, curve = { [THREE.AgXToneMapping]: 'AgXToneMapping', [THREE.ACESFilmicToneMapping]: 'ACESFilmicToneMapping' }[renderer.toneMapping] || '';
+    s.tColor.value = rt.texture;
+    s.tDepth.value = rt.depthTexture;
+    s.near.value = camera.near;
+    s.far.value = camera.far;
+    s.toneMappingExposure.value = renderer.toneMappingExposure;
+    // En falso color se mira la luz, sin curva.
+    const defines = fc ? { RAW: 1 } : { CURVE: curve || 'vec3' };
+    if (JSON.stringify(defines) !== JSON.stringify(fx.shown.defines)) {
+      fx.shown.defines = defines;
+      fx.shown.needsUpdate = true;
+    }
+    const old = renderer.getRenderTarget();
+    fx.quad.material = fx.shown;
+    renderer.setRenderTarget(rt.shown);
+    renderer.render(fx.scene, fx.cam);
+    renderer.setRenderTarget(old);
+    fx.quad.material = fx.mat;
     const u = fx.mat.uniforms;
-    u.tColor.value = rt.texture;
-    u.tDepth.value = rt.depthTexture;
+    u.tShown.value = rt.shown.texture;
     u.texel.value.set(1 / rt.width, 1 / rt.height);
-    u.near.value = camera.near;
-    u.far.value = camera.far;
     u.falseColor.value = fc;
     u.dof.value = cocScale > 0;
     u.cocScale.value = cocScale;
     // Hasta un 2,5 % del alto del marco: un fondo bien desenfocado.
     u.maxR.value = Math.max(10, Math.min(48, rt.height * 0.025));
     u.focus.value = focus;
+    u.stage.value = 0;
+    if (fast && cocScale > 0) {
+      rt.half = rt.half || new THREE.WebGLRenderTarget(Math.ceil(rt.width / 2), Math.ceil(rt.height / 2), { type: THREE.HalfFloatType, depthBuffer: false, ...near });
+      u.stage.value = 1;
+      u.tHalf.value = null;
+      renderer.setRenderTarget(rt.half);
+      renderer.render(fx.scene, fx.cam);
+      renderer.setRenderTarget(old);
+      u.stage.value = 2;
+      u.tHalf.value = rt.half.texture;
+    }
     renderer.render(fx.scene, fx.cam);
   }
 
@@ -5648,7 +5704,7 @@ void main() {
       renderer.render(scene, cam);
       renderer.setRenderTarget(null);
     });
-    fxDraw(fx.rt, camP, cocScale, camView ? camView.focusM : 3, falseColor);
+    fxDraw(fx.rt, camP, cocScale, camView ? camView.focusM : 3, falseColor, wasMoving);
   }
 
   // Lo que necesita rigging.js (el montaje por pasos) del visor.
