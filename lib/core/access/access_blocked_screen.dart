@@ -161,11 +161,12 @@ class _AccessBlockedScreenState extends ConsumerState<AccessBlockedScreen> {
       ),
       AccessVerdict.maintenance => (
         icon: Icons.construction,
-        title: 'IRIS está en mantenimiento',
-        body:
-            check?.maintenanceMessage ??
-            'Vuelve a intentarlo en un rato. Tus proyectos siguen guardados '
-                'en este equipo.',
+        title: 'IRIS se está actualizando',
+        body: [
+          if (check?.maintenanceMessage case final m?) '«$m»',
+          'Lo que no se había enviado sigue guardado en este equipo. Se '
+              'abrirá solo al terminar.',
+        ].join('\n\n'),
       ),
       AccessVerdict.outdated => (
         icon: Icons.system_update_alt,

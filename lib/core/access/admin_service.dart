@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../cloud/cloud_providers.dart';
 import 'access_switch.dart' show AccessMode;
 import 'app_access.dart';
+import 'update_mode_card.dart' show UpdateModeStatus;
 
 /// Una cuenta vista por el administrador (`iris_admin_accounts`).
 class AdminAccount {
@@ -139,12 +140,24 @@ class AppStateRow {
     required this.maintenance,
     required this.minBuild,
     this.message,
+    this.updatedAt,
   });
 
   final bool maintenance;
   final String? message;
   final int minBuild;
+
+  /// Último cambio: en una actualización, cuándo empezó.
+  final DateTime? updatedAt;
 }
+
+/// Una versión publicada (`app_releases`).
+typedef PublishedRelease = ({
+  String platform,
+  String version,
+  int build,
+  DateTime? publishedAt,
+});
 
 class AdminService {
   AdminService(this._client);
@@ -170,14 +183,37 @@ class AdminService {
   Future<AppStateRow> appState() async {
     final row = await _client
         .from('app_state')
-        .select('maintenance, message, min_build')
+        .select('maintenance, message, min_build, updated_at')
         .eq('id', 1)
         .maybeSingle();
     return AppStateRow(
       maintenance: row?['maintenance'] == true,
       message: row?['message'] as String?,
       minBuild: (row?['min_build'] as num?)?.toInt() ?? 0,
+      updatedAt: DateTime.tryParse(row?['updated_at'] as String? ?? ''),
     );
+  }
+
+  /// La última versión publicada de cada sistema.
+  Future<List<PublishedRelease>> latestReleases() async {
+    final found = await Future.wait([
+      for (final platform in UpdateModeStatus.platforms.keys)
+        _client
+            .from('app_releases')
+            .select('platform, version, build_number, published_at')
+            .eq('platform', platform)
+            .order('build_number', ascending: false)
+            .limit(1),
+    ]);
+    return [
+      for (final r in found.expand((rows) => rows))
+        (
+          platform: r['platform'] as String,
+          version: r['version'] as String,
+          build: (r['build_number'] as num).toInt(),
+          publishedAt: DateTime.tryParse(r['published_at'] as String? ?? ''),
+        ),
+    ];
   }
 
   /// Abre, deja en consulta o cierra (026). Al abrir se quitan el mensaje y
@@ -230,9 +266,17 @@ final adminAccountsProvider = FutureProvider.autoDispose<List<AdminAccount>>(
   (ref) async => await ref.watch(adminServiceProvider)?.accounts() ?? const [],
 );
 
-final adminAppStateProvider = FutureProvider.autoDispose<AppStateRow?>(
-  (ref) async => ref.watch(adminServiceProvider)?.appState(),
-);
+final updateModeProvider = FutureProvider.autoDispose<UpdateModeStatus?>((
+  ref,
+) async {
+  final service = ref.watch(adminServiceProvider);
+  if (service == null) return null;
+  final (state, releases) = await (
+    service.appState(),
+    service.latestReleases(),
+  ).wait;
+  return UpdateModeStatus(state, releases);
+});
 
 final guestProjectsProvider = FutureProvider.autoDispose<List<GuestProject>>(
   (ref) async =>

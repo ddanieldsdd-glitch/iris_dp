@@ -238,6 +238,7 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
         fresh: fresh,
         localBuild: _localBuild ?? 0,
         now: DateTime.now(),
+        updatesItself: !Platform.isIOS,
       );
 
   void _set(AccessVerdict verdict, AccessCheck? check) {

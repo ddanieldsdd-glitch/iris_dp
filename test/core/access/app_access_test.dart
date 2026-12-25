@@ -62,6 +62,19 @@ void main() {
       expect(decide(check(minBuild: 50)), AccessVerdict.open);
     });
 
+    test('en iPad la versión mínima no cierra: la instala un Mac', () {
+      expect(
+        decideAccess(
+          last: check(minBuild: 51),
+          fresh: true,
+          localBuild: 50,
+          now: now,
+          updatesItself: false,
+        ),
+        AccessVerdict.open,
+      );
+    });
+
     test('sin conexión vale 7 días desde la última comprobación', () {
       final sixDays = check(checkedAt: now.subtract(const Duration(days: 6)));
       final eightDays = check(checkedAt: now.subtract(const Duration(days: 8)));
