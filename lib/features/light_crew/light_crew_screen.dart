@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/access/shared_edit_pause.dart';
+import '../../core/access/view_only_banner.dart';
 import '../../core/cloud/project_role.dart';
 import '../../core/database/app_database.dart';
 import '../../core/database/database_provider.dart';
@@ -163,6 +165,7 @@ class _LightCrewScreenState extends ConsumerState<LightCrewScreen> {
                     AppSpacing.xl,
                   ),
                   children: [
+                    const ViewOnlyBanner(),
                     _DaySummary(day: day),
                     const SizedBox(height: AppSpacing.md),
                     SegmentedButton<bool>(
@@ -180,9 +183,12 @@ class _LightCrewScreenState extends ConsumerState<LightCrewScreen> {
                         projectId: widget.projectId,
                         dayUid: day.day?.uid ?? '',
                         lines: data.materialOf(day),
-                        canMark: ProjectRole.canMarkMaterial(
-                          data.project.memberRole,
-                        ),
+                        canMark:
+                            ProjectRole.canMarkMaterial(
+                              data.project.memberRole,
+                            ) &&
+                            !(ref.watch(sharedEditPauseProvider) &&
+                                data.project.memberRole != null),
                       )
                     else if (day.schemes.isEmpty)
                       Text(

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iris_dp/core/access/access_words.dart';
 import 'package:iris_dp/core/access/app_access.dart';
 import 'package:iris_dp/core/access/app_access_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -34,7 +35,10 @@ void main() {
     });
 
     test('pendiente y cerrada no entran', () {
-      expect(decide(check(status: AccessStatus.pending)), AccessVerdict.pending);
+      expect(
+        decide(check(status: AccessStatus.pending)),
+        AccessVerdict.pending,
+      );
       expect(
         decide(check(status: AccessStatus.suspended)),
         AccessVerdict.suspended,
@@ -65,6 +69,20 @@ void main() {
       expect(decide(eightDays, fresh: false), AccessVerdict.offlineExpired);
     });
 
+    test('best boy y eléctricos, 24 horas; y la caché lo recuerda', () async {
+      SharedPreferences.setMockInitialValues({});
+      AccessCheck from(int hoursAgo) => AccessCheck.fromServer(
+        const {'status': 'active', 'role': 'guest', 'offline_hours': 24},
+        userId: 'u1',
+        checkedAt: now.subtract(Duration(hours: hoursAgo)),
+      );
+      expect(decide(from(23), fresh: false), AccessVerdict.open);
+      await AccessCheckCache.save(from(25));
+      final cached = await AccessCheckCache.load('u1');
+      expect(decide(cached, fresh: false), AccessVerdict.offlineExpired);
+      expect(offlineGraceText(cached!.offlineGrace), '24 horas');
+    });
+
     test('un reloj que va hacia atrás no alarga el margen', () {
       final future = check(checkedAt: now.add(const Duration(hours: 1)));
       expect(decide(future, fresh: false), AccessVerdict.offlineExpired);
@@ -81,6 +99,13 @@ void main() {
     test('sin ninguna comprobación no se entra', () {
       expect(decide(null, fresh: false), AccessVerdict.offlineExpired);
     });
+  });
+
+  test('la hora de vuelta, dicha en palabras', () {
+    String at(DateTime d) => reopenText(d, now: now);
+    expect(at(DateTime(2026, 11, 11, 18)), 'hoy a las 18:00');
+    expect(at(DateTime(2026, 11, 12, 7, 5)), 'mañana a las 7:05');
+    expect(at(DateTime(2026, 11, 13, 1)), 'el 13 de noviembre a la 1:00');
   });
 
   group('AccessCheck', () {

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/access/view_only_banner.dart';
 import '../../core/database/app_database.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/theme/app_colors.dart';
@@ -272,6 +273,8 @@ class _ProjectHubScreenState extends ConsumerState<ProjectHubScreen> {
                     'Maestro → Set → Plano: guion, localizaciones, plantas y guion técnico.',
                     style: AppTypography.bodyMedium(palette),
                   ),
+                  if (widget.project.memberRole != null)
+                    const ViewOnlyBanner(),
                   if (ProjectRole.isReadOnly(widget.project.memberRole)) ...[
                     const SizedBox(height: AppSpacing.md),
                     AppCard(

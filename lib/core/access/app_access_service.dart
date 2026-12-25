@@ -33,6 +33,18 @@ class AppAccessService {
     }
   }
 
+  /// Apunta con qué versión se entra (026). Da igual si no se puede.
+  Future<void> reportSeen(String version, String platform) async {
+    try {
+      await _client.rpc<void>(
+        'iris_app_seen',
+        params: {'p_version': version, 'p_platform': platform},
+      );
+    } catch (_) {
+      // Sin la 026 o sin red: solo falta ese dato en la ficha.
+    }
+  }
+
   static bool isMissingFunction(PostgrestException e) =>
       e.code == 'PGRST202' || e.code == '42883';
 }

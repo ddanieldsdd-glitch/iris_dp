@@ -33,6 +33,9 @@ class AccessCheck {
     this.usedBytes,
     this.plan,
     this.planExpiresAt,
+    this.viewOnly = false,
+    this.reopenAt,
+    this.offlineGrace = kAccessOfflineGrace,
   });
 
   final String userId;
@@ -55,6 +58,15 @@ class AccessCheck {
 
   /// Hasta cuándo dura el plan. Nulo: no caduca.
   final DateTime? planExpiresAt;
+
+  /// De los proyectos de otros solo consulta, de momento (026).
+  final bool viewOnly;
+
+  /// Cuándo se levanta el cierre o la consulta. Nulo: cuando se abra a mano.
+  final DateTime? reopenAt;
+
+  /// Cuánto vale esta comprobación sin conexión.
+  final Duration offlineGrace;
 
   bool get overQuota {
     final limit = storageLimitBytes;
@@ -93,6 +105,12 @@ class AccessCheck {
       planExpiresAt: DateTime.tryParse(
         json['plan_expires_at'] as String? ?? '',
       ),
+      viewOnly: json['view_only'] == true,
+      reopenAt: DateTime.tryParse(json['reopen_at'] as String? ?? ''),
+      offlineGrace: switch (asInt(json['offline_hours'])) {
+        final h? when h > 0 => Duration(hours: h),
+        _ => kAccessOfflineGrace,
+      },
     );
   }
 
@@ -109,6 +127,9 @@ class AccessCheck {
     'used_bytes': usedBytes,
     'plan': plan,
     'plan_expires_at': planExpiresAt?.toIso8601String(),
+    'view_only': viewOnly,
+    'reopen_at': reopenAt?.toIso8601String(),
+    'offline_hours': offlineGrace.inHours,
   };
 
   static AccessCheck? fromCache(Map<String, dynamic> json) {
@@ -146,7 +167,8 @@ enum AccessVerdict {
   offlineExpired,
 }
 
-/// Días que vale la última comprobación buena sin conexión.
+/// Lo que vale la última comprobación buena sin conexión, si la nube no dice
+/// otra cosa (026: 24 horas para best boy y eléctricos).
 const kAccessOfflineGrace = Duration(days: 7);
 
 /// Decide si se entra. [fresh] es si [last] acaba de llegar del servidor.
@@ -156,7 +178,6 @@ AccessVerdict decideAccess({
   required bool fresh,
   required int localBuild,
   required DateTime now,
-  Duration grace = kAccessOfflineGrace,
 }) {
   if (last == null) return AccessVerdict.offlineExpired;
   switch (last.status) {
@@ -175,7 +196,8 @@ AccessVerdict decideAccess({
   if (!fresh) {
     final age = now.difference(last.checkedAt);
     // Un reloj que va hacia atrás no alarga el margen.
-    if (age.isNegative || age > grace) return AccessVerdict.offlineExpired;
+    if (age.isNegative || age > last.offlineGrace)
+      return AccessVerdict.offlineExpired;
   }
   return AccessVerdict.open;
 }

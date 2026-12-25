@@ -1,5 +1,6 @@
 import 'dart:isolate';
 
+import '../access/shared_edit_pause.dart';
 import '../database/app_database.dart';
 import '../cloud/cloud_session.dart';
 import '../cloud/project_role.dart';
@@ -238,15 +239,31 @@ class SyncPlanBuilder {
       for (final p in locals)
         if (ProjectRole.isReadOnly(p.memberRole)) p.id,
     };
-    if (readOnly.isEmpty) return items;
+    // En pausa (026) sigue bajando lo nuevo, pero lo de aquí ni sube ni se
+    // pisa: espera a que se abra.
+    final paused = {
+      for (final p in locals)
+        if (SharedEditPause.appliesTo(p.memberRole) && !readOnly.contains(p.id))
+          p.id,
+    };
+    if (readOnly.isEmpty && paused.isEmpty) return items;
     return [
       for (final item in items)
-        if (!readOnly.contains(item.localProjectId))
+        if (paused.contains(item.localProjectId))
+          ?_uploads.contains(item.action) ? null : item
+        else if (!readOnly.contains(item.localProjectId))
           item
         else
           ?_fromCloud(item),
     ];
   }
+
+  static const _uploads = {
+    SyncPlanAction.updateCloudFromLocal,
+    SyncPlanAction.conflict,
+    SyncPlanAction.pushContentLocal,
+    SyncPlanAction.contentConflict,
+  };
 
   SyncPlanItem? _fromCloud(SyncPlanItem item) {
     final action = switch (item.action) {

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/access/access_switch.dart';
+import '../../core/access/app_access_service.dart';
 import '../../core/access/app_invite.dart';
 import '../../core/access/app_invite_service.dart';
 import '../../core/access/invite_share_sheet.dart';
@@ -276,7 +278,14 @@ class _ProjectTeamSheetState extends ConsumerState<ProjectTeamSheet> {
       : null;
 
   Future<void> _edit(ProjectTeamEntry entry) async {
-    final change = await TeamEntryDialog.show(context, entry);
+    final userId = entry.userId;
+    final change = await TeamEntryDialog.show(
+      context,
+      entry,
+      onAccess: userId != null && ref.read(isAppAdminProvider)
+          ? () => AccessSwitchDialog.show(context, userId)
+          : null,
+    );
     if (!mounted) return;
     switch (change) {
       case null:

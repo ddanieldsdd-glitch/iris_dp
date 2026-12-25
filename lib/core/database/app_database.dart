@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../access/shared_edit_pause.dart';
 import '../cloud/project_role.dart';
 import 'database_journal.dart';
 import 'local_database_backup.dart';
@@ -1295,7 +1296,8 @@ class AppDatabase extends _$AppDatabase {
     );
     final project = await getProject(projectId);
     if (project != null &&
-        ProjectRole.isReadOnly(project.memberRole) &&
+        (ProjectRole.isReadOnly(project.memberRole) ||
+            SharedEditPause.appliesTo(project.memberRole)) &&
         Zone.current[_applyingCloudKey] != true &&
         !_readOnlyEdits.isClosed) {
       _readOnlyEdits.add(project);

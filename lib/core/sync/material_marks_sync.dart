@@ -150,10 +150,13 @@ class MaterialMarksSync {
       try {
         await _push(cloud, projectId, cloudId);
       } on PostgrestException catch (e) {
-        if (!e.message.contains('IRIS_MATERIAL_FORBIDDEN')) rethrow;
-        // Ya no puede marcar aquí (cambió de puesto): lo suyo no va a subir
-        // nunca, y vuelve a verse lo que hay en la nube.
-        await _dropPending(projectId);
+        // En pausa (026): lo pendiente se guarda para cuando se abra.
+        if (!e.message.contains('IRIS_ACCESS_PAUSED')) {
+          if (!e.message.contains('IRIS_MATERIAL_FORBIDDEN')) rethrow;
+          // Ya no puede marcar aquí (cambió de puesto): lo suyo no va a
+          // subir nunca, y vuelve a verse lo que hay en la nube.
+          await _dropPending(projectId);
+        }
       }
       await _apply(
         project,

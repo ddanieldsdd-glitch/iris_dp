@@ -113,16 +113,20 @@ class UpdateEntry extends TeamEntryChange {
 
 /// Puesto y permiso de una persona. No cambia nada hasta «Guardar».
 class TeamEntryDialog extends StatefulWidget {
-  const TeamEntryDialog({super.key, required this.entry});
+  const TeamEntryDialog({super.key, required this.entry, this.onAccess});
 
   final ProjectTeamEntry entry;
 
+  /// Abre el interruptor de acceso de esa persona (solo el administrador).
+  final VoidCallback? onAccess;
+
   static Future<TeamEntryChange?> show(
     BuildContext context,
-    ProjectTeamEntry entry,
-  ) => showDialog<TeamEntryChange>(
+    ProjectTeamEntry entry, {
+    VoidCallback? onAccess,
+  }) => showDialog<TeamEntryChange>(
     context: context,
-    builder: (_) => TeamEntryDialog(entry: entry),
+    builder: (_) => TeamEntryDialog(entry: entry, onAccess: onAccess),
   );
 
   @override
@@ -142,15 +146,29 @@ class _TeamEntryDialogState extends State<TeamEntryDialog> {
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
-          child: ProjectRolePicker(
-            role: role,
-            access: _access,
-            onRole: (r) => setState(() {
-              if (r == _role) return;
-              _role = r;
-              _access = null;
-            }),
-            onAccess: (a) => setState(() => _access = a),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ProjectRolePicker(
+                role: role,
+                access: _access,
+                onRole: (r) => setState(() {
+                  if (r == _role) return;
+                  _role = r;
+                  _access = null;
+                }),
+                onAccess: (a) => setState(() => _access = a),
+              ),
+              if (widget.onAccess case final open?) ...[
+                const SizedBox(height: AppSpacing.md),
+                OutlinedButton.icon(
+                  onPressed: open,
+                  icon: const Icon(Icons.lock_outline),
+                  label: const Text('Abrir o cerrar su acceso'),
+                ),
+              ],
+            ],
           ),
         ),
       ),

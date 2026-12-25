@@ -129,8 +129,11 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
     _readOnlyNoticeAt = now;
     AppSnackBar.show(
       context,
-      'Solo puedes ver «${project.name}»: este cambio no llega al equipo y '
-      'se deshará al sincronizar.',
+      ProjectRole.isReadOnly(project.memberRole)
+          ? 'Solo puedes ver «${project.name}»: este cambio no llega al '
+                'equipo y se deshará al sincronizar.'
+          : 'Ahora solo puedes consultar «${project.name}»: este cambio se '
+                'guarda aquí y llegará al equipo cuando se abra.',
       duration: const Duration(seconds: 6),
       isError: true,
     );
