@@ -9,6 +9,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../widgets/app_snackbar.dart';
+import 'access_switch.dart';
 import 'admin_invites_section.dart';
 import 'admin_service.dart';
 import 'app_access.dart';
@@ -90,22 +91,6 @@ class _AccountCard extends ConsumerWidget {
     }
   }
 
-  Future<void> _editMessage(BuildContext context, WidgetRef ref) async {
-    final text = await _askText(
-      context,
-      title: 'Mensaje para ${account.label}',
-      hint: 'Lo verá si su acceso está cerrado o pendiente.',
-      initial: account.message ?? '',
-    );
-    if (text == null || !context.mounted) return;
-    await _act(
-      context,
-      ref,
-      (s) => s.setMessage(account.userId, text),
-      'Mensaje guardado.',
-    );
-  }
-
   Future<void> _editLimit(BuildContext context, WidgetRef ref) async {
     final current = account.storageLimitBytes;
     final text = await _askText(
@@ -129,8 +114,10 @@ class _AccountCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
     final a = account;
+    final summary = accountSummary(a, now: DateTime.now());
     final (statusLabel, statusColor) = switch (a.status) {
-      AccessStatus.active => ('Activa', palette.success),
+      AccessStatus.active when a.viewOnly => ('Consulta', palette.warning),
+      AccessStatus.active => ('Abierta', palette.success),
       AccessStatus.pending => ('Pendiente', palette.warning),
       AccessStatus.suspended => ('Cerrada', palette.error),
       AccessStatus.expired => ('Caducada', palette.warning),
@@ -168,6 +155,8 @@ class _AccountCard extends ConsumerWidget {
             ),
             if (a.displayName.isNotEmpty)
               Text(a.email, style: AppTypography.caption(palette)),
+            if (summary.isNotEmpty)
+              Text(summary, style: AppTypography.caption(palette)),
             const SizedBox(height: AppSpacing.xs),
             Text(
               usage,
@@ -175,64 +164,15 @@ class _AccountCard extends ConsumerWidget {
                 palette,
               ).copyWith(color: palette.textSecondary),
             ),
-            if (a.message != null) ...[
-              const SizedBox(height: AppSpacing.xs),
-              Text('«${a.message}»', style: AppTypography.caption(palette)),
-            ],
             if (!a.isAdmin) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  if (a.status != AccessStatus.active)
-                    FilledButton.tonal(
-                      onPressed: () => _act(
-                        context,
-                        ref,
-                        (s) => s.setStatus(a.userId, AccessStatus.active),
-                        a.status == AccessStatus.pending
-                            ? 'Cuenta aprobada.'
-                            : 'Acceso abierto de nuevo.',
-                      ),
-                      child: Text(
-                        a.status == AccessStatus.pending
-                            ? 'Aprobar'
-                            : 'Reabrir acceso',
-                      ),
-                    ),
-                  if (a.status == AccessStatus.active)
-                    OutlinedButton(
-                      onPressed: () async {
-                        final ok = await _confirm(
-                          context,
-                          '¿Cerrar el acceso de ${a.label}?',
-                          'La app dejará de abrirse en su equipo en cuanto '
-                              'compruebe el acceso (al abrirla, al volver a '
-                              'ella o en una hora). Sus proyectos no se '
-                              'borran y puedes reabrirlo cuando quieras.',
-                        );
-                        if (ok && context.mounted) {
-                          await _act(
-                            context,
-                            ref,
-                            (s) =>
-                                s.setStatus(a.userId, AccessStatus.suspended),
-                            'Acceso cerrado.',
-                          );
-                        }
-                      },
-                      child: const Text('Cerrar acceso'),
-                    ),
-                  TextButton(
-                    onPressed: () => _editMessage(context, ref),
-                    child: const Text('Mensaje'),
-                  ),
-                  TextButton(
-                    onPressed: () => _editLimit(context, ref),
-                    child: const Text('Tope de espacio'),
-                  ),
-                ],
+              const SizedBox(height: AppSpacing.md),
+              AccessSwitch(account: a),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => _editLimit(context, ref),
+                  child: const Text('Tope de espacio'),
+                ),
               ),
             ],
           ],

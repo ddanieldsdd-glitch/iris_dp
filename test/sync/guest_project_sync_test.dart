@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:iris_dp/core/access/shared_edit_pause.dart';
 import 'package:iris_dp/core/cloud/project_role.dart';
 import 'package:iris_dp/core/database/app_database.dart';
 import 'package:iris_dp/core/sync/content_sync_base_store.dart';
@@ -39,7 +40,10 @@ void main() {
     db = AppDatabase.forTesting(NativeDatabase.memory());
     requests = [];
   });
-  tearDown(() => db.close());
+  tearDown(() {
+    SharedEditPause.active.value = false;
+    return db.close();
+  });
 
   Map<String, dynamic> row({String workspace = _dpWs, String name = 'Kiosco'}) {
     return {
@@ -280,6 +284,61 @@ void main() {
 
       final again = await SyncPlanBuilder(db, c).build(_ws, userId: 'yo');
       expect(again.items, isEmpty);
+    });
+
+    test(
+      'en pausa, lo del gaffer ni sube ni se pierde; al abrir, sube',
+      () async {
+        final (id, c) = await edited('gaffer');
+        final warned = <Project>[];
+        db.readOnlyEdits.listen(warned.add);
+        SharedEditPause.active.value = true;
+        await db.touchProjectContent(id);
+        await pumpEventQueue();
+        expect(warned, hasLength(1));
+
+        final plan = await SyncPlanBuilder(db, c).build(_ws, userId: 'yo');
+        expect(plan.items, isEmpty);
+        await CloudSyncQueueService(db, c).processPending();
+        expect(requests.where((r) => r.method != 'GET'), isEmpty);
+        expect(
+          (await db.select(db.cloudSyncQueue).get()).single.processed,
+          isFalse,
+        );
+        expect(await db.select(db.scenes).get(), hasLength(2));
+
+        SharedEditPause.active.value = false;
+        final after = await SyncPlanBuilder(db, c).build(_ws, userId: 'yo');
+        expect(after.items.single.action, SyncPlanAction.pushContentLocal);
+      },
+    );
+
+    test('en pausa sigue bajando lo nuevo del equipo', () async {
+      final id = await localProject('gaffer');
+      await db.into(db.scenes).insert(_scene(id, 1));
+      final before = await ProjectContentBundle.export(db, id);
+      final was = ProjectContentBundle.hashBundle(before);
+      await db.into(db.scenes).insert(_scene(id, 2));
+      final next = await ProjectContentBundle.export(db, id);
+      await (db.delete(db.scenes)..where((s) => s.number.equals(2))).go();
+      await ContentSyncBaseStore.save(
+        db,
+        id,
+        ContentSyncBase(localHash: was, cloudHash: was),
+      );
+      SharedEditPause.active.value = true;
+      final c = client(
+        role: 'gaffer',
+        snapshot: {
+          'project_id': _shared,
+          'content_hash': ProjectContentBundle.hashBundle(next),
+          'content': next,
+          'scene_count': 2,
+          'shot_count': 0,
+        },
+      );
+      final plan = await SyncPlanBuilder(db, c).build(_ws, userId: 'yo');
+      expect(plan.items.single.action, SyncPlanAction.pullContentCloud);
     });
 
     test('la cola no intenta subir lo del best boy', () async {

@@ -13,6 +13,7 @@ import '../theme/app_typography.dart';
 import '../update/app_update_providers.dart';
 import '../update/update_actions_row.dart';
 import '../widgets/app_button.dart';
+import 'access_words.dart';
 import 'app_access.dart';
 import 'guest_welcome_store.dart';
 
@@ -146,11 +147,17 @@ class _AccessBlockedScreenState extends ConsumerState<AccessBlockedScreen> {
       ),
       AccessVerdict.suspended => (
         icon: Icons.lock_outline,
-        title: 'El acceso a IRIS está cerrado',
-        body:
-            check?.message ??
-            'El administrador ha cerrado el acceso de esta cuenta. Tus '
-                'proyectos siguen guardados en este equipo.',
+        title: 'Acceso cerrado',
+        body: [
+          if (check?.message case final m?)
+            '«$m»'
+          else
+            'El administrador ha cerrado el acceso de esta cuenta.',
+          if (check?.reopenAt case final at?)
+            'Vuelve a abrir ${reopenText(at, now: DateTime.now())}, con '
+                'conexión.',
+          'Tus datos siguen guardados en este equipo.',
+        ].join('\n\n'),
       ),
       AccessVerdict.maintenance => (
         icon: Icons.construction,
@@ -172,7 +179,8 @@ class _AccessBlockedScreenState extends ConsumerState<AccessBlockedScreen> {
         title: 'Conéctate a internet',
         body:
             'IRIS necesita comprobar tu acceso. Sin conexión funciona '
-            '${kAccessOfflineGrace.inDays} días desde la última comprobación.',
+            '${offlineGraceText(check?.offlineGrace ?? kAccessOfflineGrace)} '
+            'desde la última comprobación.',
       ),
       AccessVerdict.open => (icon: Icons.check, title: '', body: ''),
     };

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../access/shared_edit_pause.dart';
 import '../utils/error_log.dart';
 import '../cloud/project_role.dart';
 import '../database/app_database.dart';
@@ -446,6 +447,11 @@ class CloudSyncQueueService {
         // En un proyecto que solo se consulta no se sube nada: la próxima
         // pasada deja aquí lo de la nube.
         final project = await _db.getProject(localId);
+        // En pausa (026) se queda en la cola hasta que se abra.
+        if (SharedEditPause.appliesTo(project?.memberRole) &&
+            !ProjectRole.isReadOnly(project?.memberRole)) {
+          continue;
+        }
         if (ProjectRole.isReadOnly(project?.memberRole)) {
           await (_db.update(_db.cloudSyncQueue)
                 ..where((q) => q.id.equals(item.id)))

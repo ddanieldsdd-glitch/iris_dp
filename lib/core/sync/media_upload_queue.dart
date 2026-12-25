@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 
+import '../access/shared_edit_pause.dart';
 import '../cloud/cloud_session.dart';
 import '../cloud/cloudinary_config.dart';
 import '../cloud/project_role.dart';
@@ -276,9 +277,21 @@ class MediaUploadQueue {
       }
 
       while (true) {
+        // En pausa (026), las de proyectos de otros esperan en la cola.
+        final paused = SharedEditPause.active.value
+            ? await (_db.selectOnly(_db.projects)
+                    ..addColumns([_db.projects.id])
+                    ..where(_db.projects.memberRole.isNotNull()))
+                  .map((r) => r.read(_db.projects.id)!)
+                  .get()
+            : const <int>[];
         final pending =
             await (_db.select(_db.pendingMediaUploads)
-                  ..where((t) => t.status.equals('pending'))
+                  ..where(
+                    (t) =>
+                        t.status.equals('pending') &
+                        t.projectId.isNotIn(paused),
+                  )
                   ..orderBy([
                     (t) => OrderingTerm.desc(t.priority),
                     (t) => OrderingTerm.asc(t.sortOrder),
@@ -450,7 +463,10 @@ class MediaUploadQueue {
     final cloudId = project.cloudId;
     if (cloudId == null) return 0;
     // La nube no admite imágenes de quien solo consulta.
-    if (ProjectRole.isReadOnly(project.memberRole)) return 0;
+    if (ProjectRole.isReadOnly(project.memberRole) ||
+        SharedEditPause.appliesTo(project.memberRole)) {
+      return 0;
+    }
 
     final workspaceId = await CloudSessionStore.workspaceId();
     if (workspaceId == null) return 0;

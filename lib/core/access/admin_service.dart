@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../cloud/cloud_providers.dart';
+import 'access_switch.dart' show AccessMode;
 import 'app_access.dart';
 
 /// Una cuenta vista por el administrador (`iris_admin_accounts`).
@@ -20,6 +21,12 @@ class AdminAccount {
     this.storageLimitBytes,
     this.createdAt,
     this.lastSignInAt,
+    this.viewOnly = false,
+    this.reopenAt,
+    this.lastSeenAt,
+    this.appVersion,
+    this.appPlatform,
+    this.projectRoles = const [],
   });
 
   final String userId;
@@ -31,6 +38,15 @@ class AdminAccount {
   final int? storageLimitBytes;
   final DateTime? createdAt;
   final DateTime? lastSignInAt;
+
+  /// Lo que trae la 026: consulta, hora de vuelta, última conexión, con qué
+  /// entra y los puestos que tiene en los proyectos.
+  final bool viewOnly;
+  final DateTime? reopenAt;
+  final DateTime? lastSeenAt;
+  final String? appVersion;
+  final String? appPlatform;
+  final List<String> projectRoles;
   final int projectCount;
   final int contentBytes;
   final int historyBytes;
@@ -59,6 +75,14 @@ class AdminAccount {
           : asInt(j['storage_limit_bytes']),
       createdAt: DateTime.tryParse(j['created_at'] as String? ?? ''),
       lastSignInAt: DateTime.tryParse(j['last_sign_in_at'] as String? ?? ''),
+      viewOnly: j['view_only'] == true,
+      reopenAt: DateTime.tryParse(j['reopen_at'] as String? ?? ''),
+      lastSeenAt: DateTime.tryParse(j['last_seen_at'] as String? ?? ''),
+      appVersion: j['app_version'] as String?,
+      appPlatform: j['app_platform'] as String?,
+      projectRoles: [
+        for (final r in j['project_roles'] as List? ?? const []) r as String,
+      ],
       projectCount: asInt(j['project_count']),
       contentBytes: asInt(j['content_bytes']),
       historyBytes: asInt(j['history_bytes']),
@@ -156,15 +180,21 @@ class AdminService {
     );
   }
 
-  Future<void> setStatus(String userId, AccessStatus status) => _client.rpc(
-    'iris_admin_set_access',
-    params: {'p_user': userId, 'p_status': status.name},
-  );
-
-  /// Texto vacío borra el mensaje.
-  Future<void> setMessage(String userId, String message) => _client.rpc(
-    'iris_admin_set_access',
-    params: {'p_user': userId, 'p_message': message},
+  /// Abre, deja en consulta o cierra (026). Al abrir se quitan el mensaje y
+  /// la hora de vuelta.
+  Future<void> setGate(
+    String userId,
+    AccessMode mode, {
+    String? message,
+    DateTime? reopenAt,
+  }) => _client.rpc(
+    'iris_admin_set_gate',
+    params: {
+      'p_user': userId,
+      'p_mode': mode.name,
+      'p_message': message,
+      'p_reopen_at': reopenAt?.toUtc().toIso8601String(),
+    },
   );
 
   /// Nulo quita el tope.

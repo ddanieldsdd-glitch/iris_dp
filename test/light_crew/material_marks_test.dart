@@ -30,6 +30,9 @@ class _Session implements MaterialCloud {
   final String me;
   bool offline = false;
   bool forbidden = false;
+
+  /// En solo consulta o con el acceso cerrado (026).
+  bool paused = false;
   Future<void> Function()? duringPush;
 
   @override
@@ -39,6 +42,9 @@ class _Session implements MaterialCloud {
     List<Map<String, dynamic>> issues,
   ) async {
     if (offline) throw TimeoutException('sin red');
+    if (paused) {
+      throw const PostgrestException(message: 'IRIS_ACCESS_PAUSED');
+    }
     if (forbidden) {
       throw const PostgrestException(message: 'IRIS_MATERIAL_FORBIDDEN');
     }
@@ -196,6 +202,35 @@ void main() {
     await ana.sync.sync(ana.project);
     expect((await only(ana.db)).count, 4);
   });
+
+  test(
+    'en pausa lo marcado espera, se ve lo de los demás y luego sube',
+    () async {
+      final boss = await device('Leo', null);
+      await boss.db.setMaterialMark(
+        projectId: boss.project,
+        dayUid: 'd1',
+        itemKey: 'luz:hmi',
+        itemName: 'HMI',
+        step: MaterialStep.loaded,
+        count: 3,
+        now: t,
+      );
+      await boss.sync.sync(boss.project);
+      final ana = await device('Ana', 'best_boy');
+      await mark(ana.db, ana.project, 7, 9);
+      ana.session.paused = true;
+      expect(await ana.sync.sync(ana.project), isTrue);
+      final here = await ana.db.select(ana.db.materialMarks).get();
+      expect(
+        {for (final m in here) m.itemKey: (m.count, m.pending)},
+        {'luz:astera': (7, true), 'luz:hmi': (3, false)},
+      );
+      ana.session.paused = false;
+      await ana.sync.sync(ana.project);
+      expect(cloud.marks['d1|luz:astera|loaded']?['count'], 7);
+    },
+  );
 
   test('un problema avisa una vez, con su foto, y se resuelve', () async {
     final ana = await device('Ana', 'best_boy');

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +18,8 @@ import 'app_access_service.dart';
 import 'app_invite.dart';
 import 'app_invite_service.dart';
 import 'guest_welcome_store.dart';
+import 'shared_edit_pause.dart';
+import 'view_only_banner.dart';
 
 /// Las compilaciones que traen la nube de IRIS (las que se reparten) piden
 /// sesión y permiso del administrador. Las de desarrollo, sin claves, no.
@@ -46,6 +49,8 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
   StreamSubscription<void>? _notices;
   StreamSubscription<AuthState>? _authSub;
   int? _localBuild;
+  String _localVersion = '';
+  DateTime? _reportedAt;
 
   /// Se está usando un código: hasta apuntar a qué proyecto da paso no se
   /// abre la app, que si no empezaría por el recorrido de siempre.
@@ -118,8 +123,11 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
   }
 
   Future<void> _evaluateOnce() async {
-    _localBuild ??=
-        int.tryParse((await PackageInfo.fromPlatform()).buildNumber) ?? 0;
+    if (_localBuild == null) {
+      final info = await PackageInfo.fromPlatform();
+      _localBuild = int.tryParse(info.buildNumber) ?? 0;
+      _localVersion = info.version;
+    }
     final client = _onIrisCloud ? ref.read(supabaseClientProvider) : null;
     final user = client?.auth.currentUser;
     if (client == null || user == null) {
@@ -141,6 +149,7 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
         check = await AppAccessService(client).fetch();
       }
       await AccessCheckCache.save(check);
+      _reportSeen(client);
       await _redeeming;
       _set(_decide(check, fresh: true), check);
     } on AccessCheckUnavailable {
@@ -150,6 +159,19 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
       await ErrorLog.recordUnlessOffline(e, st, context: 'Comprobar el acceso');
       _set(_decide(cached, fresh: false), cached);
     }
+  }
+
+  /// Cada 5 minutos como mucho: la comprobación va cada minuto.
+  void _reportSeen(SupabaseClient client) {
+    final now = DateTime.now();
+    final last = _reportedAt;
+    if (last != null && now.difference(last).inMinutes < 5) return;
+    _reportedAt = now;
+    unawaited(
+      AppAccessService(
+        client,
+      ).reportSeen(_localVersion, Platform.operatingSystem),
+    );
   }
 
   /// Una cuenta nueva a la que invitaron por correo entra sin código.
@@ -221,6 +243,11 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
   void _set(AccessVerdict verdict, AccessCheck? check) {
     if (!mounted) return;
     ref.read(accessCheckProvider.notifier).state = check;
+    SharedEditPause.active.value = check?.viewOnly ?? false;
+    if (verdict != AccessVerdict.open && _verdict == AccessVerdict.open) {
+      // Lo que se estaba escribiendo se guarda al salir del campo.
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
     if (verdict == _verdict && identical(check, _check)) return;
     setState(() {
       _verdict = verdict;
@@ -273,14 +300,15 @@ class _AppAccessGateState extends ConsumerState<AppAccessGate>
         onRedeem: _redeemCode,
         onUseIrisCloud: _useIrisCloud,
       ),
-      child: check != null && check.overQuota
-          ? Column(
-              children: [
-                QuotaExceededBanner(check: check),
-                Expanded(child: widget.child),
-              ],
-            )
-          : widget.child,
+      // Siempre la misma forma: poner o quitar un aviso no reinicia la app.
+      child: Column(
+        children: [
+          if (check != null && check.overQuota)
+            QuotaExceededBanner(check: check),
+          const ViewOnlyBanner(),
+          Expanded(key: const ValueKey('app'), child: widget.child),
+        ],
+      ),
     );
   }
 }
