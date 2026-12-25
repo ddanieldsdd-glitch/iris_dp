@@ -692,6 +692,7 @@ class PlanScene3d {
         }
       }
     }
+    if (scene['environment'] case {'groundMat': final String id}) used.add(id);
     final links = UnrealLibrary.instance.materialPaths;
     return {
       for (final id in used.toList()..sort())

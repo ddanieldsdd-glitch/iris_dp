@@ -46,6 +46,28 @@ void main() {
     );
   });
 
+  test('el suelo mojado se guarda y llega al 3D; seco no deja rastro', () {
+    final wet = outside.copyWith(wet: SetWet.puddles);
+    expect(SetEnvironment.fromJson(wet.toJson()), wet);
+    expect(wet, isNot(outside));
+    expect(outside.toJson().containsKey('wet'), isFalse);
+    Map scene(SetEnvironment e) => PlanScene3d.build(
+      [fresnel()],
+      metersPerUnit: mpu,
+      ambient: day,
+      environment: e,
+    );
+    expect(scene(wet)['environment']['wet'], 'puddles');
+    expect(scene(outside)['environment'].containsKey('wet'), isFalse);
+    // El suelo de fuera lleva su material, con textura; dentro no hay.
+    for (final g in SetGround.values) {
+      final out = scene(outside.copyWith(ground: g));
+      expect(out['environment']['groundMat'], g.mat);
+      expect(out['materials'][g.mat]['tex'], isNotNull, reason: g.name);
+    }
+    expect(scene(studio)['environment'].containsKey('groundMat'), isFalse);
+  });
+
   test('guardar los elementos o el entorno no borra lo otro', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);

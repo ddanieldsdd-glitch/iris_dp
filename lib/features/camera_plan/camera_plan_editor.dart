@@ -1711,6 +1711,7 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setInner) => AlertDialog(
+          scrollable: true,
           title: Text(
             'Entorno de ${_linkedSet?.locationName ?? _linkedSite?.name ?? 'la planta'}',
           ),
@@ -1742,6 +1743,21 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
                   ],
                 ),
               ],
+              const SizedBox(height: AppSpacing.md),
+              const Text('Suelo mojado (en el 3D)'),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final w in SetWet.values)
+                    ChoiceChip(
+                      label: Text(w.label),
+                      selected: next.wet == w,
+                      onSelected: (_) =>
+                          setInner(() => next = next.copyWith(wet: w)),
+                    ),
+                ],
+              ),
             ],
           ),
           actions: [

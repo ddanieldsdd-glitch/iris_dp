@@ -184,8 +184,13 @@
     THREE.ShaderChunk.fog_pars_fragment += '\n#ifdef USE_FOG\n\tvarying vec2 vIrisAir;\n\t' + AIR + '\n#endif';
     THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(FOG_MIX, 'mix( gl_FragColor.rgb, fogColor * irisAir( vIrisAir ), fogFactor )');
   }
+  // Con el suelo seco no se paga nada: ni cuentas ni la textura del reflejo,
+  // que con todas las sombras no cabría.
+  let wetNow = false;
+  THREE.MeshStandardMaterial.prototype.customProgramCacheKey = function () { return this.onBeforeCompile.toString() + wetNow; };
   THREE.Material.prototype.onBeforeCompile = function (shader) {
-    Object.assign(shader.uniforms, aoUniforms, airUniforms, giUniforms);
+    Object.assign(shader.uniforms, aoUniforms, airUniforms, giUniforms, wetUniforms);
+    if (wetNow && this.isMeshStandardMaterial) shader.fragmentShader = '#define IRIS_WETTED\n' + shader.fragmentShader;
   };
   // Los reflejos (R.2) salen de una vista de 360° tomada en el set. La luz
   // difusa ya la dan las sondas, así que de ahí solo se coge el brillo; donde
@@ -199,8 +204,78 @@
 		float irisHere = dot( irradiance, irisLum ), irisThere = dot( getIBLIrradiance( geometryNormal ), irisLum );
 		iblRadiance *= mix( 1.0, clamp( irisHere / max( irisThere, 1e-9 ), 0.0, 4.0 ), smoothstep( 0.1, 0.6, material.roughness ) )
 			* mix( 1.0 - smoothstep( 0.7, 0.95, material.roughness ), 1.0, material.metalness );
+		#ifdef IRIS_WETTED
+			if ( irisWetness > 0.0 && irisWet.w > 0.0 ) iblRadiance = mix( iblRadiance, irisFlatMirror( irisWetAt, irisWetTilt, material.roughness, dot( geometryNormal, geometryViewDir ) ), irisWetness );
+		#endif
 	#endif
 	radiance += iblRadiance;`);
+  }
+  // El suelo mojado (N.1): el agua lo oscurece y lo alisa, y en los charcos
+  // es un espejo. Lo que refleja es la escena vista desde debajo del suelo
+  // (`wetMirror`), así que salen personas, letreros y focos en su sitio. En
+  // una sala cerrada no llueve.
+  const wetUniforms = {
+    irisWet: { value: new THREE.Vector4() }, // cuánto, charcos, cota, si hay espejo
+    irisFlat: { value: null }, irisFlatAt: { value: new THREE.Matrix4() }, irisFlatPx: { value: new THREE.Vector2(1, 1) },
+  };
+  const wetReady = mirrorReady && (THREE.ShaderChunk.lights_pars_begin || '').length > 0;
+  if (wetReady) {
+    THREE.ShaderChunk.lights_pars_begin += `
+#ifdef IRIS_WETTED
+uniform vec4 irisWet;
+uniform sampler2D irisFlat;
+uniform mat4 irisFlatAt;
+uniform vec2 irisFlatPx; // píxeles por radián; alto
+float irisHash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
+float irisNoise( vec2 p ) {
+	vec2 i = floor( p ), f = p - i; f = f * f * ( 3.0 - 2.0 * f );
+	return mix( mix( irisHash( i ), irisHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( irisHash( i + vec2( 0.0, 1.0 ) ), irisHash( i + 1.0 ), f.x ), f.y );
+}
+// Una superficie rugosa vista de refilón estira el reflejo hacia la cámara:
+// a lo ancho se borra poco y a lo alto, mucho.
+vec3 irisFlatMirror( vec3 at, vec2 tilt, float roughness, float facing ) {
+	vec4 q = irisFlatAt * vec4( at, 1.0 );
+	vec2 uv = q.xy / q.w + tilt * 0.04;
+	float spread = 2.0 * roughness * roughness * irisFlatPx.x;
+	float tall = min( spread, irisFlatPx.y * 0.35 );
+	float lod = log2( max( max( spread * max( facing, 0.02 ), tall / 5.0 ), 1.0 ) );
+	vec3 sum = vec3( 0.0 );
+	float total = 0.0;
+	for ( int i = - 4; i <= 4; i ++ ) {
+		float t = float( i ) / 4.0, w = exp( - 2.0 * t * t );
+		sum += min( textureLod( irisFlat, uv + vec2( 0.0, t * tall / irisFlatPx.y ), lod ).rgb, vec3( 200.0 ) ) * w;
+		total += w;
+	}
+	return sum / total;
+}
+#endif`;
+    THREE.ShaderChunk.emissivemap_fragment += `
+#ifdef IRIS_WETTED
+float irisWetness = 0.0;
+vec3 irisWetAt = vec3( 0.0 );
+vec2 irisWetTilt = vec2( 0.0 );
+if ( irisWet.x > 0.0 ) {
+	vec3 up = normalize( ( vec4( nonPerturbedNormal, 0.0 ) * viewMatrix ).xyz );
+	irisWetAt = cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz;
+	float each = length( fwidth( irisWetAt.xz ) );
+	bool here = up.y > 0.9 && abs( irisWetAt.y - irisWet.z ) < 0.35;
+	#if NUM_LIGHT_PROBE_GRIDS > 0
+		if ( here ) { int room = irisRoomAt( irisWetAt + vec3( 0.0, 0.3, 0.0 ), up ); if ( room >= 0 && irisRoomRes[ room ].w > 0.5 ) here = false; }
+	#endif
+	if ( here ) {
+		// Los charcos se juntan donde el suelo se hunde; de lejos, su media.
+		vec2 p = irisWetAt.xz;
+		float low = irisNoise( p * 0.33 ) * 0.55 + irisNoise( p * 0.9 + 17.0 ) * 0.3 + irisNoise( p * 3.1 + 5.0 ) * 0.15;
+		float edge = irisWet.y > 0.5 ? 0.5 : 0.66;
+		float pool = mix( smoothstep( edge, edge + 0.05, low ), irisWet.y > 0.5 ? 0.45 : 0.1, smoothstep( 0.4, 2.0, each ) );
+		irisWetness = irisWet.x;
+		diffuseColor.rgb *= mix( 1.0, 0.5, irisWetness );
+		roughnessFactor = mix( roughnessFactor, mix( 0.3 + 0.12 * irisNoise( p * 1.7 + 40.0 ), 0.05, pool ), irisWetness );
+		normal = normalize( mix( normal, nonPerturbedNormal, max( 0.6, pool ) * irisWetness ) );
+		irisWetTilt = ( ( vec4( normal - nonPerturbedNormal, 0.0 ) * viewMatrix ).xyz ).xz;
+	}
+}
+#endif`;
   }
   let physicalLights = false;
   const power = (v) => (physicalLights ? v : v * Math.PI);
@@ -2978,6 +3053,7 @@
     // Con luz de verdad, el cielo calculado; y el rebote, si está puesto.
     const skyOn = physical && env !== 'studio';
     const bounce = physical && giReady && sc.bounce !== false;
+    wetNow = !!(wetReady && bounce && sc.environment && ['wet', 'puddles'].includes(sc.environment.wet));
     const horizon = skyOn ? setSky(sc, k) : new THREE.Color(0, 0, 0);
     domeOn = skyOn;
     if (skyOn) scene.background = horizon.clone();
@@ -3061,12 +3137,16 @@
       : env === 'exterior' ? ((sc.environment && sc.environment.groundRgb) || 0x4f6b35)
       : 0x8a8378;
     const floorSpan = env === 'studio' || clearView ? span + 30 : span + 1500;
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorSpan, floorSpan), new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.95 }));
+    const floorArch = !clearView && env === 'exterior' ? archMaterial(sc.environment.groundMat, false) : null;
+    const floorMat = floorArch ? worn(floorArch.clone()) : new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.95 });
+    // Las coordenadas, las del set: la textura no se mueve al crecer la planta.
+    const floorGeo = new THREE.PlaneGeometry(floorSpan, floorSpan).translate(c.x, -c.z, 0);
+    const floor = new THREE.Mesh((floorArch && boxUV(floorGeo, floorArch)) || floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     // Bajo el terreno más hondo (el fondo del mar), para no taparlo.
     // Si no hay terreno hundido, justo a cota cero, donde pisan paredes y
     // personas; lo que se dibuja a esa cota gana siempre al suelo.
-    floor.position.set(c.x, groundLow < 0 ? groundLow - 0.05 : clearView ? -0.01 : 0, c.z);
+    floor.position.set(0, groundLow < 0 ? groundLow - 0.05 : clearView ? -0.01 : 0, 0);
     floor.material.polygonOffset = true;
     floor.material.polygonOffsetFactor = 2;
     floor.material.polygonOffsetUnits = 4;
@@ -3173,13 +3253,13 @@
     // en que se eligen arriba; se pintan una vez y se guardan mientras nada
     // se mueva (shadowsDirty). Cada una gasta una textura: caben las que deja
     // el equipo (16) quitando las del material, los perfiles IES, el sol y,
-    // con rebote, las sondas, la sombra de contacto y los reflejos.
+    // con rebote, las sondas, la sombra de contacto, los reflejos y el del agua.
     const iesOn = [...chosen].filter((i) => Array.isArray(fixtures[i].ies) && fixtures[i].ies.length > 2 && (fixtures[i].beamDeg || 360) < 180).length;
     const metalMaps = Object.values(sc.materials || {}).some((d) => d && d.tex && d.tex.metalMap) || !!((sc.props || []).length || (sc.assets || []).length || (sc.scans || []).length);
     const shadowRoom = Math.min(renderer.capabilities.maxTextures, 16) - 4 - ((sc.soft || []).length ? 2 : 0) - (metalMaps ? 1 : 0);
     const maxShadows = Math.max(0, Math.min(
       navigator.maxTouchPoints > 1 && !(sc.grip || []).length ? 4 : 8,
-      shadowRoom - iesOn - (sc.sun ? 1 : 0) - (bounce ? 3 : 0)));
+      shadowRoom - iesOn - (sc.sun ? 1 : 0) - (bounce ? 3 : 0) - (wetNow ? 1 : 0)));
     const shadowed = new Set();
     let cubes = 0;
     for (const i of chosen) {
@@ -3501,7 +3581,7 @@
         spare.push((point ? 'point' : 'spot') + (cast ? '+' : '') + (map ? '*' : ''));
       });
     }
-    steadyLights(spare, JSON.stringify([fixtures.map((f) => f.id), (sc.grip || []).map((g) => g.id), (sc.walls || []).length, maxLights, clearView, bounce]));
+    steadyLights(spare, JSON.stringify([fixtures.map((f) => f.id), (sc.grip || []).map((g) => g.id), (sc.walls || []).length, maxLights, clearView, bounce, wetNow]));
 
     // Quién da sombra: todo menos los haces, el suelo, el cristal, el agua y
     // el propio cuerpo de los aparatos, que taparía su luz.
@@ -3515,6 +3595,11 @@
       });
     }
 
+    wetUniforms.irisWet.value.set(wetNow ? 1 : 0, wetNow && sc.environment.wet === 'puddles' ? 1 : 0, 0, 0);
+    // Un material hecho para el otro suelo se rehace.
+    const suit = (m) => { if (m && m.isMeshStandardMaterial && m !== gi.dots.material && (m.userData.wetted || false) !== wetNow) { m.userData.wetted = wetNow; if (m.version) m.needsUpdate = true; } };
+    scene.traverse((o) => { if (o.material) [].concat(o.material).forEach(suit); });
+    for (const m of looks) { [].concat(m.userData.looks.solid).forEach(suit); [].concat(m.userData.looks.seen).forEach(suit); }
     placeScans(sc.scans || []);
     wallsBox.makeEmpty();
     for (const m of looks) wallsBox.expandByObject(m);
@@ -3826,6 +3911,7 @@
       renderer.setScissorTest(false);
       g.drawImage(renderer.domElement, x0 * pr, y0 * pr, bw * pr, bh * pr, 0, 0, W, H);
     }
+    wetMirror(c, W, H);
     if (!quality) {
       pass();
     } else {
@@ -4848,6 +4934,7 @@ void main() {
       gi.pmrem = new THREE.PMREMGenerator(renderer);
     }
     const old = { rt: renderer.getRenderTarget(), before: scene.onBeforeRender, opaque: opaqueWalls, shadows: renderer.shadowMap.autoUpdate };
+    dryMirror();
     scene.environmentIntensity = 0;
     if (!blank) {
       setOpaque(true);
@@ -5489,9 +5576,65 @@ void main() {
     }
   }
 
+  // La escena vista desde debajo del suelo, para el reflejo del agua. A media
+  // resolución: el agua de la calle no es un espejo de baño.
+  const flat = { cam: new THREE.PerspectiveCamera(), rt: null, none: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1), plane: new THREE.Plane(), v: new THREE.Vector4() };
+  flat.none.needsUpdate = true;
+  wetUniforms.irisFlat.value = flat.none;
+  function flatTarget(w, h) {
+    const W = Math.max(2, Math.round(w / 2)), H = Math.max(2, Math.round(h / 2));
+    if (!flat.rt) flat.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    else if (flat.rt.width !== W || flat.rt.height !== H) flat.rt.setSize(W, H);
+    return flat.rt;
+  }
+  function dryMirror() {
+    wetUniforms.irisWet.value.w = 0;
+    wetUniforms.irisFlat.value = flat.none;
+  }
+  // [w]×[h]: los píxeles de la imagen que se va a pintar con [camera].
+  function wetMirror(camera, w, h) {
+    dryMirror();
+    const wet = wetUniforms.irisWet.value, y = wet.z;
+    camera.updateMatrixWorld();
+    const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+    if (!wet.x || !camera.isPerspectiveCamera || eye.y <= y + 0.02) return;
+    const rt = flatTarget(w, h), c = flat.cam;
+    const ahead = new THREE.Vector3(0, 0, -1).transformDirection(camera.matrixWorld), up = new THREE.Vector3(0, 1, 0).transformDirection(camera.matrixWorld);
+    c.position.set(eye.x, 2 * y - eye.y, eye.z);
+    c.up.set(up.x, -up.y, up.z);
+    c.lookAt(c.position.x + ahead.x, c.position.y - ahead.y, c.position.z + ahead.z);
+    c.near = camera.near;
+    c.far = camera.far;
+    c.layers.mask = camera.layers.mask;
+    c.updateMatrixWorld();
+    c.projectionMatrix.copy(camera.projectionMatrix);
+    wetUniforms.irisFlatAt.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+    wetUniforms.irisFlatPx.value.set(rt.height * camera.projectionMatrix.elements[5] / 2, rt.height);
+    // Corta por el suelo (Lengyel): lo que hay debajo no se refleja.
+    flat.plane.setComponents(0, 1, 0, -y - 0.01).applyMatrix4(c.matrixWorldInverse);
+    const e = c.projectionMatrix.elements, n = flat.plane.normal, q = flat.v;
+    q.set((Math.sign(n.x) + e[8]) / e[0], (Math.sign(n.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
+    const k = 2 / (n.x * q.x + n.y * q.y + n.z * q.z + flat.plane.constant * q.w);
+    e[2] = n.x * k; e[6] = n.y * k; e[10] = n.z * k + 1; e[14] = flat.plane.constant * k;
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    const old = renderer.getRenderTarget(), ao4 = aoUniforms.irisAoBox.value.clone();
+    aoUniforms.irisAoBox.value.set(0, 0, 0, 0);
+    try {
+      renderer.setRenderTarget(rt);
+      renderer.clear();
+      renderer.render(scene, c);
+    } finally {
+      renderer.setRenderTarget(old);
+      aoUniforms.irisAoBox.value.copy(ao4);
+    }
+    wet.w = 1;
+    wetUniforms.irisFlat.value = rt.texture;
+  }
+
   function renderScene(w, h) {
     dome.visible = domeOn && cam === camP;
     setOpaque(insideSet());
+    wetMirror(cam, w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
     const cocScale = dofScale();
     if (!falseColor && cocScale <= 0) {
       const pr = renderer.getPixelRatio();
@@ -5575,6 +5718,7 @@ void main() {
       setOpaque(opaque);
       if (blur) fxTarget(w, h);
       askMaterials(cam, blur ? fx.rt : null, inUse(cam));
+      if (wetUniforms.irisWet.value.x && !blur) askMaterials(cam, flatTarget(w, h), inUse(cam));
     }
     // Lista una vez, lista: lo que se prepare después para otra cosa no la para.
     return (warm.ok = warm.ok || allReady() || now - warm.since > 10000);
