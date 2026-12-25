@@ -79,7 +79,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('Página 1'), findsOneWidget);
+      // De entrada, cuadernos: las hojas sueltas solo al buscar.
+      expect(find.text('Página 1'), findsNothing);
       expect(find.text('Dudas · 1'), findsOneWidget);
 
       await tester.enterText(
@@ -88,6 +89,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('1 página'), findsOneWidget);
+      expect(find.text('Página 1'), findsOneWidget);
       expect(find.text('Página 2'), findsNothing);
 
       await tester.enterText(find.byKey(const ValueKey('notebook-search')), '');

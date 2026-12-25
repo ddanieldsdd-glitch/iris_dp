@@ -60,6 +60,16 @@ Daniel quiere bajar por las hojas de un cuaderno, añadirlas y editarlas sin sal
 - El dibujo sale como imagen (los pinceles no existen en PDF); el texto tecleado va además invisible en su renglón, para buscarlo y copiarlo. Lo escrito a mano no se puede buscar.
 - Una hoja cuyos trazos no han bajado sale con su imagen guardada; si no hay nada, lo dice. La pantalla avisa antes.
 
+### CC.5 En el iPad con el lápiz (2026-12-20, escrita; sin probar en un iPad real)
+
+- La mano apoyada no cuenta (`sketch_sheet_touch.dart`): con el lápiz puesto, y 0,7 s después, los toques no mueven, no deshacen ni cortan el trazo. Si la palma llegó antes que la punta, la hoja vuelve a su sitio. Opción «Mover solo con dos dedos». Vale también para el storyboard.
+- Pinceles a mano en la barra (hasta 8, los de la biblioteca del storyboard; se quitan manteniendo pulsado). Goma de trazos enteros: una pasada, un paso de deshacer. Doble toque o apretón del Pencil: goma y vuelta.
+- En los cuadernos quedan sueltos los últimos 240 trazos, o menos si pesan; los anteriores se funden en el papel y ya solo se borran con la goma normal.
+- Mantener pulsado o botón derecho: pegar imagen o texto ahí, escribir, foto, moodboard; sobre algo puesto: mover, editar, copiar, quitar. Lo pegado se arrastra con el dedo, el lápiz o el ratón, y un toque fuera devuelve el pincel.
+- El texto se escribe sobre la hoja (`sketch_sheet_text.dart`), sin ventana aparte; en el iPhone se acerca mientras tanto.
+- «Ver todas las hojas» (`notebook_overview.dart`): cuadrícula para abrir, ordenar arrastrando, duplicar y eliminar.
+- En Documentos y en la estantería, lo último son cuadernos, no hojas. Un cuaderno vacío se abre ya con su primera hoja.
+
 ### CC.4 A la vez en varios aparatos
 
 - a) Ver en vivo con el canal que ya usa el folio (`LiveDrawingSession`), con clave por hoja: cada uno en su hoja, viendo las de los demás y quién está dónde.

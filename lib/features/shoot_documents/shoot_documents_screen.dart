@@ -810,7 +810,8 @@ class _DayGlance extends ConsumerWidget {
   }
 }
 
-/// Las últimas hojas tocadas de los cuadernos, para volver a ellas.
+/// Los últimos cuadernos tocados, para volver a ellos. Cuadernos y no hojas:
+/// un bloc puede tener cuantas quiera.
 class _RecentNotes extends ConsumerWidget {
   final int projectId;
 
@@ -821,29 +822,28 @@ class _RecentNotes extends ConsumerWidget {
     final palette = context.palette;
     final data = ref.watch(notebookDataProvider(projectId)).valueOrNull;
     if (data == null || data.pages.isEmpty) return const SizedBox.shrink();
-    final pages = ([
-      ...data.pages,
-    ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt))).take(10).toList();
+    final books = recentNotebooks(data).take(8).toList();
+    if (books.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: AppSpacing.lg),
-        Text('Lo último apuntado', style: AppTypography.label(palette)),
+        Text('Últimos cuadernos', style: AppTypography.label(palette)),
         const SizedBox(height: AppSpacing.sm),
         SizedBox(
           height: 210,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            itemCount: pages.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemCount: books.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 16),
             itemBuilder: (_, i) => SizedBox(
-              width: 128,
-              child: NotebookPageCard(
-                page: pages[i],
+              width: 140,
+              child: NotebookCover.of(
+                books[i],
                 onTap: () => openNotebookPage(
                   context,
                   ref.read(databaseProvider),
-                  pages[i],
+                  lastNotebookPage(books[i]),
                 ),
               ),
             ),

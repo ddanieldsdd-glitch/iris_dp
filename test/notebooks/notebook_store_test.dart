@@ -14,6 +14,7 @@ import 'package:iris_dp/features/notebooks/notebook_models.dart';
 import 'package:iris_dp/features/notebooks/notebook_page_editor.dart';
 import 'package:iris_dp/features/notebooks/notebook_sheets.dart';
 import 'package:iris_dp/features/notebooks/notebook_store.dart';
+import 'package:iris_dp/features/notebooks/notebooks_screen.dart';
 import 'package:iris_dp/shared/annotations/annotation_boxes.dart';
 import 'package:iris_dp/shared/annotations/sketch_pad.dart';
 // ignore: depend_on_referenced_packages
@@ -142,6 +143,20 @@ void main() {
     await book.restore(b);
     expect((await store.load(project)).pages, hasLength(3));
   });
+
+  test(
+    'lo último son cuadernos, uno por bloc aunque tenga muchas hojas',
+    () async {
+      for (var i = 0; i < 3; i++) {
+        await store.createPage(project, place: site);
+      }
+      final note = await store.createPage(project, place: NotebookPlace.inbox);
+      await store.updatePage(project, note.uid, title: 'Lo más nuevo');
+      final books = recentNotebooks(await store.load(project));
+      expect(books.map((b) => b.pages.length), [1, 3]);
+      expect(lastNotebookPage(books.first).uid, note.uid);
+    },
+  );
 
   test('una página detrás de otra hereda sitio, papel y vínculos', () async {
     final a = await store.createPage(project, place: site);

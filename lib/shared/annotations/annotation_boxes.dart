@@ -34,19 +34,36 @@ abstract final class AnnotationBoxes {
   static double _fontSize(AnnotationBox box, Size size) =>
       math.max(1, box.fontSize * size.width);
 
+  /// Margen del texto dentro de su caja y letra con la que se pinta: los usa
+  /// también el campo con el que se escribe sobre la hoja.
+  static double textPad(AnnotationBox box, Size size) => _pad(box, size);
+
+  static TextStyle textStyle(AnnotationBox box, Size size) => TextStyle(
+    inherit: false,
+    textBaseline: TextBaseline.alphabetic,
+    color: Color(box.colorArgb),
+    fontSize: _fontSize(box, size),
+    height: 1.35,
+  );
+
+  /// La caja con otro texto: crece hacia abajo, con su borde de arriba quieto.
+  static AnnotationBox withText(AnnotationBox box, Size size, String text) {
+    final next = box.copyWith(text: text);
+    if (size.isEmpty) return next;
+    final grown = boxSize(next, size).height - boxSize(box, size).height;
+    final shift = _rotate(Offset(0, grown / 2), box.rotation);
+    return next.copyWith(
+      x: box.x + shift.dx / size.width,
+      y: box.y + shift.dy / size.height,
+    );
+  }
+
   static double _pad(AnnotationBox box, Size size) =>
       _fontSize(box, size) * (box.fillArgb == null ? 0.2 : 0.6);
 
   static TextPainter _layout(AnnotationBox box, Size size, double width) =>
       TextPainter(
-        text: TextSpan(
-          text: box.text,
-          style: TextStyle(
-            color: Color(box.colorArgb),
-            fontSize: _fontSize(box, size),
-            height: 1.35,
-          ),
-        ),
+        text: TextSpan(text: box.text, style: textStyle(box, size)),
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: math.max(1, width - 2 * _pad(box, size)));
 

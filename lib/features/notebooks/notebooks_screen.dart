@@ -62,10 +62,12 @@ class _NotebooksScreenState extends ConsumerState<NotebooksScreen> {
       NotebookPlace(area: NotebookArea.custom, notebookName: name),
     );
     if (!mounted) return;
-    _openBook(
-      uid,
-      NotebookPlace(area: NotebookArea.custom, notebookUid: uid),
-      name,
+    // Directo a su primera hoja.
+    await startNotebookPage(
+      context,
+      _db,
+      _projectId,
+      place: NotebookPlace(area: NotebookArea.custom, notebookUid: uid),
     );
   }
 
@@ -247,23 +249,25 @@ class _NotebooksScreenState extends ConsumerState<NotebooksScreen> {
 
   List<Widget> _recent(NotebookData data, AppPalette palette, double gutter) {
     if (data.pages.isEmpty) return const [];
-    final pages = [...data.pages]
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    // Cuadernos, no hojas sueltas: de esas puede haber cientos.
+    final books = recentNotebooks(data);
+    if (books.length < 2) return const [];
     return [
-      _title('Lo último', palette, gutter),
+      _title('Los últimos', palette, gutter),
       SliverToBoxAdapter(
         child: SizedBox(
           height: 210,
           child: ListView.separated(
             padding: EdgeInsets.symmetric(horizontal: gutter),
             scrollDirection: Axis.horizontal,
-            itemCount: pages.length.clamp(0, 12),
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemCount: books.length.clamp(0, 6),
+            separatorBuilder: (_, _) => const SizedBox(width: 16),
             itemBuilder: (_, i) => SizedBox(
-              width: 128,
-              child: NotebookPageCard(
-                page: pages[i],
-                onTap: () => openNotebookPage(context, _db, pages[i]),
+              width: 140,
+              child: NotebookCover.of(
+                books[i],
+                onTap: () =>
+                    openNotebookPage(context, _db, lastNotebookPage(books[i])),
               ),
             ),
           ),
@@ -326,24 +330,21 @@ class _NotebooksScreenState extends ConsumerState<NotebooksScreen> {
               final name = place.area == NotebookArea.site
                   ? fallback
                   : book?.name ?? fallback;
-              return _BookCover(
+              return NotebookCover(
                 key: ValueKey('book-$uid'),
                 area: place.area,
                 color: book?.color ?? place.area.color,
                 name: name,
                 pages: data.pagesOf(uid),
-                // Con hojas, se entra a escribir por la última tocada; los
-                // apartados están en su tira de hojas.
+                // Se entra a escribir por la última hoja tocada, o por la
+                // primera si está sin empezar; los apartados, desde dentro.
                 onTap: () {
                   final pages = data.pagesOf(uid);
-                  if (pages.isEmpty) return _openBook(uid, place, name);
-                  openNotebookPage(
-                    context,
-                    _db,
-                    pages.reduce(
-                      (a, b) => a.updatedAt.compareTo(b.updatedAt) >= 0 ? a : b,
-                    ),
-                  );
+                  if (pages.isEmpty) {
+                    startNotebookPage(context, _db, _projectId, place: place);
+                  } else {
+                    openNotebookPage(context, _db, _lastOf(pages));
+                  }
                 },
                 onLongPress: () => _openBook(uid, place, name),
               );
@@ -362,33 +363,58 @@ const _pageGrid = SliverGridDelegateWithMaxCrossAxisExtent(
   mainAxisExtent: 270,
 );
 
+NotebookPageRow _lastOf(List<NotebookPageRow> pages) =>
+    pages.reduce((a, b) => a.updatedAt.compareTo(b.updatedAt) >= 0 ? a : b);
+
+/// Un cuaderno con sus hojas.
+typedef NotebookWithPages = ({NotebookRow book, List<NotebookPageRow> pages});
+
+/// La hoja por la que se entra: la última tocada.
+NotebookPageRow lastNotebookPage(NotebookWithPages book) => _lastOf(book.pages);
+
+/// Los cuadernos con algo escrito, el último tocado primero.
+List<NotebookWithPages> recentNotebooks(NotebookData data) {
+  final books = <NotebookWithPages>[
+    for (final book in data.notebooks)
+      if (data.pagesOf(book.uid) case final pages when pages.isNotEmpty)
+        (book: book, pages: pages),
+  ];
+  return books..sort(
+    (a, b) =>
+        lastNotebookPage(b).updatedAt.compareTo(lastNotebookPage(a).updatedAt),
+  );
+}
+
 /// La portada de un cuaderno: su lomo de color y su última página.
-class _BookCover extends StatelessWidget {
+class NotebookCover extends StatelessWidget {
   final NotebookArea area;
   final Color color;
   final String name;
   final List<NotebookPageRow> pages;
   final VoidCallback onTap;
-  final VoidCallback onLongPress;
+  final VoidCallback? onLongPress;
 
-  const _BookCover({
+  const NotebookCover({
     super.key,
     required this.area,
     required this.color,
     required this.name,
     required this.pages,
     required this.onTap,
-    required this.onLongPress,
+    this.onLongPress,
   });
+
+  NotebookCover.of(NotebookWithPages book, {super.key, required this.onTap})
+    : area = book.book.kind,
+      color = book.book.color,
+      name = book.book.name,
+      pages = book.pages,
+      onLongPress = null;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final last = pages.isEmpty
-        ? null
-        : pages.reduce(
-            (a, b) => a.updatedAt.compareTo(b.updatedAt) >= 0 ? a : b,
-          );
+    final last = pages.isEmpty ? null : _lastOf(pages);
     final path = last?.imagePath;
     final empty = pages.isEmpty;
     return Column(

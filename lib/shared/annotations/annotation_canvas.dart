@@ -93,6 +93,40 @@ class AnnotationCanvasController extends ChangeNotifier {
   /// o borrar uno a uno.
   static const keepEditable = 40;
 
+  /// Los mismos topes, por si un folio quiere guardar sueltos más trazos: en
+  /// un cuaderno, una hoja escrita tiene cientos y se borran enteros.
+  int bakeLimit = bakeAbove;
+  int bakeKeep = keepEditable;
+
+  /// Y cuántos puntos pueden sumar los trazos sueltos de una capa.
+  int? bakePoints;
+
+  /// Cuántos de [strokes] se funden, empezando por los antiguos.
+  int _toBake(List<AnnotationStroke> strokes) {
+    final points = bakePoints;
+    var total = 0;
+    if (points != null) {
+      for (final stroke in strokes) {
+        total += stroke.points.length;
+      }
+    }
+    final heavy = points != null && total > points;
+    if (strokes.length <= bakeLimit && !heavy) return 0;
+    var bake = math.max(0, strokes.length - bakeKeep);
+    if (heavy) {
+      var left = total;
+      for (var i = 0; i < bake; i++) {
+        left -= strokes[i].points.length;
+      }
+      // Los últimos siguen sueltos aunque pesen: son los que se deshacen.
+      while (left > points * 0.75 && bake < strokes.length - keepEditable) {
+        left -= strokes[bake].points.length;
+        bake++;
+      }
+    }
+    return bake;
+  }
+
   /// Cada vez que hay un paso nuevo que deshacer.
   VoidCallback? onUndoStep;
 
@@ -108,8 +142,9 @@ class AnnotationCanvasController extends ChangeNotifier {
         for (final stroke in doc.strokes)
           if (doc.strokeLayerId(stroke) == layer.id) stroke,
       ];
-      if (strokes.length <= bakeAbove) continue;
-      final old = strokes.sublist(0, strokes.length - keepEditable);
+      final count = _toBake(strokes);
+      if (count == 0) continue;
+      final old = strokes.sublist(0, count);
       _baking = true;
       String? png;
       try {
@@ -522,12 +557,18 @@ class AnnotationCanvasController extends ChangeNotifier {
     }
   }
 
-  void removeStamp(String id) {
+  void removeStamp(String id, {bool commit = true}) {
     final next = _document.stamps.where((stamp) => stamp.id != id).toList();
     if (next.length == _document.stamps.length) return;
     if (_selectedStampId == id) _selectedStampId = null;
     _selStamps.remove(id);
-    _commit(_document.copyWith(stamps: next));
+    final document = _document.copyWith(stamps: next);
+    if (commit) {
+      _commit(document);
+    } else {
+      _document = document;
+      notifyListeners();
+    }
   }
 
   // ─── Capas ────────────────────────────────────────────────────────────────
@@ -887,7 +928,12 @@ class AnnotationCanvasController extends ChangeNotifier {
     notifyListeners();
   }
 
-  String? hitTestStroke(double nx, double ny, {double threshold = 0.02}) {
+  String? hitTestStroke(
+    double nx,
+    double ny, {
+    double threshold = 0.02,
+    Set<String> skip = const {},
+  }) {
     final p = Offset(nx, ny);
     final usable = {
       for (final layer in _document.effectiveLayers)
@@ -895,6 +941,7 @@ class AnnotationCanvasController extends ChangeNotifier {
     };
     for (final stroke in _document.strokes.reversed) {
       if (stroke.tool == AnnotationToolType.eraseArea) continue;
+      if (skip.contains(stroke.id)) continue;
       if (!usable.contains(_document.strokeLayerId(stroke))) continue;
       final pts = [for (final q in stroke.points) Offset(q.x, q.y)];
       if (pts.isEmpty) continue;
@@ -958,10 +1005,24 @@ class AnnotationCanvasController extends ChangeNotifier {
     return null;
   }
 
-  void removeStroke(String id) {
-    final next = _document.strokes.where((stroke) => stroke.id != id).toList();
+  void removeStroke(String id) => removeStrokes({id});
+
+  /// Quita varios trazos. Sin [commit], el paso de deshacer lo pone el final
+  /// del gesto ([endGesture]).
+  void removeStrokes(Set<String> ids, {bool commit = true}) {
+    final next = [
+      for (final stroke in _document.strokes)
+        if (!ids.contains(stroke.id)) stroke,
+    ];
     if (next.length == _document.strokes.length) return;
-    _commit(_document.copyWith(strokes: next));
+    final document = _document.copyWith(strokes: next);
+    if (commit) {
+      _commit(document);
+    } else {
+      _document = document;
+      _dropStaleSelection();
+      notifyListeners();
+    }
   }
 
   void clear() {
@@ -1084,6 +1145,19 @@ class AnnotationCanvas extends StatefulWidget {
   /// ajuste a 45°.
   final Offset? Function(Offset start, Offset end, Size size)? lineSnap;
 
+  /// Toques que no son de dibujar (la palma apoyada).
+  final bool Function(PointerDownEvent event)? ignorePointer;
+
+  /// Con «Seleccionar», el dedo también coge lo que toca aunque no dibuje.
+  /// Avisa del toque que se queda, para que no mueva a la vez el folio.
+  final ValueChanged<int>? onTouchGrab;
+
+  /// Texto que se está escribiendo encima: aquí no se pinta.
+  final String? hiddenBox;
+
+  /// Alcance de la goma de trazos enteros, en fracción del folio.
+  final double eraseReach;
+
   const AnnotationCanvas({
     super.key,
     required this.controller,
@@ -1115,6 +1189,10 @@ class AnnotationCanvas extends StatefulWidget {
     this.resolutionScale = 1,
     this.lineSnap,
     this.gridStep,
+    this.ignorePointer,
+    this.onTouchGrab,
+    this.eraseReach = 0.02,
+    this.hiddenBox,
   });
 
   @override
@@ -1178,6 +1256,10 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
     _liveStamp = null;
     _snapped = null;
     _snappedClosed = false;
+    if (_activeTool == AnnotationToolType.eraser) {
+      _erasedAt = null;
+      widget.controller.endGesture();
+    }
     if (_activeTool == AnnotationToolType.select) {
       if (_stampDrag == _StampDrag.group) {
         widget.controller.updateLift(Offset.zero);
@@ -1223,12 +1305,45 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
     if (!widget.enabled) return false;
     return switch (event.kind) {
       PointerDeviceKind.stylus || PointerDeviceKind.invertedStylus => true,
-      PointerDeviceKind.touch => widget.acceptTouch,
-      PointerDeviceKind.mouse ||
-      PointerDeviceKind.trackpad => widget.acceptMouse,
+      PointerDeviceKind.touch => widget.acceptTouch || _touchGrabs(event),
+      // El botón derecho abre el menú, no dibuja.
+      PointerDeviceKind.mouse || PointerDeviceKind.trackpad =>
+        widget.acceptMouse && event.buttons != kSecondaryButton,
       _ => false,
     };
   }
+
+  /// El dedo cae en algo que se puede mover.
+  bool _touchGrabs(PointerEvent event) {
+    if (widget.onTouchGrab == null ||
+        widget.tool != AnnotationToolType.select ||
+        _documentSize.isEmpty) {
+      return false;
+    }
+    final controller = widget.controller;
+    final at = _docOffset(event);
+    final box = controller.selectedBox;
+    if (box != null &&
+        !box.locked &&
+        AnnotationBoxes.hitHandle(
+              box,
+              _documentSize,
+              at,
+              radius: _fingerReach,
+            ) !=
+            null) {
+      return true;
+    }
+    final bounds = controller.hasSelection
+        ? controller.selectionBounds(_documentSize)?.inflate(8)
+        : null;
+    return (bounds?.contains(at) ?? false) ||
+        controller.hitTestStamp(at, _documentSize) != null ||
+        controller.hitTestBox(at, _documentSize) != null;
+  }
+
+  /// Un tirador se coge con el dedo con más margen que con el lápiz.
+  static const _fingerReach = 30.0;
 
   AnnotationInputKind _kindFor(PointerDeviceKind kind) => switch (kind) {
     PointerDeviceKind.stylus => AnnotationInputKind.stylus,
@@ -1267,21 +1382,57 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
 
   String _newId() => DateTime.now().microsecondsSinceEpoch.toString();
 
+  /// Último punto por el que ha pasado la goma de trazos.
+  Offset? _erasedAt;
+
+  /// Quita enteros los trazos y sellos que toca la goma desde el último
+  /// punto: pasando deprisa no se salta ninguno. Todo el gesto se deshace
+  /// de una vez.
   void _eraseAt(PointerEvent event) {
-    final docPoint = _docOffset(event);
-    final stampHit = widget.controller.hitTestStamp(docPoint, _documentSize);
-    if (stampHit != null) {
-      widget.controller.removeStamp(stampHit);
-      return;
+    final controller = widget.controller;
+    final to = _docOffset(event);
+    final from = _erasedAt ?? to;
+    _erasedAt = to;
+    final side = math.max(1.0, _documentSize.width);
+    final step = math.max(2.0, widget.eraseReach * side);
+    final steps = math.min(64, ((to - from).distance / step).ceil());
+    final hits = <String>{};
+    for (var i = 0; i <= steps; i++) {
+      final at = steps == 0 ? to : Offset.lerp(from, to, i / steps)!;
+      final stamp = controller.hitTestStamp(at, _documentSize);
+      if (stamp != null) {
+        controller.removeStamp(stamp, commit: false);
+        continue;
+      }
+      while (true) {
+        final hit = controller.hitTestStroke(
+          at.dx / _documentSize.width,
+          at.dy / _documentSize.height,
+          threshold: widget.eraseReach,
+          skip: hits,
+        );
+        if (hit == null) break;
+        hits.add(hit);
+      }
     }
-    final point = _pointFor(event);
-    final hit = widget.controller.hitTestStroke(point.x, point.y);
-    if (hit != null) widget.controller.removeStroke(hit);
+    if (hits.isNotEmpty) controller.removeStrokes(hits, commit: false);
   }
 
   void _onPointerDown(PointerDownEvent event, Size size) {
-    if (_activePointer != null || !_accepts(event)) return;
     _documentSize = widget.viewport?.documentSize ?? size;
+    if (!_accepts(event)) return;
+    final touch = event.kind == PointerDeviceKind.touch;
+    if (touch && (widget.ignorePointer?.call(event) ?? false)) return;
+    if (_activePointer != null) {
+      // La palma llega antes que la punta: el lápiz manda.
+      if (touch || _inputKind != AnnotationInputKind.touch) return;
+      _cancelLive();
+    }
+    if (touch &&
+        widget.tool == AnnotationToolType.select &&
+        _touchGrabs(event)) {
+      widget.onTouchGrab!(event.pointer);
+    }
     final tool = event.kind == PointerDeviceKind.invertedStylus
         ? AnnotationToolType.eraser
         : widget.tool;
@@ -1293,10 +1444,12 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
 
     switch (tool) {
       case AnnotationToolType.eraser:
+        _erasedAt = null;
+        widget.controller.beginGesture();
         _eraseAt(event);
         return;
       case AnnotationToolType.select:
-        _beginSelect(docPoint);
+        _beginSelect(docPoint, touch: touch);
         return;
       case AnnotationToolType.stamp:
         final raw = _pointFor(event);
@@ -1326,7 +1479,7 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
     }
   }
 
-  void _beginSelect(Offset docPoint) {
+  void _beginSelect(Offset docPoint, {bool touch = false}) {
     final controller = widget.controller;
     final selected = controller.selectedStamp;
     _stampDragMoved = false;
@@ -1351,7 +1504,12 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
     }
     final box = controller.selectedBox;
     if (box != null && !box.locked) {
-      final handle = AnnotationBoxes.hitHandle(box, _documentSize, docPoint);
+      final handle = AnnotationBoxes.hitHandle(
+        box,
+        _documentSize,
+        docPoint,
+        radius: touch ? _fingerReach : 20,
+      );
       if (handle != null) {
         _startBoxDrag(box, docPoint, switch (handle) {
           AnnotationBoxHandle.scale => _StampDrag.boxScale,
@@ -1616,6 +1774,8 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
     final tool = _activeTool;
     switch (tool) {
       case AnnotationToolType.eraser:
+        _erasedAt = null;
+        widget.controller.endGesture();
         return;
       case AnnotationToolType.select:
         if (_stampDrag == _StampDrag.lasso) {
@@ -1859,6 +2019,8 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
                 alphaLocked: widget.alphaLocked,
               );
         widget.controller._reportLive(live);
+        final hidden = widget.hiddenBox;
+        final document = widget.controller.document;
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -1870,7 +2032,14 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
               onPointerCancel: _onPointerUp,
               child: CustomPaint(
                 foregroundPainter: AnnotationPainter(
-                  document: widget.controller.document,
+                  document: hidden == null
+                      ? document
+                      : document.copyWith(
+                          boxes: [
+                            for (final box in document.boxes)
+                              if (box.id != hidden) box,
+                          ],
+                        ),
                   liveStroke: live ?? widget.controller.remoteStroke,
                   liveStamp: _liveStamp,
                   selectedStampId: widget.tool == AnnotationToolType.select
@@ -1885,7 +2054,8 @@ class _AnnotationCanvasState extends State<AnnotationCanvas> {
                   liftedBoxes: widget.controller.isLifted
                       ? widget.controller.selectedBoxIds
                       : const {},
-                  selectedBoxId: widget.tool == AnnotationToolType.select
+                  selectedBoxId:
+                      hidden == null && widget.tool == AnnotationToolType.select
                       ? widget.controller.selectedBox?.id
                       : null,
                   liftOffset: Offset(
