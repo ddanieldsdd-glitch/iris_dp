@@ -24,6 +24,7 @@ import 'plan_grip.dart';
 import 'plan_light.dart';
 import 'rooms.dart';
 import 'surfaces.dart';
+import 'wall_mount.dart';
 
 /// Algo que se interpone entre una luz y un punto: una pared, una ventana,
 /// una bandera, una persona. [transmission] es la parte de la luz que deja
@@ -373,6 +374,29 @@ class SceneLight {
   });
 
   bool get isSecondary => fixture == null;
+
+  /// Un tubo tumbado: va de lado a su eje de haz. Si no, está de pie.
+  bool get tubeLies =>
+      fixture != null && LightWallMount.tubeHorizontal(fixture!.element);
+
+  /// Metros que un punto se aparta del centro del tubo a lo largo de él, a
+  /// [flat] metros en planta hacia [dir] y con [rise] de diferencia de
+  /// altura. Sin [dir], el punto está enfrente.
+  double _alongTube(double flat, double rise, Offset? dir) {
+    if (source.tubeM == null) return 0;
+    if (!tubeLies) return rise;
+    return dir == null ? 0 : flat * (dir.dy * aim.dx - dir.dx * aim.dy);
+  }
+
+  /// Grados del haz que cuentan en un tubo tumbado: los de alrededor de su
+  /// eje. Lo que se pierde hacia las puntas ya va en la cuenta del tubo, y
+  /// sumarlo también en el haz lo quitaría dos veces.
+  double _tubeOffAxis(double meters, double alongM, double front, double off) {
+    if (source.tubeM == null || source.isOmni || !tubeLies) return off;
+    final across = math.sqrt(math.max(0, meters * meters - alongM * alongM));
+    if (across < 1e-6) return off;
+    return math.acos((front / across).clamp(-1.0, 1.0)) * 180 / math.pi;
+  }
 
   /// Una sola fuente con la luz de todas [parts], que tienen que salir del
   /// mismo sitio con el mismo eje y la misma forma (ver [parts]).
@@ -828,7 +852,8 @@ class LightScene {
       final cos = -(dx * nx + dy * ny + dz * nz) / dist;
       if (cos <= 0) return 0;
       final off = units > 1e-6 ? _offAxis(light, span / units) : 0.0;
-      return luxFrom(light, units, off, receiverZ: pz) * cos;
+      final dir = units > 1e-6 ? span / units : null;
+      return luxFrom(light, units, off, receiverZ: pz, dir: dir) * cos;
     }
 
     final centreLux = at(0, 0);
@@ -1726,7 +1751,13 @@ class LightScene {
     );
     if (passed.transmission <= 0) return null;
     final lux =
-        luxFrom(light, units, _offAxis(light, toSurface), receiverZ: height) *
+        luxFrom(
+          light,
+          units,
+          _offAxis(light, toSurface),
+          receiverZ: height,
+          dir: toSurface,
+        ) *
         passed.transmission *
         cos;
     if (lux < 0.5) return null;
@@ -2035,7 +2066,13 @@ class LightScene {
         final units = span.distance;
         final off = units > 1e-6 ? _offAxis(light, span / units) : 0.0;
         final lux =
-            luxFrom(light, units, off, receiverZ: cz) *
+            luxFrom(
+              light,
+              units,
+              off,
+              receiverZ: cz,
+              dir: units > 1e-6 ? span / units : null,
+            ) *
             passed.transmission *
             dot.abs();
         if (lux < 0.5) continue;
@@ -2778,20 +2815,28 @@ class LightScene {
   /// En trípode, la luz viaja a la altura del sujeto. Colgada del techo,
   /// alumbra hacia abajo: lo que cuenta es la distancia real (en diagonal)
   /// y cuánto se aparta el punto de la vertical del aparato.
+  ///
+  /// [dir] es hacia dónde queda el punto en la planta: solo lo necesita un
+  /// tubo, que no da lo mismo de frente que por las puntas.
   double luxFrom(
     SceneLight light,
     double units,
     double offAxisDeg, {
     double? receiverZ,
+    Offset? dir,
   }) {
     final flat = units * metersPerUnit;
     if (light.overheadM == null) {
       // Ley del cuadrado de la distancia, con la distancia real: si la
       // fuente y el punto están a distinta altura, en diagonal.
       final rise = receiverZ == null ? 0.0 : receiverZ - light.z;
+      final meters = math.max(math.sqrt(flat * flat + rise * rise), 0.05);
+      final along = light._alongTube(flat, rise, dir);
+      final front = flat * math.cos(offAxisDeg * math.pi / 180);
       return light.source.illuminance(
-        math.max(math.sqrt(flat * flat + rise * rise), 0.05),
-        offAxisDeg: offAxisDeg,
+        meters,
+        offAxisDeg: light._tubeOffAxis(meters, along, front, offAxisDeg),
+        alongM: along,
       );
     }
     final drop = receiverZ == null
@@ -2804,9 +2849,12 @@ class LightScene {
     final along = math.cos(offAxisDeg * math.pi / 180);
     final cos =
         (along * math.sin(tilt) * flat + math.cos(tilt) * drop) / distance;
+    final alongM = light._alongTube(flat, drop, dir);
+    final off = math.acos(cos.clamp(-1.0, 1.0)) * 180 / math.pi;
     return light.source.illuminance(
       distance,
-      offAxisDeg: math.acos(cos.clamp(-1.0, 1.0)) * 180 / math.pi,
+      offAxisDeg: light._tubeOffAxis(distance, alongM, cos * distance, off),
+      alongM: alongM,
     );
   }
 
@@ -2819,7 +2867,7 @@ class LightScene {
       -1.0,
       1.0,
     );
-    return luxFrom(light, units, math.acos(cos) * 180 / math.pi);
+    return luxFrom(light, units, math.acos(cos) * 180 / math.pi, dir: dir);
   }
 
   /// Toda la luz que llega a un punto, ya sumada: para pintar la planta.
@@ -2863,7 +2911,7 @@ class LightScene {
                 math.pi
           : _offAxis(light, dir);
       if (light.frontOnly && offAxis >= 89) continue;
-      final raw = luxFrom(light, units, offAxis, receiverZ: face);
+      final raw = luxFrom(light, units, offAxis, receiverZ: face, dir: dir);
       if (raw <= cutoff) continue;
 
       final above = light.overheadM != null;
@@ -2948,7 +2996,7 @@ class LightScene {
       final face = _faceAt(point);
       // Lo que ni sin nada delante llega al mínimo que se enseña no se
       // comprueba: lo que tape solo puede quitar.
-      final raw = luxFrom(light, units, offAxis, receiverZ: face);
+      final raw = luxFrom(light, units, offAxis, receiverZ: face, dir: dir);
       if (raw <= minContribution) continue;
       final passed = _throughput(
         light.position,
@@ -3127,7 +3175,7 @@ class LightScene {
           aim: inward,
           z: gap.groundM + (gap.sillM + gap.headM) / 2,
           frontOnly: true,
-          label: '${env.day ? 'Cielo' : 'Luna'} por $what',
+          label: '${env.skyLabel} por $what',
         ),
       );
     }
@@ -3229,7 +3277,7 @@ class LightScene {
       if (lux > 0.01) {
         result.add(
           LightContribution(
-            marker(env.day ? 'Cielo' : 'Luna', const Offset(0, -1), env.skyCct),
+            marker(env.skyLabel, const Offset(0, -1), env.skyCct),
             lux,
             env.skyCct,
           ),

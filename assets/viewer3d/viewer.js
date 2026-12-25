@@ -28,6 +28,298 @@
   // r147 no descontaba de la luz ambiente lo que se lleva el especular.
   const AMBIENT_LOSS = 'BRDF_Lambert( material.diffuseContribution ) * ( 1.0 - singleScattering - multiScattering );';
   THREE.ShaderChunk.lights_physical_pars_fragment = THREE.ShaderChunk.lights_physical_pars_fragment.replace(AMBIENT_LOSS, 'BRDF_Lambert( material.diffuseContribution );');
+  // Las luces que no llegan a un punto no se calculan ahí (G.9b): las que le
+  // dan por detrás, las que lo dejan fuera de su cono y las que aportan menos
+  // de una diezmilésima de lo que expone bien. Con la exposición de IRIS esa
+  // luz vale siempre 340/120, sea cual sea el ISO, el obturador o el
+  // diafragma. La imagen es la misma y los sets con muchas luces van varias
+  // veces más rápido. Si una versión nueva de three.js cambia estos textos,
+  // el visor sigue como antes, solo que más lento (hay una prueba que avisa).
+  const LIGHT_CUT = ((340 / 120) * 1e-4).toFixed(7);
+  function skipFarLights(chunk) {
+    const infos = ['getPointLightInfo( pointLight, geometryPosition, directLight );', 'getSpotLightInfo( spotLight, geometryPosition, directLight );'];
+    const direct = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+    const area = 'RE_Direct_RectArea( rectAreaLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
+    if (![...infos, direct, area].every((s) => chunk.includes(s))) return chunk;
+    let out = chunk;
+    for (const info of infos) {
+      const at = out.indexOf(info) + info.length;
+      const call = out.indexOf(direct, at);
+      if (call < 0) return chunk;
+      // `visible` también ahorra leer el mapa de sombra.
+      out = out.slice(0, at) +
+        `\n\t\tdirectLight.visible = max( max( directLight.color.r, directLight.color.g ), directLight.color.b ) > ${LIGHT_CUT} && dot( geometryNormal, directLight.direction ) > 0.0;` +
+        out.slice(at, call) + 'if ( directLight.visible ) ' + out.slice(call);
+    }
+    // Una superficie alumbra como mucho su luminancia por su área / d².
+    return out.replace(area, `{
+\t\t\tvec3 toArea = rectAreaLight.position - geometryPosition;
+\t\t\tfloat areaPower = max( max( rectAreaLight.color.r, rectAreaLight.color.g ), rectAreaLight.color.b ) * 4.0 * length( rectAreaLight.halfWidth ) * length( rectAreaLight.halfHeight );
+\t\t\tif ( areaPower > ${LIGHT_CUT} * dot( toArea, toArea ) ) ${area}
+\t\t}`);
+  }
+  // Un tubo alumbra a lo largo, no desde su centro (G.2). Va como luz puntual
+  // con la media longitud en `distance` (más TUBE_REACH, porque three.js usa
+  // ese campo como alcance del mapa de sombra) y el eje en `decay` (por debajo de
+  // −1,5, que no usa nadie más), y aquí se suma la luz de toda la línea, que
+  // tiene fórmula exacta. De lejos da lo mismo que el punto de antes.
+  const TUBE_REACH = 40;
+  let tubesReady = false;
+  function lineLights(chunk) {
+    const info = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
+    if (!chunk.includes(info)) return chunk;
+    tubesReady = true;
+    return chunk.replace(info, info + `
+\t\tif ( pointLight.decay < - 1.5 ) {
+\t\t\tfloat code = - pointLight.decay - 2.0;
+\t\t\tfloat codeX = floor( code / 2048.0 );
+\t\t\tvec2 oct = vec2( codeX, code - codeX * 2048.0 ) / 2047.0 * 2.0 - 1.0;
+\t\t\tvec3 axis = vec3( oct, 1.0 - abs( oct.x ) - abs( oct.y ) );
+\t\t\tfloat fold = max( - axis.z, 0.0 );
+\t\t\taxis.xy += mix( vec2( fold ), vec2( - fold ), step( 0.0, axis.xy ) );
+\t\t\taxis = normalize( ( viewMatrix * vec4( axis, 0.0 ) ).xyz );
+\t\t\tfloat halfLen = pointLight.distance - ${TUBE_REACH}.0;
+\t\t\tvec3 toMid = pointLight.position - geometryPosition;
+\t\t\tfloat along = dot( toMid, axis );
+\t\t\tvec3 across = toMid - axis * along;
+\t\t\tfloat rA = length( toMid - axis * halfLen ), rB = length( toMid + axis * halfLen );
+\t\t\tfloat side = max( length( across ), 0.01 ), inA = 1.0 / ( rA * rA ), inB = 1.0 / ( rB * rB );
+\t\t\tfloat facing = ( along + halfLen ) * inB - ( along - halfLen ) * inA + atan( side * 2.0 * halfLen, side * side + along * along - halfLen * halfLen ) / side;
+\t\t\tvec3 flux = ( across / side * max( facing, 0.0 ) + axis * side * ( inA - inB ) ) / ( 4.0 * halfLen );
+\t\t\tfloat amount = length( flux );
+\t\t\tdirectLight.direction = flux / max( amount, 1e-6 );
+\t\t\tdirectLight.color = pointLight.color * amount;
+\t\t}`);
+  }
+  function makeTube(light, axis, lengthM) {
+    // El eje, en octaedro de 11 + 11 bits: cabe exacto en un float.
+    const s = Math.abs(axis.x) + Math.abs(axis.y) + Math.abs(axis.z);
+    let x = axis.x / s, y = axis.y / s;
+    if (axis.z < 0) [x, y] = [(1 - Math.abs(y)) * (x >= 0 ? 1 : -1), (1 - Math.abs(x)) * (y >= 0 ? 1 : -1)];
+    const bits = (v) => Math.round((v * 0.5 + 0.5) * 2047);
+    light.distance = TUBE_REACH + lengthM / 2;
+    light.decay = -(2 + bits(x) * 2048 + bits(y));
+    light.userData.tube = true;
+  }
+  // El margen de las sombras, en metros de verdad (2 cm más un 1 % de la
+  // distancia): el de three.js va en profundidad del mapa, que de cerca mancha
+  // y de lejos deja pasar luz por el pie de las paredes, y el de la normal
+  // falla en paredes vistas por su revés. `bias` lleva aquí −n·f/(f−n).
+  let metricBias = false;
+  const biasFor = (c, fallback) => (metricBias ? -(c.near * c.far) / (c.far - c.near) : fallback);
+  function metricShadows(chunk) {
+    const spot = 'spotLightShadow.shadowBias, spotLightShadow.shadowRadius, vSpotLightCoord[ i ]';
+    const point = 'pointLightShadow.shadowBias, pointLightShadow.shadowRadius, vPointShadowCoord[ i ]';
+    if (!chunk.includes(spot) || !chunk.includes(point)) return chunk;
+    metricBias = true;
+    const by = (w) => `( 1.0 / max( ${w} * 0.99 - 0.02, 1e-3 ) - 1.0 / max( ${w}, 1e-3 ) )`;
+    const deep = 'max( max( abs( vPointShadowCoord[ i ].x ), abs( vPointShadowCoord[ i ].y ) ), abs( vPointShadowCoord[ i ].z ) )';
+    return chunk
+      .replace(spot, spot.replace('shadowBias', 'shadowBias * ' + by('vSpotLightCoord[ i ].w')))
+      .replace(point, point.replace('shadowBias', 'shadowBias * ' + by(deep)));
+  }
+  THREE.ShaderChunk.lights_fragment_begin = metricShadows(lineLights(skipFarLights(THREE.ShaderChunk.lights_fragment_begin)));
+  // Una textura repetida se nota: el mismo mapa, visto mucho más grande, le da
+  // manchas anchas sin cambiar lo que refleja de media (IRIS_WEAR).
+  if (THREE.ShaderChunk.map_fragment.includes('diffuseColor *= sampledDiffuseColor;')) {
+    THREE.ShaderChunk.map_fragment = THREE.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;', `diffuseColor *= sampledDiffuseColor;
+\t#ifdef IRIS_WEAR
+\t\tvec3 wearMean = textureLod( map, vMapUv, 12.0 ).rgb;
+\t\tvec3 wear = texture2D( map, vMapUv * 0.137 + 0.31 ).rgb + texture2D( map, vMapUv.yx * 0.071 + 0.17 ).rgb;
+\t\tdiffuseColor.rgb *= clamp( mix( vec3( 1.0 ), wear * 0.5 / max( wearMean, vec3( 0.01 ) ), 0.9 ), 0.4, 1.6 );
+\t#endif`);
+  }
+  // Va aparte porque three.js no copia los `defines` al clonar.
+  const worn = (m) => { if (m.map && m.defines) m.defines.IRIS_WEAR = ''; return m; };
+  // La sombra de contacto (R.1) solo quita luz de rebote y de cielo: la de los
+  // focos ya tiene su sombra, y es la que se mide. Un paño claro devuelve
+  // parte de lo que se pierde en el rincón.
+  const AO_TAIL = '#ifdef USE_AOMAP\n\tfloat ambientOcclusion';
+  const aoReady = (THREE.ShaderChunk.aomap_fragment || '').startsWith(AO_TAIL);
+  const aoUniforms = { irisAo: { value: null }, irisAoBox: { value: new THREE.Vector4() } };
+  if (aoReady) {
+    THREE.ShaderChunk.lights_pars_begin = 'uniform sampler2D irisAo;\nuniform vec4 irisAoBox;\n' + THREE.ShaderChunk.lights_pars_begin;
+    THREE.ShaderChunk.aomap_fragment += `
+#if defined( RE_IndirectDiffuse ) && defined( OPAQUE )
+	if ( irisAoBox.z > 0.0 ) {
+		ivec2 aoSize = textureSize( irisAo, 0 );
+		vec2 aoAt = ( gl_FragCoord.xy - irisAoBox.xy ) / irisAoBox.zw * vec2( aoSize ) - 0.5;
+		vec2 aoF = fract( aoAt );
+		float aoSum = 0.0, aoW = 0.0;
+		for ( int i = 0; i < 4; i ++ ) {
+			ivec2 o = ivec2( i & 1, i >> 1 );
+			vec2 s = texelFetch( irisAo, clamp( ivec2( floor( aoAt ) ) + o, ivec2( 0 ), aoSize - 1 ), 0 ).rg;
+			float w = ( o.x == 1 ? aoF.x : 1.0 - aoF.x ) * ( o.y == 1 ? aoF.y : 1.0 - aoF.y );
+			w = ( w + 1e-3 ) * max( 1e-4, 1.0 - abs( s.g - vViewPosition.z ) / ( 0.04 * vViewPosition.z + 0.02 ) );
+			aoSum += s.r * w; aoW += w;
+		}
+		float ao = aoSum / aoW;
+		vec3 aoTint = clamp( diffuseColor.rgb, 0.0, 1.0 );
+		#ifdef RE_IndirectSpecular
+			reflectedLight.indirectSpecular *= ao;
+		#endif
+		reflectedLight.indirectDiffuse *= max( vec3( ao ), ( ( ao * ( 2.0404 * aoTint - 0.3324 ) + ( 0.6417 - 4.7951 * aoTint ) ) * ao + ( 2.7552 * aoTint + 0.6903 ) ) * ao );
+	}
+#endif`;
+    THREE.ShaderChunk.aomap_fragment += `
+#if defined( RE_IndirectSpecular ) && defined( USE_ENVMAP ) && ! defined( OPAQUE ) && ! defined( USE_TRANSMISSION )
+	// El reflejo de un cristal no se vuelve transparente con él.
+	reflectedLight.indirectSpecular /= max( diffuseColor.a, 0.08 );
+#endif`;
+  }
+  // El aire lejano: más claro hacia el sol que en contra, como el cielo que
+  // tiene detrás. Son factores sobre el color de la bruma; con humo o niebla,
+  // que van parejos, valen 1.
+  const giUniforms = {};
+  const airUniforms = {
+    irisAirSun: { value: new THREE.Vector3(1, 1, 1) }, irisAirAway: { value: new THREE.Vector3(1, 1, 1) }, irisAirAt: { value: new THREE.Vector2(1, 0) },
+  };
+  const AIR = `uniform vec3 irisAirSun, irisAirAway; uniform vec2 irisAirAt;
+    vec3 irisAir(vec2 d) { return mix(irisAirAway, irisAirSun, pow(max(0.5 + 0.5 * dot(d / max(length(d), 1e-4), irisAirAt), 0.0), 3.0)); }`;
+  const FOG_DEPTH = 'vFogDepth = - mvPosition.z;', FOG_MIX = 'mix( gl_FragColor.rgb, fogColor, fogFactor )';
+  const airReady = (THREE.ShaderChunk.fog_vertex || '').includes(FOG_DEPTH) && (THREE.ShaderChunk.fog_fragment || '').includes(FOG_MIX);
+  if (airReady) {
+    THREE.ShaderChunk.fog_pars_vertex += '\n#ifdef USE_FOG\n\tvarying vec2 vIrisAir;\n#endif';
+    THREE.ShaderChunk.fog_vertex = THREE.ShaderChunk.fog_vertex.replace(FOG_DEPTH, FOG_DEPTH + '\n\tvIrisAir = ( transpose( mat3( viewMatrix ) ) * mvPosition.xyz ).xz;');
+    THREE.ShaderChunk.fog_pars_fragment += '\n#ifdef USE_FOG\n\tvarying vec2 vIrisAir;\n\t' + AIR + '\n#endif';
+    THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(FOG_MIX, 'mix( gl_FragColor.rgb, fogColor * irisAir( vIrisAir ), fogFactor )');
+  }
+  // Con el sitio nuevo y seco no se paga nada: ni cuentas ni la textura del reflejo,
+  // que con todas las sombras no cabría.
+  let wetNow = false, ageNow = false;
+  const ground = () => (wetNow ? 'w' : '') + (ageNow ? 'a' : '');
+  THREE.MeshStandardMaterial.prototype.customProgramCacheKey = function () { return this.onBeforeCompile.toString() + ground(); };
+  THREE.Material.prototype.onBeforeCompile = function (shader) {
+    Object.assign(shader.uniforms, aoUniforms, airUniforms, giUniforms, wetUniforms);
+    if (this.isMeshStandardMaterial) shader.fragmentShader = (wetNow ? '#define IRIS_WETTED\n' : '') + (ageNow ? '#define IRIS_AGED\n' : '') + shader.fragmentShader;
+  };
+  // Los reflejos (R.2) salen de una vista de 360° tomada en el set. La luz
+  // difusa ya la dan las sondas, así que de ahí solo se coge el brillo; donde
+  // hay más o menos luz que en el punto de la toma, se ajusta con ellas. Lo
+  // mate no lleva: su medida de reflectancia ya lo cuenta.
+  const IBL_DIFFUSE = 'iblIrradiance += getIBLIrradiance( geometryNormal );', IBL_GLOSS = 'radiance += iblRadiance;';
+  const mirrorReady = [IBL_DIFFUSE, IBL_GLOSS].every((s) => (THREE.ShaderChunk.lights_fragment_maps || '').includes(s));
+  if (mirrorReady) {
+    THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.replace(IBL_DIFFUSE, '').replace(IBL_GLOSS, `#ifdef STANDARD
+		const vec3 irisLum = vec3( 0.2126, 0.7152, 0.0722 );
+		float irisHere = dot( irradiance, irisLum ), irisThere = dot( getIBLIrradiance( geometryNormal ), irisLum );
+		iblRadiance *= mix( 1.0, clamp( irisHere / max( irisThere, 1e-9 ), 0.0, 4.0 ), smoothstep( 0.1, 0.6, material.roughness ) )
+			* mix( 1.0 - smoothstep( 0.7, 0.95, material.roughness ), 1.0, material.metalness );
+		#ifdef IRIS_WETTED
+			if ( irisWetness > 0.0 && irisWet.w > 0.0 ) iblRadiance = mix( iblRadiance, irisFlatMirror( irisWetAt, irisWetTilt, material.roughness, dot( geometryNormal, geometryViewDir ) ), irisWetness );
+		#endif
+	#endif
+	radiance += iblRadiance;`);
+  }
+  // El suelo mojado (N.1): el agua lo oscurece y lo alisa, y en los charcos
+  // es un espejo. Lo que refleja es la escena vista desde debajo del suelo
+  // (`wetMirror`), así que salen personas, letreros y focos en su sitio. En
+  // una sala cerrada no llueve.
+  const wetUniforms = {
+    irisWet: { value: new THREE.Vector4() }, // cuánto, charcos, cota, si hay espejo
+    irisAge: { value: 0 }, irisFlat: { value: null }, irisFlatAt: { value: new THREE.Matrix4() }, irisFlatPx: { value: new THREE.Vector2(1, 1) },
+  };
+  const wetReady = mirrorReady && (THREE.ShaderChunk.lights_pars_begin || '').length > 0;
+  if (wetReady) {
+    THREE.ShaderChunk.lights_pars_begin += `
+#if defined( IRIS_WETTED ) || defined( IRIS_AGED )
+float irisHash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
+float irisNoise( vec2 p ) {
+	vec2 i = floor( p ), f = p - i; f = f * f * ( 3.0 - 2.0 * f );
+	return mix( mix( irisHash( i ), irisHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( irisHash( i + vec2( 0.0, 1.0 ) ), irisHash( i + 1.0 ), f.x ), f.y );
+}
+#endif
+#ifdef IRIS_AGED
+uniform float irisAge;
+#endif
+#ifdef IRIS_WETTED
+uniform vec4 irisWet;
+uniform sampler2D irisFlat;
+uniform mat4 irisFlatAt;
+uniform vec2 irisFlatPx; // píxeles por radián; alto
+// Una superficie rugosa vista de refilón estira el reflejo hacia la cámara:
+// a lo ancho se borra poco y a lo alto, mucho.
+vec3 irisFlatMirror( vec3 at, vec2 tilt, float roughness, float facing ) {
+	vec4 q = irisFlatAt * vec4( at, 1.0 );
+	vec2 uv = q.xy / q.w + tilt * 0.04;
+	float spread = 2.0 * roughness * roughness * irisFlatPx.x;
+	float tall = min( spread, irisFlatPx.y * 0.35 );
+	float lod = log2( max( max( spread * max( facing, 0.02 ), tall / 5.0 ), 1.0 ) );
+	vec3 sum = vec3( 0.0 );
+	float total = 0.0;
+	for ( int i = - 4; i <= 4; i ++ ) {
+		float t = float( i ) / 4.0, w = exp( - 2.0 * t * t );
+		sum += min( textureLod( irisFlat, uv + vec2( 0.0, t * tall / irisFlatPx.y ), lod ).rgb, vec3( 200.0 ) ) * w;
+		total += w;
+	}
+	return sum / total;
+}
+#endif`;
+    // El desgaste (G.4): suciedad que salpica al pie de la pared, chorretones,
+    // manchas de humedad y suelo pisado. Va por la posición en el set, así
+    // que no se repite ni se corta entre dos paredes. Lo fino se retira de
+    // lejos, antes de que parpadee.
+    THREE.ShaderChunk.emissivemap_fragment += `
+#if defined( IRIS_AGED ) && defined( IRIS_WEAR )
+{
+	vec3 n = normalize( ( vec4( nonPerturbedNormal, 0.0 ) * viewMatrix ).xyz );
+	vec3 p = cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz;
+	float each = max( length( dFdx( p ) ), length( dFdy( p ) ) ), fine = 1.0 - smoothstep( 0.03, 0.15, each );
+	float foot = 0.0, indoors = 0.0;
+	#if NUM_LIGHT_PROBE_GRIDS > 0
+		int room = irisRoomAt( p, n );
+		if ( room >= 0 ) { foot = irisRoomEdges[ room ].z; indoors = irisRoomRes[ room ].w; }
+	#endif
+	float dirt = 0.0, damp = 0.0;
+	if ( abs( n.y ) < 0.5 ) {
+		float along = dot( p.xz, normalize( vec2( - n.z, n.x ) ) ), h = p.y - foot;
+		vec2 q = vec2( along + floor( n.x * 3.0 + 0.5 ) * 7.0 + floor( n.z * 3.0 + 0.5 ) * 13.0, h );
+		float ragged = irisNoise( q * vec2( 1.1, 0.0 ) ) * 0.6 + irisNoise( q * vec2( 5.0, 3.0 ) ) * 0.4;
+		float reach = mix( 0.75, 0.25, indoors ) * ( 0.35 + ragged );
+		dirt = ( 1.0 - smoothstep( 0.0, reach, h ) ) * ( 0.65 + 0.35 * mix( 0.5, irisNoise( q * 23.0 ), fine ) );
+		// El agua baja: manchas largas y estrechas, por tramos.
+		float run = irisNoise( vec2( q.x * 7.0, h * 0.35 ) ) * 0.65 + irisNoise( vec2( q.x * 19.0, h * 0.8 + 9.0 ) ) * 0.35;
+		float where = smoothstep( 0.45, 0.8, irisNoise( vec2( q.x * 0.45 + 31.0, 2.0 ) ) );
+		dirt = max( dirt, smoothstep( 0.45, 0.85, mix( 0.5, run, fine ) ) * where * mix( 0.6, 0.2, indoors ) );
+		damp = smoothstep( 0.35, 0.95, irisNoise( q * vec2( 0.45, 0.35 ) + 57.0 ) * 0.6 + irisNoise( q * vec2( 2.3, 1.1 ) + 11.0 ) * 0.25 + irisNoise( q * 9.0 + 5.0 ) * 0.15 );
+	} else {
+		vec2 q = p.xz;
+		float broad = irisNoise( q * 0.4 + 3.0 ) * 0.6 + irisNoise( q * 1.7 + 71.0 ) * 0.4;
+		dirt = smoothstep( 0.45, 0.8, broad ) * 0.6;
+		if ( n.y > 0.5 ) dirt = max( dirt, smoothstep( 0.84, 0.92, irisNoise( q * 13.0 + 23.0 ) ) * 0.4 * fine );
+		damp = smoothstep( 0.4, 0.9, irisNoise( q * 0.23 + 91.0 ) * 0.7 + irisNoise( q * 1.3 + 7.0 ) * 0.3 );
+	}
+	diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.42, 0.38, 0.33 ), dirt * irisAge ) * mix( vec3( 1.0 ), vec3( 0.74, 0.72, 0.68 ), damp * irisAge );
+	roughnessFactor = mix( roughnessFactor, max( roughnessFactor, 0.92 ), dirt * irisAge );
+}
+#endif
+#ifdef IRIS_WETTED
+float irisWetness = 0.0;
+vec3 irisWetAt = vec3( 0.0 );
+vec2 irisWetTilt = vec2( 0.0 );
+if ( irisWet.x > 0.0 ) {
+	vec3 up = normalize( ( vec4( nonPerturbedNormal, 0.0 ) * viewMatrix ).xyz );
+	irisWetAt = cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz;
+	float each = length( fwidth( irisWetAt.xz ) );
+	bool here = up.y > 0.9 && abs( irisWetAt.y - irisWet.z ) < 0.35;
+	#if NUM_LIGHT_PROBE_GRIDS > 0
+		if ( here ) { int room = irisRoomAt( irisWetAt + vec3( 0.0, 0.3, 0.0 ), up ); if ( room >= 0 && irisRoomRes[ room ].w > 0.5 ) here = false; }
+	#endif
+	if ( here ) {
+		// Los charcos se juntan donde el suelo se hunde; de lejos, su media.
+		vec2 p = irisWetAt.xz;
+		float low = irisNoise( p * 0.33 ) * 0.55 + irisNoise( p * 0.9 + 17.0 ) * 0.3 + irisNoise( p * 3.1 + 5.0 ) * 0.15;
+		float edge = irisWet.y > 0.5 ? 0.5 : 0.66;
+		float pool = mix( smoothstep( edge, edge + 0.05, low ), irisWet.y > 0.5 ? 0.45 : 0.1, smoothstep( 0.4, 2.0, each ) );
+		irisWetness = irisWet.x;
+		diffuseColor.rgb *= mix( 1.0, 0.5, irisWetness );
+		roughnessFactor = mix( roughnessFactor, mix( 0.3 + 0.12 * irisNoise( p * 1.7 + 40.0 ), 0.05, pool ), irisWetness );
+		normal = normalize( mix( normal, nonPerturbedNormal, max( 0.6, pool ) * irisWetness ) );
+		irisWetTilt = ( ( vec4( normal - nonPerturbedNormal, 0.0 ) * viewMatrix ).xyz ).xz;
+	}
+}
+#endif`;
+  }
   let physicalLights = false;
   const power = (v) => (physicalLights ? v : v * Math.PI);
 
@@ -55,7 +347,7 @@
   renderer.autoClear = false;
   // Luces reales a la vez: lo que permiten los uniforms de este equipo (cada
   // foco gasta unos 7), con un tope más bajo en iPad y iPhone. Si aun así no
-  // llega a 25 fps, se rebaja (watchFrames).
+  // llega a 25 fps ni bajando la resolución, se rebaja (watchFrames).
   const MIN_LIGHTS = 14;
   const lightCap = Math.max(MIN_LIGHTS, Math.min(Math.floor((renderer.capabilities.maxFragmentUniforms - 160) / 7), navigator.maxTouchPoints > 1 ? 24 : 40));
   let lightBudget = lightCap;
@@ -89,6 +381,10 @@
   let center = new THREE.Vector3();
   let radius = 20;
   let anim = null;
+  // La cuadrícula del suelo de la escena cargada.
+  let floorGrid = null;
+  // Si la escena cargada lleva el cielo calculado.
+  let domeOn = false;
   let showCones = true;
   let showRoof = true;
   // Capas que se pueden ocultar desde la app.
@@ -1730,6 +2026,11 @@
     let roofGeo = geo;
     if (mat.map) roofGeo = boxUV(geo, mat) || geo;
     const roof = new THREE.Mesh(roofGeo, mat);
+    if (!clearView && h.roof !== 'tensile') {
+      let solid = h.roofMat && matDefs[h.roofMat] ? archMaterial(h.roofMat, false) : null;
+      if (!solid) { solid = mat.clone(); solid.transparent = false; solid.opacity = 1; solid.depthWrite = true; solidOf.set(solid, mat); }
+      twoLooks(roof, solid, mat);
+    }
     tagPiece(roof, { uid: h.id + ':cubierta', cls: h.cls, mat: h.roofMat });
     roof.visible = showRoof;
     roofs.push(roof);
@@ -1752,9 +2053,13 @@
   // el glTF que va a Unreal. Allí van siempre opacas (solidOf).
   const surfaceMats = new Map();
   const solidOf = new WeakMap();
-  function wallMaterial(w) {
-    if (w.mat && matDefs[w.mat]) return archMaterial(w.mat, !clearView);
-    if (w.rgb == null) return clearView ? wallSolid : wallMat;
+  // Una pared sin material es de yeso, con lo que devuelve la pared blanca del
+  // fotómetro (75 %). A Unreal va con el color neutro de siempre.
+  const RAW_WALL = '_wall';
+  const rawWallDef = { rgb: 0xbfbfbf, rough: 0.95, tex: { file: 'Plaster001', w: 3, h: 3, tint: [1.142, 1.142, 1.142] } };
+  function wallMaterial(w, solid) {
+    if (w.mat && matDefs[w.mat]) return archMaterial(w.mat, !clearView && !solid);
+    if (w.rgb == null) return clearView ? wallSolid : archMaterial(RAW_WALL, !solid);
     let m = surfaceMats.get(w.rgb);
     if (!m) {
       const solid = wallSolid.clone();
@@ -1765,9 +2070,44 @@
       m = { solid, seen };
       surfaceMats.set(w.rgb, m);
     }
-    return clearView ? m.solid : m.seen;
+    return clearView || solid ? m.solid : m.seen;
+  }
+  // Una pared translúcida con grosor enseña solo la cara que mira a la cámara:
+  // la de atrás está a la sombra de esa y se vería por encima, apagándola.
+  // `slab` hace las caras hacia dentro, así que esas son las de «detrás»; y
+  // three.js toma entonces la sombra de la otra cara, sin manchas en la que
+  // se ve. Al glTF va el material de siempre.
+  const oneSided = new WeakMap(), bothSides = new WeakMap();
+  function nearFaceOnly(m, solid) {
+    if (!m || (!m.transparent && !solid) || m.side !== THREE.DoubleSide || m.transmission > 0) return m;
+    let one = oneSided.get(m);
+    if (!one) {
+      one = m.defines && 'IRIS_WEAR' in m.defines ? worn(m.clone()) : m.clone();
+      one.side = THREE.BackSide;
+      // Lo que tapaban las dos caras juntas.
+      one.opacity = m.transparent ? 1 - (1 - m.opacity) ** 2 : 1;
+      solidOf.set(one, solidOf.get(m) || m);
+      oneSided.set(m, one);
+      bothSides.set(one, m);
+    }
+    return one;
   }
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x3c4249 });
+  // Desde dentro del set y por la cámara, paredes y cubiertas son opacas;
+  // desde fuera son translúcidas, para ver lo que hay dentro (N.4).
+  let looks = [], opaqueWalls = false;
+  const wallsBox = new THREE.Box3();
+  function twoLooks(mesh, solid, seen) {
+    mesh.userData.looks = { solid, seen };
+    mesh.material = opaqueWalls ? solid : seen;
+    looks.push(mesh);
+  }
+  function setOpaque(on) {
+    if (on === opaqueWalls) return;
+    opaqueWalls = on;
+    for (const m of looks) m.material = on ? m.userData.looks.solid : m.userData.looks.seen;
+  }
+  const insideSet = () => !!camView || (cam === camP && wallsBox.containsPoint(cam.position));
 
   // Biblioteca de materiales (plan AM.1): IRIS manda en `materials` los que
   // usa la escena, con su PBR y su textura CC0 (en textures/, a la escala
@@ -1810,16 +2150,18 @@
       if (d.trans > 0) {
         solid = new THREE.MeshPhysicalMaterial(Object.assign(opts, { transmission: d.trans, ior: d.ior || 1.5, transparent: true, opacity: 1 - d.trans * 0.6, depthWrite: false }));
       } else {
-        solid = new THREE.MeshStandardMaterial(opts);
+        solid = worn(new THREE.MeshStandardMaterial(opts));
+        if (id === RAW_WALL) solid.normalScale.set(0.35, 0.35);
       }
       solid.name = 'IRIS_' + id;
       solid.userData.irisMat = id;
       solid.userData.metal = d.metal || 0;
-      const see = solid.clone();
+      const see = solid.transmission > 0 ? solid.clone() : worn(solid.clone());
       see.transparent = true;
       see.opacity = Math.min(see.opacity, 0.6);
       see.depthWrite = false;
       solidOf.set(see, solid);
+      if (id === RAW_WALL) { solidOf.set(solid, wallSolid); solidOf.set(see, wallSolid); }
       m = { solid, seen: see, def: JSON.stringify(d) };
       archMats.set(id, m);
     }
@@ -2118,6 +2460,7 @@
     m.userData.id = t.id;
     picks.push(m);
     m.castShadow = !t.water;
+    m.userData.water = !!t.water;
     m.receiveShadow = true;
     if (!t.water) { m.userData.terrain = true; terrainMeshes.push(m); }
     tagPiece(m, t);
@@ -2202,22 +2545,26 @@
       }
     }
     let wall;
-    if (posB && posB.length) {
+    const two = !!(posB && posB.length);
+    const mats = (solid) => (two ? [wallMaterial(w, solid), archMaterial(w.matB, !clearView && !solid)] : wallMaterial(w, solid));
+    const solidMats = mats(true);
+    if (two) {
       // Dos materiales en una sola pieza: un grupo por cara.
-      wall = meshFrom(pos.concat(posB), [wallMaterial(w), archMaterial(w.matB, !clearView)], w.id);
+      wall = meshFrom(pos.concat(posB), solidMats, w.id);
       wall.geometry.addGroup(0, pos.length / 3, 0);
       wall.geometry.addGroup(pos.length / 3, posB.length / 3, 1);
-      const tex = wall.material.find((m) => m && m.map);
+      const tex = solidMats.find((m) => m && m.map);
       if (tex) boxUV(wall.geometry, tex);
     } else {
-      wall = meshFrom(pos, wallMaterial(w), w.id);
-      if (wall.material && wall.material.map) boxUV(wall.geometry, wall.material);
+      wall = meshFrom(pos, solidMats, w.id);
+      if (solidMats && solidMats.map) boxUV(wall.geometry, solidMats);
     }
+    const near = (m, solid) => (thick > 0 ? (Array.isArray(m) ? m.map((x) => nearFaceOnly(x, solid)) : nearFaceOnly(m, solid)) : m);
     const photo = photoMaterial(w.photo);
     if (photo) {
-      wall.material = photo;
+      wall.material = near(photo);
       photoWallUV(wall.geometry, w);
-    }
+    } else if (!clearView) twoLooks(wall, near(solidMats, true), near(mats(false)));
     tagPiece(wall, w);
     L.walls.add(wall);
     // En «Maqueta», las aristas marcadas: esquinas y huecos se leen aunque
@@ -2229,6 +2576,63 @@
     }
     for (const o of holes) addLeaves(o, z0, w.tops[0]);
     if (glass.length) L.glass.add(meshFrom(glass, glassMat, null));
+  }
+
+  // El techo que el fotómetro da por puesto en una sala cerrada: para el sol y
+  // el cielo. Desde fuera no se ve, para no tapar la sala.
+  const unseen = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  function addCeiling(c) {
+    if (!c.outline || c.outline.length < 3) return;
+    const solid = archMaterial(RAW_WALL, false);
+    const geo = new THREE.ShapeGeometry(new THREE.Shape(c.outline.map((p) => new THREE.Vector2(p[0], p[1]))));
+    const m = new THREE.Mesh(boxUV(geo, solid) || geo, solid);
+    m.rotation.x = -Math.PI / 2;
+    // Un poco metido en la pared: a ras, el cielo se cuela por la junta.
+    m.position.y = c.z - 0.012;
+    m.raycast = () => {};
+    twoLooks(m, solid, unseen);
+    root.add(m);
+    // El techo puede ir más alto que las paredes (un foco colgado a ras, o el
+    // alto que se le puso a la sala): cada una sigue hasta él, o por el hueco
+    // se vería el cielo.
+    const turn = Math.sign(c.outline.reduce((s, p, i) => { const q = c.outline[(i + 1) % c.outline.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0));
+    c.outline.forEach((start, i) => {
+      const stop = c.outline[(i + 1) % c.outline.length], w = wallAlong(start, stop);
+      if (!w || c.z - Math.min(w.a, w.b) < 0.005) return;
+      // Dos centímetros hacia dentro y cuatro más larga: se cruza con el techo
+      // y con la de al lado, sin rendijas en las juntas.
+      const len = Math.hypot(stop[0] - start[0], stop[1] - start[1]) || 1, dx = (stop[0] - start[0]) / len, dy = (stop[1] - start[1]) / len;
+      const shift = (o, k) => [o[0] - dy * turn * 0.02 + dx * k, o[1] + dx * turn * 0.02 + dy * k];
+      const p = shift(start, -0.04), q = shift(stop, 0.04);
+      const pos = [], mat = wallMaterial(w.wall, true);
+      const from = (z) => Math.min(z, c.z) - 0.02;
+      quad(pos, V(p[0], p[1], from(w.a)), V(q[0], q[1], from(w.b)), V(q[0], q[1], c.z), V(p[0], p[1], c.z));
+      const up = meshFrom(pos, mat, null);
+      if (mat.map) boxUV(up.geometry, mat);
+      up.raycast = () => {};
+      twoLooks(up, mat, unseen);
+      root.add(up);
+    });
+  }
+  // La pared que hay en el lado [p]-[q] de una sala, y su alto en cada punta.
+  function wallAlong(p, q) {
+    let best = null, near = 0.4;
+    const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+    for (const w of lastScene.walls || []) {
+      for (let k = 1; k < w.points.length; k++) {
+        const a = w.points[k - 1], b = w.points[k], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+        if (l2 < 1e-9) continue;
+        const at = (x, y) => clamp(((x - a[0]) * dx + (y - a[1]) * dy) / l2, 0, 1);
+        const m = at(mx, my), d = Math.hypot(a[0] + dx * m - mx, a[1] + dy * m - my);
+        // Una que solo toca el lado de punta no es la suya.
+        const turn = Math.abs(dx * (q[1] - p[1]) - dy * (q[0] - p[0])) / Math.sqrt(l2) / (Math.hypot(q[0] - p[0], q[1] - p[1]) || 1);
+        if (d >= near || turn > 0.3) continue;
+        near = d;
+        const top = (s) => (w.z0 || 0) + lerp(w.tops[k - 1], w.tops[k], s);
+        best = { wall: w, a: top(at(p[0], p[1])), b: top(at(q[0], q[1])) };
+      }
+    }
+    return best;
   }
 
   function addDrape(d) {
@@ -2629,7 +3033,23 @@
     }
   }
 
+  // Al quitar la escena anterior, three.js tira los programas que se quedan
+  // sin material y los vuelve a compilar con la nueva: medio segundo por cada
+  // cambio. Se guardan para la siguiente, que casi siempre lleva los mismos;
+  // hasta un tope, y de ahí en adelante, como antes.
+  const KEPT = navigator.maxTouchPoints > 1 ? 60 : 160;
+  let kept = 0;
+  function keepPrograms() {
+    for (const p of renderer.info.programs) {
+      if (p.irisKept || kept >= KEPT) continue;
+      p.irisKept = true;
+      p.usedTimes++;
+      kept++;
+    }
+  }
+
   function load(sc) {
+    keepPrograms();
     dispose(root);
     dispose(labelsGroup);
     labelsGroup.clear();
@@ -2650,7 +3070,8 @@
 
     lastScene = sc;
     palette = sc.palette || {};
-    matDefs = sc.materials || {};
+    matDefs = Object.assign({ [RAW_WALL]: rawWallDef }, sc.materials);
+    looks = [];
     // Un material cambiado en IRIS se reconstruye.
     for (const [id, m] of archMats) {
       if (JSON.stringify(matDefs[id] || null) !== m.def) archMats.delete(id);
@@ -2663,7 +3084,7 @@
     const env = (sc.environment && sc.environment.kind) || 'interior';
     clearView = sc.lightMode === 'work';
     const physical = !!(sc.exposure && sc.exposure.scale > 0 && sc.lightMode !== 'work' &&
-      (anyLit || sc.sun));
+      (anyLit || sc.sun || (sc.sky && sc.sky.day && sc.sky.lux > 0 && env !== 'studio')));
     // Fondo según el entorno (F6.21.1): plató negro, exterior con cielo.
     scene.background = new THREE.Color(
       clearView ? (env === 'studio' ? '#3a3d42' : '#c9d1d9')
@@ -2672,12 +3093,23 @@
         : baseBg);
     const k = physical ? sc.exposure.scale : 1;
     physicalLights = physical;
+    // Con luz de verdad, el cielo calculado; y el rebote, si está puesto.
+    const skyOn = physical && env !== 'studio';
+    const bounce = physical && giReady && sc.bounce !== false;
+    wetNow = !!(wetReady && bounce && sc.environment && ['wet', 'puddles'].includes(sc.environment.wet));
+    const age = (physical && !clearView && sc.environment && { used: 0.55, old: 1 }[sc.environment.wear]) || 0;
+    ageNow = wetReady && age > 0;
+    wetUniforms.irisAge.value = age;
+    const horizon = skyOn ? setSky(sc, k) : new THREE.Color(0, 0, 0);
+    domeOn = skyOn;
+    if (skyOn) scene.background = horizon.clone();
+    const skyLux = skyOn ? skyOf(sc).lux || 0 : 0;
     if (physical) {
       // Cielo de día (aprox. un cuarto del sol) o un poco de rebote de noche.
       // En un plató, solo los focos.
-      if (env !== 'studio') {
-        const skyLux = sc.sun ? (sc.sun.lux || 0) * 0.25 : 0.5;
-        root.add(new THREE.HemisphereLight(0xdfe8f0, 0x3a3328, skyLux * k));
+      // Con el rebote, el cielo entra por donde se ve y no hace falta relleno.
+      if (env !== 'studio' && !bounce) {
+        root.add(new THREE.HemisphereLight(0xdfe8f0, 0x3a3328, Math.max(skyLux, 0.5) * k));
         root.add(new THREE.AmbientLight(0xffffff, 0.2 * k));
       }
     } else if (clearView) {
@@ -2704,9 +3136,18 @@
     if (fog) {
       const perM = { haze: 0.06, smoke: 0.14, exterior: 0.03 }[fog.kind] || 0.06;
       const light = fog.day && env !== 'studio';
-      scene.fog = new THREE.FogExp2(light ? 0xc9ced6 : 0x24272d, perM * fogAmount);
+      // De día la bruma lleva el color y el brillo del cielo de esa hora.
+      const color = light && skyOn ? horizon.clone().lerp(new THREE.Color(1, 1, 1).multiplyScalar((skyLux + (sc.sun ? sc.sun.lux * sc.sun.dir[2] : 0)) * k / Math.PI), 0.35) : new THREE.Color(light ? 0xc9ced6 : 0x24272d);
+      scene.fog = new THREE.FogExp2(color, perM * fogAmount);
+      airUniforms.irisAirSun.value.set(1, 1, 1);
+      airUniforms.irisAirAway.value.set(1, 1, 1);
+      dome.material.uniforms.fogColor2.value.set(color.r, color.g, color.b);
+      dome.material.uniforms.fogMix.value = Math.min(1, fogAmount * 1.6);
     } else {
-      scene.fog = null;
+      // Sin niebla, el aire: a cientos de metros todo se va al color del cielo.
+      // El suelo llega a 750 m y ahí ya no se distingue de él.
+      scene.fog = skyOn ? new THREE.FogExp2(horizon, 0.0027) : null;
+      dome.material.uniforms.fogMix.value = 0;
     }
 
     // Lo que ocupa la escena, para el suelo y la cámara.
@@ -2741,20 +3182,34 @@
       : env === 'studio' ? 0x767676
       : env === 'exterior' ? ((sc.environment && sc.environment.groundRgb) || 0x4f6b35)
       : 0x8a8378;
-    const floorSpan = env === 'exterior' ? span + 400 : span + 30;
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(floorSpan, floorSpan), new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.95 }));
+    const floorSpan = env === 'studio' || clearView ? span + 30 : span + 1500;
+    const floorArch = !clearView && env === 'exterior' ? archMaterial(sc.environment.groundMat, false) : null;
+    const floorMat = floorArch ? worn(floorArch.clone()) : new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.95 });
+    if (ageNow) floorMat.defines.IRIS_WEAR = '';
+    // Las coordenadas, las del set: la textura no se mueve al crecer la planta.
+    const floorGeo = new THREE.PlaneGeometry(floorSpan, floorSpan).translate(c.x, -c.z, 0);
+    const floor = new THREE.Mesh((floorArch && boxUV(floorGeo, floorArch)) || floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     // Bajo el terreno más hondo (el fondo del mar), para no taparlo.
-    floor.position.set(c.x, Math.min(-0.01, groundLow - 0.05), c.z);
+    // Si no hay terreno hundido, justo a cota cero, donde pisan paredes y
+    // personas; lo que se dibuja a esa cota gana siempre al suelo.
+    floor.position.set(0, groundLow < 0 ? groundLow - 0.05 : clearView ? -0.01 : 0, 0);
+    floor.material.polygonOffset = true;
+    floor.material.polygonOffsetFactor = 2;
+    floor.material.polygonOffsetUnits = 4;
     root.add(floor);
     const grid = new THREE.GridHelper(Math.ceil(span + 30), Math.ceil(span + 30), 0x6d7378, 0x7f858a);
     grid.position.set(c.x, 0, c.z);
     grid.material.transparent = true;
-    grid.material.opacity = clearView ? 0.55 : 0.25;
+    grid.material.opacity = 0.55;
+    // La cuadrícula es para medir: con luz, el suelo va sin marcas.
+    grid.visible = clearView;
+    floorGrid = grid;
     root.add(grid);
 
     (sc.halls || []).forEach(addHall);
     (sc.walls || []).forEach(addWall);
+    if (physical) (sc.ceilings || []).forEach(addCeiling);
     (sc.surfaces || []).forEach(addSurface);
     (sc.solids || []).forEach(addSolid);
     (sc.stairs || []).forEach(addStair);
@@ -2840,16 +3295,28 @@
       }
       litInfo = { lit: chosen.size, on: on.length };
     }
-    // Con un escaneo se ensaya la luz sobre la localización: los primeros
-    // focos dan sombra (F6.12.4). Son caras, así que solo unos pocos.
-    const hasScans = (sc.scans || []).length > 0;
-    // Con grip (negros, marcos, palios) también: es lo que corta la luz.
-    const hasGrip = (sc.grip || []).length > 0;
-    const castShadows = hasScans || hasGrip;
-    // Con grip, más: si un foco no da sombra, su luz directa atravesaría
-    // el negro o la tela (F6.22.3).
-    const maxShadows = (sc.grip || []).length > 0 ? 8 : 4;
-    let shadows = 0;
+    // Las paredes, el grip y los escaneos paran la luz (G.1): sin sombra, un
+    // foco atraviesa la pared. La dan los que más cuentan, en el mismo orden
+    // en que se eligen arriba; se pintan una vez y se guardan mientras nada
+    // se mueva (shadowsDirty). Cada una gasta una textura: caben las que deja
+    // el equipo (16) quitando las del material, los perfiles IES, el sol y,
+    // con rebote, las sondas, la sombra de contacto, los reflejos y el del agua.
+    const iesOn = [...chosen].filter((i) => Array.isArray(fixtures[i].ies) && fixtures[i].ies.length > 2 && (fixtures[i].beamDeg || 360) < 180).length;
+    const metalMaps = Object.values(sc.materials || {}).some((d) => d && d.tex && d.tex.metalMap) || !!((sc.props || []).length || (sc.assets || []).length || (sc.scans || []).length);
+    const shadowRoom = Math.min(renderer.capabilities.maxTextures, 16) - 4 - ((sc.soft || []).length ? 2 : 0) - (metalMaps ? 1 : 0);
+    const maxShadows = Math.max(0, Math.min(
+      navigator.maxTouchPoints > 1 && !(sc.grip || []).length ? 4 : 8,
+      shadowRoom - iesOn - (sc.sun ? 1 : 0) - (bounce ? 3 : 0) - (wetNow ? 1 : 0)));
+    const shadowed = new Set();
+    let cubes = 0;
+    for (const i of chosen) {
+      if (shadowed.size >= maxShadows) break;
+      // Las de un tubo son seis mapas: pocas.
+      const cube = (fixtures[i].beamDeg || 360) >= 180;
+      if (cube && cubes >= 3) continue;
+      if (cube) cubes++;
+      shadowed.add(i);
+    }
     fixtures.forEach((f, i) => {
       const col = lightColor(f, 3200);
       const p = V(f.pos[0], f.pos[1], f.pos[2]), a = V(f.aim[0], f.aim[1], f.aim[2]);
@@ -2871,6 +3338,20 @@
             ? new THREE.PointLight(col, ((f.source && f.source.cd) || 0) * k, 0, 2)
             : new THREE.PointLight(col, power(0.4 + (f.watts || 100) / 2400), 12, LEGACY_DECAY);
           pl.position.copy(p);
+          const tubeM = f.shape === 'tube' ? f.lengthM || (f.source && f.source.sizeM) || 0 : 0;
+          if (physical && tubesReady && tubeM > 0.05) {
+            const ax = f.axis || [0, 0, 1];
+            makeTube(pl, V(ax[0], ax[1], ax[2]).normalize(), tubeM);
+          }
+          pl.userData.sizeM = 0.05;
+          if (shadowed.has(i)) {
+            pl.castShadow = true;
+            pl.shadow.mapSize.set(512, 512);
+            pl.shadow.camera.near = 0.05;
+            pl.shadow.camera.far = TUBE_REACH;
+            pl.shadow.camera.updateProjectionMatrix();
+            pl.shadow.bias = biasFor(pl.shadow.camera, -0.0005);
+          }
           root.add(pl);
           return;
         }
@@ -2885,13 +3366,14 @@
           sl.map = iesTexture(f.ies);
         }
         sl.userData.sizeM = (f.source && f.source.sizeM) || 0.3;
-        if (castShadows && shadows < maxShadows) {
-          shadows++;
+        if (shadowed.has(i)) {
           sl.castShadow = true;
           sl.shadow.mapSize.set(1024, 1024);
           sl.shadow.camera.near = 0.2;
-          sl.shadow.camera.far = 40;
-          sl.shadow.bias = -0.0008;
+          sl.shadow.camera.far = 80;
+          sl.shadow.bias = biasFor(sl.shadow.camera, -0.0008);
+          // Más grande la fuente, más blando el borde.
+          sl.shadow.radius = clamp(sl.userData.sizeM * 150 / (Math.max(p.distanceTo(a), 1) * Math.tan(half)), 1, 4);
         }
         root.add(sl);
         root.add(sl.target);
@@ -3065,18 +3547,15 @@
       sun.position.copy(c).add(V(d[0], d[1], d[2]).multiplyScalar(reach * 2));
       sun.target.position.copy(c);
       sun.castShadow = true;
-      sun.shadow.mapSize.set(2048, 2048);
+      const fine = navigator.maxTouchPoints > 1 ? 2048 : 4096;
+      sun.shadow.mapSize.set(fine, fine);
       const sc2 = sun.shadow.camera;
       sc2.left = -reach; sc2.right = reach; sc2.top = reach; sc2.bottom = -reach;
       sc2.near = 0.5; sc2.far = reach * 5;
-      sun.shadow.bias = -0.0005;
+      // Medio texel hacia fuera: con el sol bajo, sin él salen rayas.
+      sun.shadow.bias = -0.0002;
+      sun.shadow.normalBias = reach * 2 / fine * 1.5;
       root.add(sun, sun.target);
-      root.traverse((o) => {
-        if (!o.isMesh || (o.material && o.material.blending === THREE.AdditiveBlending)) return;
-        o.castShadow = true;
-        o.receiveShadow = true;
-      });
-      floor.castShadow = false;
     }
 
     // Los paneles de grip (F6.22.2): a su tamaño, del color de su tela, y
@@ -3099,6 +3578,7 @@
       grp.rotation.y = -(g.yawDeg || 0) * Math.PI / 180;
       grp.name = (g.name || 'Grip') + ' · ' + g.id;
       grp.userData.id = g.id; grp.userData.movable = true; grp.userData.dragY = g.z0 || 0; grp.userData.rotatable = true; grp.userData.liftable = true;
+      grp.userData.grip = true;
       picks.push(grp);
       root.add(grp);
     }
@@ -3133,16 +3613,44 @@
       }
     }
 
-    if (castShadows && !sc.sun) {
+    // Las apagadas que cabrían guardan su sitio, para encenderlas sin esperar.
+    // Con muchas encendidas no: cada una cuesta un poco en cada imagen.
+    const spare = [];
+    if (!clearView) {
+      let shadows = maxShadows - shadowed.size;
+      fixtures.forEach((f) => {
+        if (f.on || chosen.size + spare.length >= Math.min(maxLights, 16)) return;
+        const point = (f.beamDeg || 360) >= 180, ies = !point && Array.isArray(f.ies) && f.ies.length > 2;
+        // La sombra y el perfil gastan una textura cada uno.
+        const map = ies && shadows > 0, cast = shadows - (map ? 1 : 0) > 0 && !(point && cubes >= 3);
+        shadows -= (map ? 1 : 0) + (cast ? 1 : 0);
+        if (point && cast) cubes++;
+        spare.push((point ? 'point' : 'spot') + (cast ? '+' : '') + (map ? '*' : ''));
+      });
+    }
+    steadyLights(spare, JSON.stringify([fixtures.map((f) => f.id), (sc.grip || []).map((g) => g.id), (sc.walls || []).length, maxLights, clearView, bounce, ground()]));
+
+    // Quién da sombra: todo menos los haces, el suelo, el cristal, el agua y
+    // el propio cuerpo de los aparatos, que taparía su luz.
+    if (!clearView) {
+      const noCast = new Set([floor]);
+      for (const g of [L.fixtures, L.glass]) if (g) g.traverse((o) => noCast.add(o));
       root.traverse((o) => {
         if (!o.isMesh || (o.material && o.material.blending === THREE.AdditiveBlending)) return;
-        o.castShadow = true;
+        o.castShadow = !noCast.has(o) && !o.userData.water;
         o.receiveShadow = true;
       });
-      floor.castShadow = false;
     }
 
+    wetUniforms.irisWet.value.set(wetNow ? 1 : 0, wetNow && sc.environment.wet === 'puddles' ? 1 : 0, 0, 0);
+    // Un material hecho para el otro suelo se rehace.
+    const suit = (m) => { if (m && m.isMeshStandardMaterial && m !== gi.dots.material && (m.userData.ground || '') !== ground()) { m.userData.ground = ground(); if (m.version) m.needsUpdate = true; } };
+    scene.traverse((o) => { if (o.material) [].concat(o.material).forEach(suit); });
+    for (const m of looks) { [].concat(m.userData.looks.solid).forEach(suit); [].concat(m.userData.looks.seen).forEach(suit); }
     placeScans(sc.scans || []);
+    wallsBox.makeEmpty();
+    for (const m of looks) wallsBox.expandByObject(m);
+    setBounce(sc, bounce, box, new THREE.Color(1, 1, 1).multiplyScalar((env === 'studio' ? 0 : Math.max(skyLux, 0.5) * 0.7 + 0.2) * k), skyLux * k);
 
     const first = radius === 20 && center.lengthSq() === 0;
     center = c;
@@ -3157,9 +3665,84 @@
     }
     if (keep) highlight(keep);
     post({ type: 'loaded', fixtures: fixtures.length, lit, on: litInfo.on });
-    // Se mide si se puede bajar (hay más de lo mínimo) o subir (faltan).
-    frames = lit > MIN_LIGHTS || (lightBudget < lightCap && litInfo.lit < litInfo.on) ? { n: 0, sum: 0, last: 0 } : null;
+    remeasure();
+    wake();
+    // Escenas seguidas (un mando que se arrastra) son movimiento.
+    const t = performance.now();
+    if (t - lastLoad < 500) lastMove = t;
+    lastLoad = t;
   }
+
+  // Los mapas de sombra se repintan solo si ha cambiado algo de lo que tapa o
+  // de lo que alumbra: su sitio, su forma o si se ve.
+  const hashF = new Float32Array(1), hashI = new Int32Array(hashF.buffer);
+  let shadowHash = 0;
+  function shadowsDirty() {
+    let h = 17;
+    const add = (v) => { hashF[0] = v; h = Math.imul(h ^ hashI[0], 16777619); };
+    const lights = [];
+    scene.traverseVisible((o) => {
+      if (!o.castShadow) return;
+      add(o.id);
+      const e = o.matrixWorld.elements;
+      for (let i = 0; i < 16; i++) add(e[i]);
+      if (o.isLight) {
+        lights.push(o);
+        if (o.target) { const q = o.target.matrixWorld.elements; add(q[12]); add(q[13]); add(q[14]); }
+      } else if (o.geometry) {
+        add(o.geometry.id);
+        const pos = o.geometry.attributes.position;
+        if (pos) add(pos.version || 0);
+      }
+    });
+    const dirty = h !== shadowHash;
+    shadowHash = h;
+    for (const l of lights) { l.shadow.autoUpdate = false; if (dirty) l.shadow.needsUpdate = true; }
+  }
+  // three.js rehace todos los materiales cuando cambia cuántas luces hay de
+  // cada clase: segundos con el visor parado al apagar un foco. Su sitio lo
+  // guarda una luz a cero, que no se calcula en ningún punto (G.9b).
+  const idle = new THREE.Group(), idlePool = {}, idleMap = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+  idleMap.needsUpdate = true;
+  scene.add(idle);
+  let slots = {}, slotsKey = '';
+  function steadyLights(spare, key) {
+    const now = {}, add = (k) => { now[k] = (now[k] || 0) + 1; };
+    root.traverse((o) => {
+      if (!o.isLight || !(o.layers.mask & 1)) return;
+      if (o.isPointLight || o.isSpotLight) add((o.isPointLight ? 'point' : 'spot') + (o.castShadow ? '+' : '') + (o.map ? '*' : ''));
+      else if (o.isRectAreaLight) add('area');
+    });
+    const lit = { ...now };
+    spare.forEach(add);
+    // Lo que ya hubo en este mismo set, si caben sus texturas.
+    const kinds = new Set([...Object.keys(now), ...Object.keys(slots)]), want = {};
+    const maps = (c) => Object.entries(c).reduce((s, [k, n]) => s + n * ((k.includes('+') ? 1 : 0) + (k.includes('*') ? 1 : 0)), 0);
+    for (const k of kinds) want[k] = Math.max(now[k] || 0, key === slotsKey ? slots[k] || 0 : 0);
+    slots = maps(want) <= Math.max(maps(now), key === slotsKey ? maps(slots) : 0) ? want : now;
+    slotsKey = key;
+    idle.clear();
+    for (const k of Object.keys(slots)) {
+      const pool = idlePool[k] = idlePool[k] || [];
+      for (let i = 0; i < slots[k] - (lit[k] || 0); i++) {
+        if (!pool[i]) {
+          const l = pool[i] = k === 'area' ? new THREE.RectAreaLight(0x000000, 0, 0.01, 0.01) : k.startsWith('point') ? new THREE.PointLight(0x000000, 0, 1) : new THREE.SpotLight(0x000000, 0, 1, 0.1);
+          if (k.includes('*')) l.map = idleMap;
+          if (k.includes('+')) {
+            l.castShadow = true;
+            l.shadow.mapSize.set(16, 16);
+            l.shadow.camera.near = 0.01;
+            l.shadow.camera.far = 0.02;
+          }
+          l.layers.enable(GI_LAYER);
+          l.layers.enable(GI_LIT);
+        }
+        idle.add(pool[i]);
+      }
+    }
+  }
+  // Antes de cada imagen, también las fotos por pasadas (mueven las fuentes).
+  scene.onBeforeRender = shadowsDirty;
 
   // Las luces reales que caben y las encendidas en la última carga.
   let litInfo = { lit: 0, on: 0 };
@@ -3187,6 +3770,7 @@
   }
 
   function setView(v, instant) {
+    warm.hold = 0;
     if (typeof v === 'string' && v.startsWith('cam:')) {
       viewFromCamera(v.slice(4));
       // Si no caben todas las luces, se eligen otra vez para este encuadre.
@@ -3319,7 +3903,16 @@
     const q = lastScene && (lastScene.cameras || []).find((k) => k.id === id);
     if (!q) return null;
     const { w, h } = size();
-    const pr = renderer.getPixelRatio();
+    wake();
+    dome.visible = domeOn;
+    setOpaque(true);
+    if (gi.on && (gi.busy || gi.mirror)) {
+      renderer.render(scene, cam); // las sombras, al día antes de las sondas
+      finishBounce();
+    }
+    // Siempre a resolución completa, aunque se pida a media reproducción.
+    renderer.setPixelRatio(fullRatio);
+    const pr = fullRatio;
     const aspect = camAspect(q);
     let bw = w, bh = w / aspect;
     if (bh > h) { bh = h; bw = h * aspect; }
@@ -3332,7 +3925,7 @@
     const tilt = (q.tiltDeg || 0) * Math.PI / 180;
     c.lookAt(V(q.at[0] + q.dir[0] * 5 * Math.cos(tilt), q.at[1] + q.dir[1] * 5 * Math.cos(tilt), z + 5 * Math.sin(tilt)));
     if (q.rollDeg) c.rotateZ(-q.rollDeg * Math.PI / 180);
-    const hide = [gizmo, selectedBox, aimHandle, vtx && vtx.group, placeGhost, labelsGroup, measureGroup, ...cones, ...picks.filter((o) => o.userData.id === id)]
+    const hide = [gizmo, selectedBox, aimHandle, vtx && vtx.group, placeGhost, labelsGroup, measureGroup, floorGrid, ...cones, ...picks.filter((o) => o.userData.id === id)]
       .filter((o) => o && o.visible);
     hide.forEach((o) => (o.visible = false));
     // Con su profundidad de campo, como se ve por el visor (ST.4).
@@ -3344,25 +3937,29 @@
     const g = out.getContext('2d', { willReadFrequently: quality });
     let rt = null;
     if (coc > 0) {
-      rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
+      // Lo que mide el trozo de lienzo donde va: un píxel, un píxel.
+      rt = new THREE.WebGLRenderTarget(Math.floor(bw * pr), Math.floor(bh * pr), { type: THREE.HalfFloatType, samples: 4 });
       rt.depthTexture = new THREE.DepthTexture(rt.width, rt.height);
     }
     function pass() {
       if (rt) {
-        renderer.setRenderTarget(rt);
-        renderer.clear();
-        renderer.render(scene, c);
-        renderer.setRenderTarget(null);
+        withContact(c, aoBox.set(0, 0, rt.width, rt.height), bw, bh, 'still', () => {
+          renderer.setRenderTarget(rt);
+          renderer.clear();
+          renderer.render(scene, c);
+          renderer.setRenderTarget(null);
+        });
       }
       renderer.setViewport(x0, y0, bw, bh);
       renderer.setScissor(x0, y0, bw, bh);
       renderer.setScissorTest(true);
       renderer.clear();
       if (rt) fxDraw(rt, c, coc, q.focusM, false);
-      else renderer.render(scene, c);
+      else withContact(c, aoBox.set(x0 * pr, y0 * pr, bw * pr, bh * pr), bw, bh, 'still', () => renderer.render(scene, c));
       renderer.setScissorTest(false);
       g.drawImage(renderer.domElement, x0 * pr, y0 * pr, bw * pr, bh * pr, 0, 0, W, H);
     }
+    wetMirror(c, W, H);
     if (!quality) {
       pass();
     } else {
@@ -3410,7 +4007,7 @@
       g.fillRect(-W / 2 * sx, -H / 2, W * sx, H);
       g.restore();
     }
-    if (rt) rt.dispose();
+    if (rt) dropImage(rt);
     hide.forEach((o) => (o.visible = true));
     return JSON.stringify({ png: out.toDataURL('image/png').split(',')[1], w: out.width, h: out.height });
   }
@@ -3708,40 +4305,999 @@
     controls.update();
   }
 
-  // Con más luces de las de siempre, comprueba que el equipo llega: si tras
-  // estabilizarse va por debajo de 25 fps, quita un tercio y redibuja.
-  let frames = null;
-  // El tope con el que ya fue lento: al subir no se vuelve a él.
+  // La fluidez. Mientras algo se mueve se mide lo que tarda cada imagen; si
+  // no llega, primero se baja la resolución (`sharp`) y solo si ni así pasa
+  // de 25 fps se quitan luces. En cuanto todo se para, se pinta otra vez a
+  // resolución completa, y se repinta menos: así descansa la GPU, que además
+  // comparten los otros visores.
+  const fullRatio = renderer.getPixelRatio();
+  const MIN_SHARP = Math.max(0.5, Math.min(1, 0.9 / fullRatio));
+  const REST_MS = 250, REST_EVERY = 150;
+  let sharp = 1;
+  // La resolución con la que ya fue lento: al subir no se vuelve a ella.
+  let slowSharp = 0;
+  // El tope de luces con el que ya fue lento.
   let slowAt = 0;
+  let paces = [], lastMove = 0, lastTick = 0, lastDraw = 0, lastLoad = 0, skip = 0, wasMoving = false, rigBusy = false;
+  const seenCam = new THREE.Matrix4(), seenProj = new THREE.Matrix4();
   // Sin pintar (el visor secundario mientras no está a la vista).
   let paused = false;
-  function watchFrames(now) {
-    const dt = now - frames.last;
-    frames.last = now;
-    if (document.hidden || paused) return;
-    // Los primeros cuadros compilan shaders (también el desenfoque); un
-    // salto grande es una recarga o una pausa, no el ritmo del visor.
-    if (++frames.n <= 20 || dt > 250) return;
-    frames.sum += dt;
-    frames.used = (frames.used || 0) + 1;
-    if (frames.used < 60) return;
-    const avg = frames.sum / frames.used;
-    frames = null;
-    if (avg > 40 && lightBudget > MIN_LIGHTS) {
-      // Por debajo de 25 fps: menos luces reales.
+  // Algo ha cambiado: que se pinte ya.
+  const wake = () => { lastDraw = 0; };
+  let pressed = 0;
+  addEventListener('pointerdown', () => { pressed++; }, true);
+  for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { pressed = Math.max(0, pressed - 1); }, true);
+  addEventListener('blur', () => { pressed = 0; });
+  for (const e of ['wheel', 'keydown', 'resize']) addEventListener(e, wake, { capture: true, passive: true });
+
+  // Empieza a medir de cero: los primeros cuadros compilan o reservan memoria.
+  function remeasure() { paces = []; skip = 6; }
+
+  // Si se está moviendo algo que se ve.
+  function inMotion(now, dt) {
+    cam.updateMatrixWorld();
+    const moved = !seenCam.equals(cam.matrixWorld) || !seenProj.equals(cam.projectionMatrix);
+    seenCam.copy(cam.matrixWorld);
+    seenProj.copy(cam.projectionMatrix);
+    // Un parón del equipo a mitad de un movimiento no es estar quieto.
+    if (dt > 100 && wasMoving) lastMove = Math.max(lastMove, now - 100);
+    if (moved || play || fly || anim || rigBusy || pressed) lastMove = now;
+    return (wasMoving = now - lastMove < REST_MS);
+  }
+
+  function watchFrames(dt) {
+    // Un salto grande es una recarga o una pausa, no el ritmo del visor.
+    if (document.hidden || dt > 400) return;
+    if (skip > 0) { skip--; return; }
+    paces.push(dt);
+    if (paces.length < 15) return;
+    const pace = paces.slice().sort((a, b) => a - b)[7];
+    if (pace > 26 && sharp > MIN_SHARP) {
+      // El tiempo va con los píxeles: se salta de una vez a la que toca.
+      slowSharp = sharp;
+      sharp = Math.max(MIN_SHARP, Math.floor(sharp * Math.sqrt(20 / pace) * 20) / 20);
+      remeasure();
+    } else if (pace > 40 && lightBudget > MIN_LIGHTS && litInfo.lit > MIN_LIGHTS) {
       slowAt = lightBudget;
-      lightBudget = Math.max(MIN_LIGHTS, Math.ceil(lightBudget * 0.66));
+      lightBudget = Math.max(MIN_LIGHTS, Math.ceil(Math.min(lightBudget, litInfo.lit) * 0.66));
       if (lastScene) load(lastScene);
-    } else if (avg < 22 && lightBudget < lightCap && litInfo.lit < litInfo.on) {
-      // Holgado (más de 45 fps) y faltan luces: se recuperan (antes el
-      // tope solo bajaba y las luces se iban apagando).
+    } else if (pace < 22 && paces.length >= 90) {
+      // Va holgado: primero vuelven las luces y después la nitidez.
       const up = Math.min(lightCap, Math.ceil(lightBudget * 1.5), slowAt ? slowAt - 1 : lightCap);
-      if (up > lightBudget) {
+      if (litInfo.lit < litInfo.on && up > lightBudget) {
         lightBudget = up;
         if (lastScene) load(lastScene);
+      } else {
+        const next = Math.min(1, sharp + 0.1);
+        if (sharp < 1 && (!slowSharp || next < slowSharp - 0.01)) sharp = next;
+        remeasure();
+      }
+    } else if (paces.length >= 90) paces = paces.slice(-15);
+  }
+
+  // ── El cielo (N.2) ───────────────────────────────────────────────────────
+  // Un cielo calculado que se ve y además ilumina. El reparto de brillo es el
+  // de los cielos tipo CIE; el color, el sol bajo y las nubes van encima. Se
+  // pinta una vez en un mapa de 360° y se escala para que dé, sobre un suelo
+  // despejado, los mismos lux de cielo que usa el fotómetro.
+  const SKY_KINDS = {
+    //          a     b      c   d     e    nubes suave gris
+    clear:    [-1, -0.32, 10, -3, 0.45, 0.12, 0, 0],
+    partly:   [-1, -0.32, 10, -3, 0.45, 0.4, 0, 0],
+    hazy:     [-1, -0.15, 10, -3, 0.45, 0.3, 1, 0.55],
+    overcast: [4, -0.7, 0, -1, 0, 1, 1, 1],
+    storm:    [4, -0.7, 0, -1, 0, 1.25, 0.35, 1],
+    moon:     [-1, -0.32, 4, -3, 0.3, 0.25, 1, 0.1],
+    city:     [1, -0.6, 0, -1, 0, 1, 1, 0.7],
+    dark:     [-1, -0.32, 0, -1, 0, 0.1, 1, 0.1],
+  };
+  const SKY_W = 2048, SKY_H = 1024;
+  const SKY_DIR = `
+    vec3 skyDir(vec2 uv) {
+      float el = (uv.y - 0.5) * 3.14159265, az = (uv.x - 0.5) * 6.2831853;
+      return vec3(cos(el) * cos(az), sin(el), cos(el) * sin(az));
+    }
+    vec2 skyUv(vec3 d) {
+      return vec2(atan(d.z, d.x) / 6.2831853 + 0.5, asin(clamp(d.y, -1.0, 1.0)) / 3.14159265 + 0.5);
+    }`;
+  const FULL_QUAD = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  const skyMaker = { scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), rt: null, small: null, key: '' };
+  skyMaker.mat = new THREE.ShaderMaterial({
+    uniforms: {
+      cie: { value: [0, 0, 0, 0, 0] }, sun: { value: new THREE.Vector3(0, 1, 0) }, cover: { value: 0 }, soft: { value: 0 }, grey: { value: 0 },
+      night: { value: 0 }, sunToSky: { value: 0 }, sunColor: { value: new THREE.Vector3(1, 1, 1) }, glow: { value: 0 },
+    },
+    vertexShader: FULL_QUAD,
+    fragmentShader: SKY_DIR + `
+      varying vec2 vUv;
+      uniform float cie[5]; uniform vec3 sun, sunColor;
+      uniform float cover, soft, grey, night, sunToSky, glow;
+      float hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+      float noise(vec3 p) {
+        vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+      }
+      float fbm(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+      float phi(float c) { return 1.0 + cie[0] * exp(cie[1] / max(c, 0.02)); }
+      float ind(float x) { return 1.0 + cie[2] * (exp(cie[3] * x) - exp(cie[3] * 1.5708)) + cie[4] * cos(x) * cos(x); }
+      float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+      float density(vec3 q) {
+        float big = fbm(q * 0.55), small = fbm(q * 1.9 + 5.0);
+        return big * 0.72 + small * 0.28;
+      }
+      void main() {
+        vec3 d = skyDir(vUv);
+        float up = max(d.y, 0.0), toSun = acos(clamp(dot(d, sun), -1.0, 1.0));
+        float level = phi(up) * ind(toSun) / (phi(1.0) * ind(acos(clamp(sun.y, -1.0, 1.0))));
+        level = max(level, 0.02);
+        // Azul arriba, pálido en el horizonte; con el sol bajo, cálido hacia él
+        // y rosado enfrente.
+        float low = 1.0 - smoothstep(0.03, 0.42, sun.y);
+        float hor = exp(-up * 4.5);
+        vec3 col = mix(vec3(0.16, 0.36, 0.92), vec3(0.55, 0.74, 1.0), hor);
+        float side = dot(normalize(vec3(d.x, 0.0, d.z) + 1e-5), normalize(vec3(sun.x, 0.0, sun.z) + 1e-5)) * 0.5 + 0.5;
+        vec3 warm = mix(vec3(0.82, 0.58, 0.72), vec3(1.0, 0.52, 0.2), pow(max(side, 0.0), 1.5));
+        col = mix(col, warm, low * (1.0 - night) * exp(-up * 3.2) * 0.9);
+        col = mix(col, vec3(0.9, 0.97, 1.05), grey);
+        col /= max(lum(col), 1e-3);
+        vec3 L = col * level;
+        // Nubes en una capa, vistas en perspectiva hacia el horizonte.
+        if (cover > 0.0 && d.y > 0.0) {
+          vec3 q = vec3(d.xz / (d.y + 0.12) * 1.15, 3.7);
+          float n = density(q), thr = mix(0.72, 0.3, min(cover, 1.0));
+          float edge = mix(0.09, 0.3, soft);
+          float a = smoothstep(thr, thr + edge, n);
+          // El lado del sol, más claro: lo que hay de nube hacia él.
+          float toward = density(q + vec3(normalize(sun.xz + 1e-4) * 0.16, 0.0));
+          float shade = clamp(0.62 + (n - toward) * 3.2, 0.25, 1.15) * mix(1.0, 0.72, smoothstep(thr, thr + 0.4, n));
+          vec3 lit = sunColor * sunToSky * shade * 1.15 + vec3(0.86, 0.94, 1.06) * mix(0.75, 1.0, shade);
+          if (cover > 0.99) lit = vec3(0.92, 0.98, 1.06) * level * mix(0.55, 1.35, 1.0 - smoothstep(0.3, 0.75, n)) * (cover > 1.1 ? 1.0 - 0.45 * smoothstep(0.35, 0.7, n) : 1.0);
+          a *= smoothstep(0.0, 0.1, d.y);
+          L = mix(L, lit, a * mix(1.0, 0.75, night));
+        }
+        // El resplandor de la ciudad, pegado al horizonte.
+        L += vec3(1.0, 0.6, 0.32) * glow * exp(-up * 5.0);
+        // Por debajo del horizonte manda el suelo: ahí no alumbra el cielo.
+        L *= smoothstep(-0.02, 0.0, d.y);
+        gl_FragColor = vec4(min(L, vec3(400.0)), 1.0);
+      }`,
+    depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  skyMaker.copy = new THREE.ShaderMaterial({
+    uniforms: { map: { value: null } }, vertexShader: FULL_QUAD,
+    fragmentShader: 'varying vec2 vUv; uniform sampler2D map; void main(){ vec3 s = vec3(0.0); for (int i = 0; i < 8; i++) for (int j = 0; j < 8; j++) s += texture2D(map, vUv + (vec2(float(i), float(j)) + 0.5 - 4.0) / 8.0 / vec2(64.0, 32.0)).rgb; gl_FragColor = vec4(s / 64.0, 1.0); }',
+    depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  skyMaker.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), skyMaker.mat);
+  skyMaker.scene.add(skyMaker.quad);
+
+  // El cielo puesto: una esfera alrededor de la cámara que se pinta primero.
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
+    uniforms: {
+      map: { value: null }, gain: { value: 1 }, sun: { value: new THREE.Vector3(0, 1, 0) }, disc: { value: new THREE.Vector3() },
+      low: { value: new THREE.Vector3() }, high: { value: new THREE.Vector3() }, haze: { value: new THREE.Vector3() }, ...airUniforms, fogColor2: { value: new THREE.Vector3() }, fogMix: { value: 0 }, seen: { value: 1 },
+    },
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
+    fragmentShader: SKY_DIR + AIR + `
+      varying vec3 vDir;
+      uniform sampler2D map; uniform vec3 sun, disc, low, high, haze, fogColor2; uniform float gain, fogMix, seen;
+      void main() {
+        vec3 d = normalize(vDir);
+        vec3 c = textureLod(map, skyUv(d), 0.0).rgb * gain;
+        // Solo para verlo, no alumbra: de noche una cámara lo vería casi negro.
+        if (seen > 0.5) {
+          c += mix(high, low, exp(-max(d.y, 0.0) * 5.0));
+          float a = acos(clamp(dot(d, sun), -1.0, 1.0));
+          c += disc * (smoothstep(0.0056, 0.0044, a) + 0.004 * exp(-a * 22.0) + 0.0006 * exp(-a * 5.0)) * step(0.0, d.y);
+          // A ras de suelo, el color del aire: el del suelo lejano. Así no hay
+          // raya donde acaba el suelo.
+          c = mix(haze * irisAir(d.xz), c, smoothstep(0.0, 0.07, d.y));
+        }
+        c = mix(c, fogColor2, fogMix * exp(-max(d.y, 0.0) * 3.0));
+        gl_FragColor = vec4(min(c, vec3(6.0e4)), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+  }));
+  dome.frustumCulled = false;
+  dome.renderOrder = -1000;
+  dome.visible = false;
+  dome.raycast = () => {};
+  scene.add(dome);
+
+  function quadPass(mat, rt) {
+    const old = renderer.getRenderTarget();
+    skyMaker.quad.material = mat;
+    renderer.setRenderTarget(rt);
+    renderer.render(skyMaker.scene, skyMaker.cam);
+    renderer.setRenderTarget(old);
+  }
+
+  // Qué cielo toca: el que manda la app o, si es de una versión anterior, el
+  // que se deduce del sol.
+  function skyOf(sc) {
+    if (sc.sky) return sc.sky;
+    const day = !!sc.sun;
+    return { day, kind: day ? 'clear' : 'moon', lux: day ? sc.sun.skyLux || (sc.sun.lux || 0) * 0.25 : 0.25 };
+  }
+
+  // Pone el cielo de la escena. Devuelve el color del horizonte, para la
+  // bruma, en la misma escala que la luz.
+  function setSky(sc, k) {
+    const sky = skyOf(sc), day = !!sky.day;
+    const def = SKY_KINDS[sky.kind] || SKY_KINDS.clear;
+    const at = sc.sun ? V(sc.sun.dir[0], sc.sun.dir[1], sc.sun.dir[2]).normalize() : V(0.4, 0.5, 0.6).normalize();
+    const sunCol = sc.sun ? cctColor(sc.sun.cct || 5400) : new THREE.Color(1, 1, 1);
+    const key = JSON.stringify([sky.kind, day, at.toArray().map((v) => v.toFixed(3)), sc.sun ? sc.sun.lux : 0, sky.lux]);
+    if (!skyMaker.rt) {
+      const o = { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter };
+      skyMaker.rt = new THREE.WebGLRenderTarget(SKY_W, SKY_H, o);
+      skyMaker.small = new THREE.WebGLRenderTarget(64, 32, o);
+    }
+    if (key !== skyMaker.key) {
+      const u = skyMaker.mat.uniforms;
+      u.cie.value = def.slice(0, 5);
+      u.sun.value.copy(at);
+      u.cover.value = def[5]; u.soft.value = def[6]; u.grey.value = def[7];
+      u.night.value = day ? 0 : 1;
+      u.glow.value = sky.kind === 'city' ? 1.6 : day ? 0 : 0.25;
+      u.sunToSky.value = sc.sun ? Math.min(6, (sc.sun.lux || 0) * at.y / Math.max(sky.lux || 1, 1)) : 0;
+      u.sunColor.value.set(sunCol.r, sunCol.g, sunCol.b);
+      quadPass(skyMaker.mat, skyMaker.rt);
+      skyMaker.copy.uniforms.map.value = skyMaker.rt.texture;
+      quadPass(skyMaker.copy, skyMaker.small);
+      const px = new Uint16Array(64 * 32 * 4);
+      renderer.readRenderTargetPixels(skyMaker.small, 0, 0, 64, 32, px);
+      const h = THREE.DataUtils.fromHalfFloat;
+      let e = 0;
+      const rim = [];
+      for (let y = 16; y < 32; y++) {
+        const a = (y + 0.5 - 16) / 32 * Math.PI;
+        for (let x = 0; x < 64; x++) {
+          const i = (y * 64 + x) * 4, r = h(px[i]), g = h(px[i + 1]), b = h(px[i + 2]);
+          e += (0.2126 * r + 0.7152 * g + 0.0722 * b) * Math.sin(a) * Math.cos(a) * (Math.PI / 32) * (2 * Math.PI / 64);
+          if (y === 16) rim.push([r, g, b]);
+        }
+      }
+      skyMaker.lux = e;
+      skyMaker.rim = rim;
+      skyMaker.key = key;
+    }
+    const gain = skyMaker.lux > 0 ? (sky.lux || 0) * k / skyMaker.lux : 0;
+    const u = dome.material.uniforms;
+    u.map.value = skyMaker.rt.texture;
+    u.gain.value = gain;
+    u.sun.value.copy(at);
+    // El sol en cuadro: su brillo es tan alto que siempre quema.
+    const s = sc.sun ? (sc.sun.lux || 0) * k / 6.8e-5 : 0;
+    u.disc.value.set(sunCol.r, sunCol.g, sunCol.b).multiplyScalar(Math.min(s, 5e4));
+    const city = sky.kind === 'city';
+    u.low.value.set(...(day ? [0, 0, 0] : city ? [0.05, 0.034, 0.022] : sky.kind === 'dark' ? [0.012, 0.012, 0.016] : [0.026, 0.026, 0.034]));
+    u.high.value.set(...(day ? [0, 0, 0] : city ? [0.014, 0.012, 0.014] : sky.kind === 'dark' ? [0.002, 0.003, 0.007] : [0.006, 0.01, 0.024]));
+    // El color del aire en el horizonte, con todo lo que ahí se ve del cielo:
+    // también el resplandor del sol y, de noche, lo que no alumbra. De la
+    // vuelta entera salen los dos colores, hacia el sol y en contra, que
+    // mejor la cuentan.
+    const low = u.low.value.toArray(), disc = u.disc.value.toArray(), flat = Math.hypot(at.x, at.z);
+    const ax = flat > 1e-3 ? at.x / flat : 1, az = flat > 1e-3 ? at.z / flat : 0;
+    const mean = [0, 0, 0], wc = [0, 0, 0];
+    let m = 0, mm = 0;
+    skyMaker.rim.forEach((c, x) => {
+      const t = ((x + 0.5) / 64 - 0.5) * 2 * Math.PI, side = Math.cos(t) * ax + Math.sin(t) * az;
+      const w = Math.pow(Math.max(0.5 + 0.5 * side, 0), 3), a = Math.acos(Math.max(-1, Math.min(1, side * flat)));
+      const halo = 0.0006 * Math.exp(-a * 5);
+      m += w / 64; mm += w * w / 64;
+      for (let i = 0; i < 3; i++) {
+        const v = c[i] * gain + low[i] + disc[i] * halo;
+        mean[i] += v / 64; wc[i] += w * v / 64;
+      }
+    });
+    const slope = mean.map((v, i) => (wc[i] - m * v) / Math.max(mm - m * m, 1e-6));
+    const away = mean.map((v, i) => Math.max(0, v - slope[i] * m));
+    const share = (c) => c.map((v, i) => v / Math.max(mean[i], 1e-9));
+    airUniforms.irisAirAway.value.set(...share(away));
+    airUniforms.irisAirSun.value.set(...share(away.map((v, i) => Math.max(0, v + slope[i]))));
+    airUniforms.irisAirAt.value.set(ax, az);
+    skyMaker.horizon = mean;
+    u.haze.value.set(...mean);
+    return new THREE.Color(u.haze.value.x, u.haze.value.y, u.haze.value.z);
+  }
+
+  // ── El rebote de la luz (G.6) ────────────────────────────────────────────
+  // Una rejilla de sondas por sala, y otra fuera. Cada sonda mira en todas direcciones,
+  // guarda la luz que le llega (armónicos esféricos de orden 2) y three.js la
+  // reparte por las superficies. La primera pasada recoge lo que devuelven
+  // paredes y suelo con luz directa, y el cielo que se ve desde ahí; las
+  // siguientes suman un rebote más. Se calcula a ratos, sin parar el visor.
+  // Lo lento es mirar, así que se hace una vez (R.4): de cada punto que ve una
+  // sonda se guarda a qué distancia está, hacia dónde mira y de qué color es.
+  // Al cambiar una luz solo se iluminan esos puntos, todos de una vez.
+  const GI_LAYER = 5, GI_LIT = 7, GI_FACE = 12, GI_COLS = 12, GI_RAYS = 6 * GI_FACE * GI_FACE, GI_PASSES = 3;
+  const GI_MAX = navigator.maxTouchPoints > 1 ? 220 : 900;
+  // Fuera de la rejilla (lo alto de una fachada, el suelo hasta el horizonte)
+  // la sonda del borde se apaga en unos metros y queda la luz del cielo, que
+  // va en el hueco que sobra en la textura. En una sala con techo, no.
+  const GI_INSIDE = 'return all( greaterThanEqual( samplePos, probesMin - margin ) ) && all( lessThanEqual( samplePos, probesMax + margin ) );';
+  // Cada superficie lee un paso por delante de sí: a medio, una pared cogía
+  // luz de las sondas del otro lado.
+  const GI_AHEAD = 'vec3 samplePos = worldPos + worldNormal * probeSpacing * 0.5;';
+  const GI_RESULT = 'return max( result, vec3( 0.0 ) );';
+  // Cada sala lee solo sus sondas (R.3): si no, la luz pasa por las paredes.
+  // Van todas en la misma textura, una detrás de otra; en cuál cae un punto lo
+  // dice su contorno. Lo que no está en ninguna usa la rejilla de fuera.
+  const GI_GRID = 'vec3 gridRange = probesMax - probesMin;', GI_RES = 'vec3 res = probesResolution;';
+  const GI_LOW = '( samplePos - probesMin ) / gridRange', GI_DEPTH = 'float atlasDepth  = 7.0 * paddedSlices;', GI_BASE = 'float uvZBase     = uvw.z * nz + 1.0;';
+  const GI_ROOMS = renderer.capabilities.maxFragmentUniforms >= 1024 ? 12 : 4, GI_EDGES = GI_ROOMS * 8, GI_DOORS = GI_ROOMS;
+  const vec4s = (n) => ({ value: Array.from({ length: n }, () => new THREE.Vector4()) });
+  Object.assign(giUniforms, {
+    irisRooms: { value: 0 }, irisOutside: { value: 1 }, irisRoomLow: vec4s(GI_ROOMS), irisRoomHigh: vec4s(GI_ROOMS), irisRoomRes: vec4s(GI_ROOMS), irisRoomEdges: vec4s(GI_ROOMS), irisEdges: vec4s(GI_EDGES),
+    irisDoors: { value: 0 }, irisDoorAt: vec4s(GI_DOORS), irisDoorTo: vec4s(GI_DOORS),
+  });
+  // Lo que guarda una sonda: 1, la superficie; 2, lo que brilla por sí mismo
+  // (y la bruma que hay delante). Antes de calcular ninguna luz.
+  giUniforms.irisLook = { value: 0 };
+  THREE.ShaderChunk.clipping_planes_pars_fragment += '\nuniform int irisLook;';
+  THREE.ShaderChunk.opaque_fragment = 'if ( irisLook == 1 ) { gl_FragColor = vec4( 0.0 ); return; }\n' + THREE.ShaderChunk.opaque_fragment;
+  THREE.ShaderChunk.emissivemap_fragment += `
+if ( irisLook > 0 ) {
+	#ifndef OPAQUE
+		discard;
+	#endif
+	float clear = 1.0;
+	vec3 haze = vec3( 0.0 );
+	#ifdef USE_FOG
+		#ifdef FOG_EXP2
+			clear = exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+		#else
+			clear = 1.0 - smoothstep( fogNear, fogFar, vFogDepth );
+		#endif
+		haze = fogColor;
+	#endif
+	if ( irisLook == 2 ) { gl_FragColor = vec4( mix( haze, totalEmissiveRadiance, clear ), 1.0 ); return; }
+	vec3 n = normalize( ( vec4( normal, 0.0 ) * viewMatrix ).xyz );
+	n /= abs( n.x ) + abs( n.y ) + abs( n.z );
+	vec2 o = n.y >= 0.0 ? n.xz : ( 1.0 - abs( n.zx ) ) * vec2( n.x < 0.0 ? - 1.0 : 1.0, n.z < 0.0 ? - 1.0 : 1.0 );
+	o = floor( clamp( o * 0.5 + 0.5, 0.0, 1.0 ) * 4095.0 + 0.5 );
+	vec3 c = floor( sqrt( clamp( diffuseColor.rgb, 0.0, 1.0 ) ) * 255.0 + 0.5 );
+	gl_FragColor = vec4( length( vViewPosition ), o.x * 4096.0 + o.y, ( c.r * 256.0 + c.g ) * 256.0 + c.b, max( clear, 0.0001 ) );
+	return;
+}`;
+  const giChunk = THREE.ShaderChunk.lightprobes_pars_fragment || '';
+  const giReady = [GI_INSIDE, GI_RESULT, GI_AHEAD, GI_GRID, GI_RES, GI_LOW, GI_DEPTH, GI_BASE].every((s) => giChunk.includes(s)) && !!renderer.getContext().getExtension('EXT_color_buffer_float');
+  if (giReady) {
+    const at = 'vec3 getLightProbeGridIrradiance(';
+    THREE.ShaderChunk.lightprobes_pars_fragment = giChunk.replace(GI_INSIDE, 'return true;').replace(at, `uniform int irisRooms;
+uniform float irisOutside;
+uniform vec4 irisRoomLow[ ${GI_ROOMS} ]; // esquina baja; dónde empieza en la textura
+uniform vec4 irisRoomHigh[ ${GI_ROOMS} ]; // esquina alta; techo
+uniform vec4 irisRoomRes[ ${GI_ROOMS} ]; // sondas por lado; 1 si no entra el cielo
+uniform vec4 irisRoomEdges[ ${GI_ROOMS} ]; // primer lado del contorno, cuántos, suelo
+uniform vec4 irisEdges[ ${GI_EDGES} ];
+uniform int irisDoors;
+uniform vec4 irisDoorAt[ ${GI_DOORS} ]; // un hueco entre dos salas, de lado a lado
+uniform vec4 irisDoorTo[ ${GI_DOORS} ]; // qué salas; de qué altura a cuál
+int irisRoomAt( vec3 p, vec3 n ) {
+	vec2 q = p.xz + n.xz * 0.02;
+	float h = p.y + n.y * 0.1;
+	for ( int i = 0; i < irisRooms; i ++ ) {
+		vec4 lo = irisRoomLow[ i ], hi = irisRoomHigh[ i ], e = irisRoomEdges[ i ];
+		if ( h > hi.w || h < e.z - 0.1 ) continue;
+		bool inside = false;
+		int end = int( e.x + e.y );
+		for ( int j = int( e.x ); j < end; j ++ ) {
+			vec4 s = irisEdges[ j ];
+			if ( ( s.y > q.y ) != ( s.w > q.y ) && q.x < ( s.z - s.x ) * ( q.y - s.y ) / ( s.w - s.y ) + s.x ) inside = ! inside;
+		}
+		if ( inside ) return i;
+	}
+	return - 1;
+}
+vec3 irisRoomLight( int room, ` + at.slice(at.indexOf('(') + 1)).replace(GI_RES, `vec3 low = probesMin, high = probesMax, res = probesResolution;
+	float first = 0.0, closed = 0.0;
+	if ( room >= 0 ) {
+		low = irisRoomLow[ room ].xyz; high = irisRoomHigh[ room ].xyz; res = irisRoomRes[ room ].xyz;
+		first = irisRoomLow[ room ].w; closed = irisRoomRes[ room ].w;
+	}`).replace(GI_GRID, 'vec3 gridRange = high - low;').replace(GI_LOW, '( samplePos - low ) / gridRange')
+      .replace(GI_DEPTH, 'vec3 atlas = vec3( textureSize( probesSH, 0 ) );\n\tfloat atlasDepth = atlas.z;')
+      .replace(GI_BASE, 'float uvZBase = uvw.z * nz + 1.0 + first;\n\tuvw.xy *= res.xy / atlas.xy;')
+      .replace(GI_AHEAD, 'vec3 samplePos = worldPos + worldNormal * probeSpacing;').replace(GI_RESULT, `vec3 past = max( max( low - worldPos, worldPos - high ), vec3( 0.0 ) );
+	vec3 open = s6.w * vec3( 0.84, 0.99, 1.4 ) * ( 0.55 + 0.45 * y );
+	float mine = closed > 0.5 ? 1.0 : room < 0 && irisOutside < 0.5 ? 0.0 : exp( - length( past ) / 2.5 );
+	return mix( open, max( result, vec3( 0.0 ) ), mine );`);
+    // En una puerta abierta las dos salas se funden: el suelo no cambia de
+    // golpe en el umbral.
+    const end = THREE.ShaderChunk.lightprobes_pars_fragment.lastIndexOf('#endif');
+    THREE.ShaderChunk.lightprobes_pars_fragment = THREE.ShaderChunk.lightprobes_pars_fragment.slice(0, end) + `${at} highp sampler3D probesSH, vec3 probesMin, vec3 probesMax, vec3 probesResolution, vec3 worldPos, vec3 worldNormal ) {
+	int room = irisRoomAt( worldPos, worldNormal ), other = - 1;
+	float share = 0.0;
+	if ( room >= 0 ) for ( int i = 0; i < irisDoors; i ++ ) {
+		vec4 a = irisDoorAt[ i ], b = irisDoorTo[ i ];
+		int to = int( b.x ) == room ? int( b.y ) : int( b.y ) == room ? int( b.x ) : - 1;
+		if ( to < 0 || worldPos.y < b.z - 0.1 || worldPos.y > b.w + 0.1 ) continue;
+		vec2 along = a.zw - a.xy, d = worldPos.xz - a.xy;
+		float len = length( along ), t = dot( d, along ) / len;
+		vec2 gap = vec2( 4.0 * max( 0.0, max( - t, t - len ) ), abs( d.x * along.y - d.y * along.x ) / len );
+		// La pared del propio hueco mira a su sala: no recibe de la otra.
+		float w = 0.5 * smoothstep( 1.0, 0.0, length( gap ) ) * ( 1.0 - abs( worldNormal.x * along.y - worldNormal.z * along.x ) / len );
+		if ( w > share ) { share = w; other = to; }
+	}
+	vec3 light = irisRoomLight( room, probesSH, probesMin, probesMax, probesResolution, worldPos, worldNormal );
+	if ( other >= 0 ) light = mix( light, irisRoomLight( other, probesSH, probesMin, probesMax, probesResolution, worldPos, worldNormal ), share );
+	return light;
+}
+#endif`;
+  }
+  const gi = { on: false, key: '', busy: false, waiting: false, again: false, mirror: false, pass: 0, seen: 0, glowed: 0, job: 0, turn: 0, live: [], grids: [] };
+  gi.light = Object.assign(new THREE.Light(0xffffff, 1), {
+    isLightProbeGrid: true, priority: 0, texture: null, boundingBox: new THREE.Box3(), resolution: new THREE.Vector3(1, 1, 1),
+  });
+  gi.light.layers.enable(GI_LAYER);
+  gi.light.layers.enable(GI_LIT);
+  gi.light.visible = false;
+  scene.add(gi.light);
+  gi.cam = new THREE.PerspectiveCamera(90, 1, 0.03, 1500);
+  gi.cam.layers.set(GI_LAYER);
+  // Las seis caras: hacia dónde miran y su arriba. Y, por píxel, la base de
+  // armónicos por su ángulo sólido.
+  const GI_FACES = [[1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, 1], [0, -1, 0, 0, 0, -1], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0]].map((f) => {
+    const c = new THREE.PerspectiveCamera();
+    c.up.set(f[3], f[4], f[5]);
+    c.lookAt(f[0], f[1], f[2]);
+    c.updateMatrixWorld();
+    return { q: c.quaternion.clone(), m: c.matrixWorld.clone() };
+  });
+  const giBasis = new Float32Array(6 * GI_FACE * GI_FACE * 9);
+  {
+    let sum = 0;
+    const d = new THREE.Vector3(), w = [];
+    GI_FACES.forEach((f) => {
+      for (let y = 0; y < GI_FACE; y++) for (let x = 0; x < GI_FACE; x++) {
+        const u = (x + 0.5) / GI_FACE * 2 - 1, v = (y + 0.5) / GI_FACE * 2 - 1;
+        const a = Math.pow(1 + u * u + v * v, -1.5);
+        sum += a;
+        d.set(u, v, -1).transformDirection(f.m);
+        w.push([a, d.x, d.y, d.z]);
+      }
+    });
+    w.forEach(([a, x, y, z], i) => {
+      const s = a * 4 * Math.PI / sum;
+      giBasis.set([0.282095, 0.488603 * y, 0.488603 * z, 0.488603 * x, 1.092548 * x * y, 1.092548 * y * z, 0.315392 * (3 * z * z - 1), 1.092548 * x * z, 0.546274 * (x * x - y * y)].map((b) => b * s), i * 9);
+    });
+  }
+
+  // Los puntos guardados, para iluminarlos: uno por píxel, colocado donde está
+  // en el set para la luz y las sombras, y pintado en su casilla. Mates: el
+  // brillo depende de desde dónde se mira y aquí no se mira.
+  const giTable = (() => {
+    const d = new Float32Array(GI_RAYS * 4 * 4), v = new THREE.Vector3();
+    for (let i = 0; i < GI_RAYS; i++) {
+      const f = GI_FACES[Math.floor(i / (GI_FACE * GI_FACE))], x = i % GI_FACE, y = Math.floor(i / GI_FACE) % GI_FACE;
+      v.set((x + 0.5) / GI_FACE * 2 - 1, (y + 0.5) / GI_FACE * 2 - 1, -1).transformDirection(f.m);
+      d.set([v.x, v.y, v.z, 0], i * 4);
+      for (let c = 0; c < 9; c++) d[(GI_RAYS * (1 + Math.floor(c / 3)) + i) * 4 + c % 3] = giBasis[i * 9 + c];
+    }
+    const t = new THREE.DataTexture(d, GI_RAYS, 4, THREE.RGBAFormat, THREE.FloatType);
+    t.needsUpdate = true;
+    return t;
+  })();
+  const giSheets = { irisSeen: { value: null }, irisGlow: { value: null }, irisTable: { value: giTable }, irisSpots: { value: null }, irisSheet: { value: new THREE.Vector2(1, 1) }, irisGain: { value: 1 } };
+  gi.dots = new THREE.Points(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, fog: false }));
+  gi.dots.material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, aoUniforms, airUniforms, giUniforms, giSheets);
+    shader.vertexShader = shader.vertexShader.replace('void main() {', `uniform highp sampler2D irisSeen, irisGlow, irisTable, irisSpots;
+uniform vec2 irisSheet;
+uniform float irisGain;
+flat varying vec3 vIrisTint, vIrisShine, vIrisUp;
+void main() {
+	int probe = gl_VertexID / ${GI_RAYS}, ray = gl_VertexID % ${GI_RAYS};
+	ivec2 cell = ivec2( ( probe % ${GI_COLS} ) * ${GI_FACE * 6} + ( ray / ${GI_FACE * GI_FACE} ) * ${GI_FACE} + ray % ${GI_FACE}, ( probe / ${GI_COLS} ) * ${GI_FACE} + ( ray / ${GI_FACE} ) % ${GI_FACE} );
+	vec4 seen = texelFetch( irisSeen, cell, 0 );
+	vec3 irisAt = texelFetch( irisSpots, ivec2( probe, 0 ), 0 ).xyz + texelFetch( irisTable, ivec2( ray, 0 ), 0 ).xyz * seen.x;
+	vec2 o = vec2( floor( seen.y / 4096.0 ), mod( seen.y, 4096.0 ) ) / 4095.0 * 2.0 - 1.0;
+	vec3 irisUp = vec3( o.x, 1.0 - abs( o.x ) - abs( o.y ), o.y );
+	if ( irisUp.y < 0.0 ) irisUp.xz = ( 1.0 - abs( irisUp.zx ) ) * vec2( irisUp.x < 0.0 ? - 1.0 : 1.0, irisUp.z < 0.0 ? - 1.0 : 1.0 );
+	irisUp = seen.w > 0.0 ? normalize( irisUp ) : vec3( 0.0, 1.0, 0.0 );
+	vIrisUp = irisUp;
+	vec3 tint = vec3( floor( seen.z / 65536.0 ), mod( floor( seen.z / 256.0 ), 256.0 ), mod( seen.z, 256.0 ) ) / 255.0;
+	vIrisTint = tint * tint * seen.w;
+	vIrisShine = texelFetch( irisGlow, cell, 0 ).rgb * irisGain;`)
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = irisUp;').replace('#include <begin_vertex>', 'vec3 transformed = irisAt;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\n\tgl_Position = vec4( ( vec2( cell ) + 0.5 ) / irisSheet * 2.0 - 1.0, 0.0, 1.0 );\n\tgl_PointSize = 1.0;');
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'flat varying vec3 vIrisTint, vIrisShine, vIrisUp;\nvoid main() {')
+      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( ( viewMatrix * vec4( vIrisUp, 0.0 ) ).xyz ), nonPerturbedNormal = normal;')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = vIrisTint;\n\ttotalEmissiveRadiance = vIrisShine;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n\tmaterial.specularColor = vec3( 0.0 );\n\tmaterial.specularColorBlended = vec3( 0.0 );\n\tmaterial.specularF90 = 0.0;\n\tmaterial.roughness = 1.0;');
+  };
+  Object.assign(gi.dots, { frustumCulled: false, receiveShadow: true, visible: false, raycast: () => {} });
+  gi.dots.layers.set(GI_LIT);
+  scene.add(gi.dots);
+  // Y lo que suma cada sonda: sus nueve coeficientes, en una fila.
+  gi.sum = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { lit: { value: null }, irisTable: giSheets.irisTable },
+    vertexShader: 'in vec3 position; void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+    fragmentShader: `precision highp float; precision highp int; uniform highp sampler2D lit, irisTable; out vec4 color;
+      void main() {
+        int c = int( gl_FragCoord.x ), probe = int( gl_FragCoord.y );
+        ivec2 at = ivec2( ( probe % ${GI_COLS} ) * ${GI_FACE * 6}, ( probe / ${GI_COLS} ) * ${GI_FACE} );
+        vec3 s = vec3( 0.0 );
+        for ( int i = 0; i < ${GI_RAYS}; i ++ ) s += texelFetch( irisTable, ivec2( i, 1 + c / 3 ), 0 )[ c % 3 ] * texelFetch( lit, at + ivec2( ( i / ${GI_FACE * GI_FACE} ) * ${GI_FACE} + i % ${GI_FACE}, ( i / ${GI_FACE} ) % ${GI_FACE} ), 0 ).rgb;
+        color = vec4( s, 1.0 );
+      }`,
+  }));
+  gi.sum.frustumCulled = false;
+  gi.sum.layers.set(GI_LIT);
+  gi.sumScene = new THREE.Scene();
+  gi.sumScene.add(gi.sum);
+
+  function giTexture(x, y, depth) {
+    const t = new THREE.Data3DTexture(new Uint16Array(x * y * depth * 4), x, y, depth);
+    t.format = THREE.RGBAFormat;
+    t.type = THREE.HalfFloatType;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.unpackAlignment = 1;
+    t.needsUpdate = true;
+    return t;
+  }
+  const giOne = new THREE.Vector3(1, 1, 1), giBlack = { texture: giTexture(1, 1, 21), res: giOne, box: new THREE.Box3(giOne.clone().negate(), giOne), outside: 1, rooms: [] };
+  gi.maxDepth = renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE);
+  // Mientras llega la primera pasada: una luz pareja, como la de antes.
+  function giFlat(c) {
+    const t = giTexture(1, 1, 21), h = THREE.DataUtils.toHalfFloat;
+    for (let s = 0; s < 3; s++) t.image.data.set([h(c.r / 0.886227), h(c.g / 0.886227), h(c.b / 0.886227), 0], s * 4);
+    return t;
+  }
+
+  // Prepara el rebote de la escena recién cargada. [box]: lo que ocupa.
+  function setBounce(sc, on, box, ambient, sky) {
+    gi.on = on;
+    gi.sky = sky;
+    gi.light.visible = on;
+    giMetals(false);
+    gi.metals = new Set();
+    if (!on) { gi.busy = gi.waiting = gi.again = gi.mirror = false; gi.job++; gi.key = gi.look = ''; scene.environment = null; return; }
+    if (!gi.env) mirrorSet(true);
+    if (mirrorReady) {
+      scene.environment = gi.env.texture;
+      const note = (m) => { if (m && m.userData && m.userData.metal > 0.35 && 'metalness' in m) gi.metals.add(m); };
+      root.traverse((o) => { if (o.isMesh) [].concat(o.material).forEach(note); });
+      for (const m of looks) { note(m.userData.looks.solid); note(m.userData.looks.seen); }
+      giMetals(scene.environmentIntensity > 0);
+    }
+    // Qué ven las sondas: el decorado y el cielo. Los aparatos no (su luz ya
+    // cuenta aparte), ni las personas, ni telas y rebotes, que tienen la suya.
+    const skip = new Set();
+    for (const g of [L.fixtures, L.people, L.glass]) if (g) g.traverse((o) => skip.add(o));
+    for (const o of picks) if (o.userData.cam || o.userData.grip) o.traverse((x) => skip.add(x));
+    root.traverse((o) => {
+      if (o.isLight) { if (o.layers.mask === 1) { o.layers.enable(GI_LAYER); o.layers.enable(GI_LIT); } return; }
+      if (o.isMesh && o.receiveShadow && !skip.has(o)) o.layers.enable(GI_LAYER);
+    });
+    scansGroup.traverse((o) => { if (o.isMesh) o.layers.enable(GI_LAYER); });
+    dome.layers.enable(GI_LAYER);
+    // Lo que se ve desde las sondas y lo que brilla solo (cielo, bruma).
+    const look = JSON.stringify([sc.walls, sc.ceilings, sc.rooms, sc.surfaces, sc.solids, sc.halls, sc.materials, sc.stairs, sc.sweeps, sc.terrains, sc.drapes, sc.props, sc.pillars, sc.environment, (sc.scans || []).length]);
+    const glow = JSON.stringify([sc.sun, sc.sky, sc.fog]);
+    const scale = (sc.exposure && sc.exposure.scale) || 1;
+    const key = JSON.stringify([look, glow, scale, sc.fixtures, sc.soft, sc.grip, lightBudget]);
+    if (key === gi.key) return;
+    gi.key = key;
+    gi.scale = scale;
+    // Donde se rueda: alrededor de lo que hay puesto, con margen.
+    const points = [];
+    for (const f of sc.fixtures || []) points.push([f.pos[0], f.pos[1], f.pos[2]]);
+    for (const p of [...(sc.people || []), ...(sc.cameras || [])]) points.push([p.at[0], p.at[1], (p.z0 || 0) + 1.7]);
+    const around = new THREE.Box3();
+    for (const p of points) around.expandByPoint(V(...p));
+    if (around.isEmpty()) around.copy(box);
+    const fit = (margin) => {
+      const b = around.clone().expandByScalar(margin).intersect(box.clone().expandByScalar(0.5));
+      if (b.isEmpty()) b.copy(box);
+      b.min.y = Math.min(0, Math.max(b.min.y, -3)) + 0.02;
+      b.max.y = Math.max(b.max.y, b.min.y + 2.5);
+      return b;
+    };
+    // Mover un foco no cambia la rejilla, que lleva margen: habría que volver
+    // a mirar. Solo si se sale, o si le sobra mucho sitio.
+    const roomy = (b) => { const v = b.getSize(new THREE.Vector3()); return v.x * v.y * v.z; };
+    const keep = gi.look === look && gi.around && gi.around.containsBox(fit(2.5)) && roomy(gi.around) < roomy(fit(4.5)) * 2;
+    around.copy(keep ? gi.around : fit(4.5));
+    gi.around = around;
+    // Las salas: primero donde se rueda y luego las mayores, hasta que quepan.
+    let edges = 0;
+    const area = (o) => Math.abs(o.reduce((s, p, i) => { const q = o[(i + 1) % o.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+    const rooms = (sc.rooms || sc.ceilings || []).map((c) => {
+      const b = new THREE.Box3(), floor = c.floor || 0;
+      for (const p of c.outline) b.expandByPoint(V(p[0], p[1], 0));
+      b.min.x += 0.07; b.min.z += 0.07; b.max.x -= 0.07; b.max.z -= 0.07;
+      b.min.y = floor + 0.02;
+      b.max.y = c.z - 0.02;
+      const closed = c.roofed !== false;
+      // A cielo abierto y muy grande, solo la parte donde se rueda.
+      if (!closed && b.intersectsBox(around)) b.intersect(around);
+      const used = points.filter((p) => p[2] < c.z && inOutline(c.outline, p[0], p[1])).length;
+      return { box: b, outline: c.outline, floor, top: c.z, closed, used, area: area(c.outline) };
+    }).filter((c) => !c.box.isEmpty() && c.area > 0.5).sort((a, b) => (b.used > 0) - (a.used > 0) || b.area - a.area);
+    rooms.forEach((c, i) => { c.fits = i < GI_ROOMS && edges + c.outline.length <= GI_EDGES; if (c.fits) edges += c.outline.length; });
+    const over = rooms.some((c) => !c.fits);
+    // Una sala dentro de otra manda sobre la grande.
+    gi.rooms = rooms.filter((c) => c.fits).sort((a, b) => a.area - b.area);
+    const apart = points.some((p) => !gi.rooms.some((c) => p[2] < c.top && inOutline(c.outline, p[0], p[1])));
+    gi.places = gi.rooms.slice();
+    // Los huecos abiertos entre dos salas.
+    gi.doors = [];
+    const side = (x, y, z) => gi.rooms.find((c) => z < c.top && z >= c.floor && inOutline(c.outline, x, y));
+    for (const w of sc.walls || []) for (const o of w.openings || []) {
+      // Un hueco sin marco solo dice a qué distancia está por la pared.
+      const spot = (d) => {
+        let i = 1, left = d;
+        for (; i < w.points.length - 1; i++) { const l = Math.hypot(w.points[i][0] - w.points[i - 1][0], w.points[i][1] - w.points[i - 1][1]); if (left <= l) break; left -= l; }
+        const [a, b] = [w.points[i - 1], w.points[i]], f = left / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
+        return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      };
+      const [ax, ay, bx, by] = o.span || [...spot(o.from), ...spot(o.to)], len = Math.hypot(bx - ax, by - ay);
+      if (!(len > 0.2)) continue;
+      const nx = (by - ay) / len, ny = (ax - bx) / len, away = (w.thick || 0.1) / 2 + 0.1, off = (x, y) => Math.abs((x - ax) * nx + (y - ay) * ny);
+      const shut = (o.leaves || []).reduce((s, l) => s + (off(l[0], l[1]) < 0.15 && off(l[2], l[3]) < 0.15 ? Math.hypot(l[2] - l[0], l[3] - l[1]) : 0), 0);
+      if (shut > len * 0.6) continue;
+      const mx = (ax + bx) / 2, my = (ay + by) / 2, low = (w.z0 || 0) + (o.sill || 0), high = (w.z0 || 0) + (o.head || 2.1);
+      const one = side(mx + nx * away, my + ny * away, (low + high) / 2), two = side(mx - nx * away, my - ny * away, (low + high) / 2);
+      if (one && two && one !== two) gi.doors.push({ at: [ax, -ay, bx, -by], one, two, low, high });
+    }
+    gi.doors = gi.doors.slice(0, GI_DOORS);
+    if (!gi.rooms.length || over || apart) gi.places.unshift({ box: around, out: true, used: 1 });
+    // Los reflejos, desde la primera cámara: ahí seguro que no hay un muro.
+    const eye = (sc.cameras || [])[0] || (sc.people || [])[0];
+    if (eye) gi.eye = V(eye.at[0], eye.at[1], (eye.z0 || 0) + (eye.z || 1.6));
+    else gi.eye = gi.places[0].box.getCenter(new THREE.Vector3());
+    if (!gi.lit) giUse(gi.lit = { texture: giFlat(ambient), res: giOne, box: gi.places[0].box, outside: 1, rooms: [] });
+    const spots = JSON.stringify(gi.places.map((g) => [g.box, g.outline, g.used > 0]));
+    if (gi.look !== look || gi.spots !== spots) {
+      gi.look = look;
+      gi.spots = spots;
+      gi.glow = glow;
+      restartBounce();
+      return;
+    }
+    // La rejilla sirve: las salas ya colocadas siguen siendo las mismas.
+    if (gi.glow !== glow) { gi.glow = glow; gi.glowed = 0; }
+    if (gi.busy && gi.seen >= gi.live.length) gi.again = true;
+    else if (!gi.busy) { gi.busy = true; gi.pass = 0; }
+  }
+
+  // Sin reflejos un metal se ve negro: con ellos va el suyo de verdad, y para
+  // las sondas, que no los ven, el rebajado de siempre.
+  function giMetals(real) {
+    for (const m of gi.metals || []) m.metalness = real ? m.userData.metal : Math.min(m.userData.metal, 0.35);
+  }
+
+  // La vista de 360° para los reflejos, desde donde se rueda.
+  function mirrorSet(blank) {
+    if (!mirrorReady) return;
+    if (!gi.cube) {
+      gi.cube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+      gi.cubeCam = new THREE.CubeCamera(0.05, 1500, gi.cube);
+      gi.cubeCam.layers.set(GI_LAYER);
+      gi.pmrem = new THREE.PMREMGenerator(renderer);
+    }
+    const old = { rt: renderer.getRenderTarget(), before: scene.onBeforeRender, opaque: opaqueWalls, shadows: renderer.shadowMap.autoUpdate };
+    dryMirror();
+    scene.environmentIntensity = 0;
+    if (!blank) {
+      setOpaque(true);
+      giMetals(false);
+      scene.onBeforeRender = () => {};
+      renderer.shadowMap.autoUpdate = false;
+      dome.material.uniforms.seen.value = 0;
+      gi.cubeCam.position.copy(gi.eye);
+      gi.cubeCam.updateMatrixWorld();
+      try {
+        gi.cubeCam.update(renderer, scene);
+      } finally {
+        dome.material.uniforms.seen.value = 1;
+        renderer.shadowMap.autoUpdate = old.shadows;
+        scene.onBeforeRender = old.before;
+        setOpaque(old.opaque);
       }
     }
+    // Siempre en la misma textura: cambiarla rehace los materiales.
+    gi.env = gi.pmrem.fromCubemap(gi.cube.texture, gi.env || null);
+    renderer.setRenderTarget(old.rt);
+    scene.environment = gi.env.texture;
+    if (!blank) { giMetals(true); scene.environmentIntensity = 1; }
   }
+
+  function inOutline(o, x, y) {
+    let inside = false;
+    for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
+      if ((o[i][1] > y) !== (o[j][1] > y) && x < (o[j][0] - o[i][0]) * (y - o[i][1]) / (o[j][1] - o[i][1]) + o[i][0]) inside = !inside;
+    }
+    return inside;
+  }
+
+  function giPlace(g, n, v) {
+    const { res, box } = g, s = (a, c) => box.min[a] + (c + 0.5) * (box.max[a] - box.min[a]) / res[a];
+    return v.set(s('x', n % res.x), s('y', Math.floor(n / res.x) % res.y), s('z', Math.floor(n / (res.x * res.y))));
+  }
+
+  function restartBounce() {
+    if (!gi.on) return;
+    const v = new THREE.Vector3(), sizes = gi.places.map((g) => g.box.getSize(new THREE.Vector3()));
+    const roomAt = () => gi.rooms.find((c) => v.y < c.top && v.y > c.floor && inOutline(c.outline, v.x, -v.z));
+    let step = Math.max(0.5, Math.cbrt(sizes.reduce((s, b) => s + b.x * b.y * b.z, 0) / GI_MAX) * 0.8);
+    for (let turn = 0; turn < 90; turn++, step *= 1.05) {
+      gi.grids = [];
+      gi.live = [];
+      let depth = 0;
+      gi.places.forEach((p, i) => {
+        // Donde no se rueda, sondas más separadas.
+        const each = p.used ? step : Math.max(1, step * 1.6);
+        const res = new THREE.Vector3(...['x', 'y', 'z'].map((a) => Math.max(2, Math.round(sizes[i][a] / each))));
+        const g = { ...p, res, first: depth, data: null, known: null };
+        depth += 7 * (res.z + 2);
+        // Solo cuentan las sondas de su sala: las demás toman la luz de esas.
+        g.known = Array.from({ length: res.x * res.y * res.z }, (_, n) => { giPlace(g, n, v); return p.out ? !roomAt() : roomAt() === p; });
+        if (!g.known.includes(true)) g.known.fill(true);
+        g.known.forEach((ok, n) => { if (ok) gi.live.push([g, n]); });
+        gi.grids.push(g);
+      });
+      gi.depth = depth;
+      if (gi.live.length <= GI_MAX && depth <= gi.maxDepth) break;
+    }
+    for (const g of gi.grids) g.data = new Float32Array(g.known.length * 27);
+    // Dónde está cada sonda y las hojas donde apunta lo que ve.
+    const count = gi.live.length, high = Math.ceil(count / GI_COLS) * GI_FACE, wide = GI_COLS * 6 * GI_FACE;
+    const spots = new Float32Array(count * 4);
+    gi.live.forEach(([g, n], i) => { giPlace(g, n, v); spots.set([v.x, v.y, v.z, 1], i * 4); });
+    if (giSheets.irisSpots.value) giSheets.irisSpots.value.dispose();
+    giSheets.irisSpots.value = new THREE.DataTexture(spots, count, 1, THREE.RGBAFormat, THREE.FloatType);
+    giSheets.irisSpots.value.needsUpdate = true;
+    if (!gi.sheets || gi.sheets[0].height !== high) {
+      for (const t of gi.sheets || []) t.dispose();
+      const near = { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter };
+      gi.sheets = [THREE.FloatType, THREE.HalfFloatType, THREE.HalfFloatType].map((type, i) => new THREE.WebGLRenderTarget(wide, high, { type, depthBuffer: i < 2, ...near }));
+      giSheets.irisSeen.value = gi.sheets[0].texture;
+      giSheets.irisGlow.value = gi.sheets[1].texture;
+      gi.sum.material.uniforms.lit.value = gi.sheets[2].texture;
+      giSheets.irisSheet.value.set(wide, high);
+    }
+    if (!gi.sums || gi.sums.height !== count) {
+      if (gi.sums) gi.sums.dispose();
+      gi.sums = new THREE.WebGLRenderTarget(9, count, { type: THREE.FloatType, depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
+    }
+    gi.dots.geometry.setDrawRange(0, count * GI_RAYS);
+    gi.pass = gi.seen = gi.glowed = 0;
+    gi.again = false;
+    gi.job++;
+    gi.busy = true;
+    gi.waiting = false;
+  }
+
+  // Lo que leen los materiales: la textura y dónde está cada sala en ella.
+  function giUse(u) {
+    gi.light.texture = u.texture;
+    gi.light.resolution.copy(u.res);
+    gi.light.boundingBox.copy(u.box);
+    giUniforms.irisOutside.value = u.outside;
+    giUniforms.irisRooms.value = u.rooms.length;
+    giUniforms.irisDoors.value = (u.doors || []).length;
+    (u.doors || []).forEach((d, i) => {
+      giUniforms.irisDoorAt.value[i].set(...d.at);
+      giUniforms.irisDoorTo.value[i].set(d.rooms[0], d.rooms[1], d.low, d.high);
+    });
+    let edge = 0;
+    u.rooms.forEach((g, i) => {
+      const { min, max } = g.box, o = g.outline;
+      giUniforms.irisRoomLow.value[i].set(min.x, min.y, min.z, g.first);
+      giUniforms.irisRoomHigh.value[i].set(max.x, max.y, max.z, g.top);
+      giUniforms.irisRoomRes.value[i].set(g.res.x, g.res.y, g.res.z, g.closed ? 1 : 0);
+      giUniforms.irisRoomEdges.value[i].set(edge, o.length, g.floor, 0);
+      o.forEach((p, j) => { const q = o[(j + 1) % o.length]; giUniforms.irisEdges.value[edge++].set(p[0], -p[1], q[0], -q[1]); });
+    });
+  }
+
+  const giLooked = () => gi.seen >= gi.live.length && gi.glowed >= gi.live.length;
+
+  // Prepara la escena para las sondas, hace [work] y la deja como estaba.
+  function giAside(work) {
+    const old = { rt: renderer.getRenderTarget(), before: scene.onBeforeRender, auto: scene.matrixWorldAutoUpdate, opaque: opaqueWalls, gloss: scene.environmentIntensity, back: scene.background, color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), dome: dome.visible, box: aoUniforms.irisAoBox.value.clone() };
+    scene.environmentIntensity = 0;
+    aoUniforms.irisAoBox.value.set(0, 0, 0, 0);
+    setOpaque(true);
+    scene.onBeforeRender = () => {};
+    scene.matrixWorldAutoUpdate = false;
+    dome.material.uniforms.seen.value = 0;
+    try {
+      work(old);
+    } finally {
+      giUniforms.irisLook.value = 0;
+      dome.material.uniforms.seen.value = 1;
+      dome.visible = old.dome;
+      scene.background = old.back;
+      renderer.setClearColor(old.color, old.alpha);
+      scene.onBeforeRender = old.before;
+      scene.matrixWorldAutoUpdate = old.auto;
+      aoUniforms.irisAoBox.value.copy(old.box);
+      scene.environmentIntensity = old.gloss;
+      setOpaque(old.opaque);
+      renderer.setRenderTarget(old.rt);
+    }
+  }
+
+  // Apunta lo que ven las sondas que faltan, durante [ms] como mucho.
+  function giSee(ms) {
+    const end = performance.now() + ms, total = gi.live.length;
+    if (gi.glowed === 0) giSheets.irisGain.at = gi.scale;
+    giAside((old) => {
+      while (!giLooked() && performance.now() < end) {
+        // Primero las superficies y después lo que brilla: menos cambios.
+        const glow = gi.seen >= total, from = glow ? gi.glowed : gi.seen, to = Math.min(total, from + 8), rt = gi.sheets[glow ? 1 : 0];
+        giUniforms.irisLook.value = glow ? 2 : 1;
+        dome.visible = glow && old.dome;
+        scene.background = glow ? old.back : null;
+        renderer.setClearColor(0x000000, 0);
+        rt.scissorTest = true;
+        for (let i = from; i < to; i++) {
+          giPlace(...gi.live[i], gi.cam.position);
+          for (let f = 0; f < 6; f++) {
+            gi.cam.quaternion.copy(GI_FACES[f].q);
+            gi.cam.updateMatrixWorld();
+            rt.viewport.set((i % GI_COLS * 6 + f) * GI_FACE, Math.floor(i / GI_COLS) * GI_FACE, GI_FACE, GI_FACE);
+            rt.scissor.copy(rt.viewport);
+            renderer.setRenderTarget(rt);
+            renderer.clear();
+            renderer.render(scene, gi.cam);
+          }
+        }
+        if (glow) gi.glowed = to; else gi.seen = to;
+      }
+    });
+  }
+
+  // Ilumina todo lo que ven y suma cada sonda: un rebote.
+  function giLight() {
+    giAside(() => {
+      giUse(gi.pass === 0 ? giBlack : gi.half);
+      giSheets.irisGain.value = gi.scale / giSheets.irisGain.at;
+      gi.cam.position.set(0, 0, 0);
+      gi.cam.quaternion.identity();
+      gi.cam.updateMatrixWorld();
+      gi.cam.layers.set(GI_LIT);
+      gi.dots.visible = true;
+      scene.background = null;
+      try {
+        renderer.setRenderTarget(gi.sheets[2]);
+        renderer.render(scene, gi.cam);
+        renderer.setRenderTarget(gi.sums);
+        renderer.render(gi.sumScene, gi.cam);
+      } finally {
+        gi.dots.visible = false;
+        gi.cam.layers.set(GI_LAYER);
+        giUse(gi.lit);
+      }
+    });
+  }
+
+  // Una sonda pegada a una mancha de luz la cuenta de más: se mezcla con sus
+  // vecinas para que no salgan bandas en las paredes.
+  function giSmooth({ data, res, known }) {
+    let from = data.slice();
+    for (const [n, step] of [[res.x, 1], [res.y, res.x], [res.z, res.x * res.y]]) {
+      if (n < 3) continue;
+      const to = new Float32Array(from.length);
+      for (let i = 0; i < from.length / 27; i++) {
+        const at = Math.floor(i / step) % n;
+        const same = (j) => known[j] ? j : i;
+        const a = at > 0 ? same(i - step) : i, b = at < n - 1 ? same(i + step) : i;
+        for (let c = 0; c < 27; c++) to[i * 27 + c] = from[i * 27 + c] * 0.5 + (from[a * 27 + c] + from[b * 27 + c]) * 0.25;
+      }
+      from = to;
+    }
+    return from;
+  }
+
+  // En una sala que no es un rectángulo quedan sondas fuera de ella, y en la
+  // rejilla de fuera las hay dentro de las salas: toman la luz de las que
+  // tienen al lado, para no colarla por la pared.
+  function giFill(data, { res, known: own }) {
+    const known = own.slice();
+    const axes = [[res.x, 1], [res.y, res.x], [res.z, res.x * res.y]];
+    for (let left = known.length; left > 0 && known.includes(false); left--) {
+      const found = [];
+      known.forEach((ok, i) => {
+        if (ok) return;
+        const near = [];
+        for (const [n, step] of axes) {
+          const at = Math.floor(i / step) % n;
+          if (at > 0 && known[i - step]) near.push(i - step);
+          if (at < n - 1 && known[i + step]) near.push(i + step);
+        }
+        if (!near.length) return;
+        for (let c = 0; c < 27; c++) data[i * 27 + c] = near.reduce((s, j) => s + data[j * 27 + c], 0) / near.length;
+        found.push(i);
+      });
+      if (!found.length) break;
+      for (const i of found) known[i] = true;
+    }
+    return data;
+  }
+
+  function giTake(px) {
+    gi.live.forEach(([g, n], i) => {
+      for (let c = 0; c < 9; c++) for (let k = 0; k < 3; k++) g.data[n * 27 + c * 3 + k] = px[(i * 9 + c) * 4 + k];
+    });
+    // Pasada entera: a la textura. Cada tercio de coeficientes, en sus capas
+    // y con una de más a cada lado para que al mezclar no se junten.
+    const W3 = Math.max(...gi.grids.map((g) => g.res.x)), H3 = Math.max(...gi.grids.map((g) => g.res.y));
+    const t = giTexture(W3, H3, gi.depth), to = THREE.DataUtils.toHalfFloat, open = to(Math.min(gi.sky, 6e4));
+    for (let i = 3; i < t.image.data.length; i += 4) t.image.data[i] = open;
+    for (const g of gi.grids) {
+      const { res, first } = g, data = giFill(giSmooth(g), g), slice = res.x * res.y;
+      for (let s = 0; s < 7; s++) for (let z = -1; z <= res.z; z++) {
+        const from = clamp(z, 0, res.z - 1) * slice, into = (first + s * (res.z + 2) + z + 1) * W3 * H3;
+        for (let j = 0; j < slice; j++) for (let c = 0; c < 4; c++) {
+          const v = s * 4 + c, at = into + Math.floor(j / res.x) * W3 + j % res.x;
+          t.image.data[at * 4 + c] = v < 27 ? to(clamp(data[(from + j) * 27 + v], -6e4, 6e4)) : open;
+        }
+      }
+    }
+    const base = gi.grids[0], first = gi.pass === 0;
+    const doors = gi.doors.map((d) => ({ ...d, rooms: [gi.rooms.indexOf(d.one), gi.rooms.indexOf(d.two)] }));
+    if (!first) gi.half.texture.dispose();
+    gi.half = { texture: t, res: base.res, box: base.box, outside: base.out ? 1 : 0, rooms: gi.grids.filter((g) => !g.out), doors };
+    // Se enseña cuando está completo: a medias, la imagen daría saltos.
+    if (++gi.pass < GI_PASSES) return;
+    gi.lit.texture.dispose();
+    giUse(gi.lit = gi.half);
+    gi.mirror = true;
+    gi.busy = gi.again;
+    gi.again = false;
+    gi.pass = 0;
+    wake();
+  }
+
+  // Un rato de cálculo. Con la escena recién pintada: así las sombras están al
+  // día y no se tocan.
+  function stepBounce(ms = 24) {
+    if (!gi.on || !gi.busy || gi.waiting) return;
+    if (!giLooked()) { giSee(ms); return; }
+    giLight();
+    const job = gi.job, px = new Float32Array(gi.sums.height * 36);
+    gi.waiting = true;
+    renderer.readRenderTargetPixelsAsync(gi.sums, 0, 0, 9, gi.sums.height, px).then(() => {
+      if (job !== gi.job || !gi.waiting) return;
+      gi.waiting = false;
+      giTake(px);
+      // Las sombras siguen al día: el siguiente rebote, sin esperar.
+      if (gi.busy && lastDraw > lastLoad) stepBounce(ms);
+    }, () => { if (job === gi.job) gi.busy = gi.waiting = false; });
+  }
+
+  // Los reflejos cuestan más: cuando ya no cambia nada.
+  function settleMirror() {
+    if (!gi.on || !gi.mirror || gi.busy) return;
+    gi.mirror = false;
+    mirrorSet();
+    remeasure();
+    wake();
+  }
+
+  // Para una foto: se termina antes de hacerla.
+  function finishBounce() {
+    if (!gi.on) return;
+    if (gi.waiting) { gi.job++; gi.waiting = false; }
+    while (gi.busy) {
+      if (!giLooked()) { giSee(1e4); continue; }
+      giLight();
+      const px = new Float32Array(gi.sums.height * 36);
+      renderer.readRenderTargetPixels(gi.sums, 0, 0, 9, gi.sums.height, px);
+      giTake(px);
+    }
+    settleMirror();
+  }
+  // Las texturas llegan después que la escena: el rebote depende de su color.
+  THREE.DefaultLoadingManager.onLoad = () => { wake(); restartBounce(); };
 
   // ── La imagen (ST.3, ST.4): tono, falso color y profundidad de campo ────
   // Con luz real, 1 es el blanco que satura y el gris medio queda en 0,104
@@ -3775,52 +5331,45 @@
   const fx = { rt: null, scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
   fx.mat = new THREE.ShaderMaterial({
     uniforms: {
-      tColor: { value: null }, tDepth: { value: null }, texel: { value: new THREE.Vector2() },
-      near: { value: 0.05 }, far: { value: 2000 }, gray: { value: GRAY },
+      tShown: { value: null }, tHalf: { value: null }, stage: { value: 0 }, texel: { value: new THREE.Vector2() }, gray: { value: GRAY },
       falseColor: { value: false }, dof: { value: false },
       focus: { value: 3 }, cocScale: { value: 0 }, maxR: { value: 14 },
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `
-      #include <packing>
-      uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 texel;
-      uniform float near, far, gray, focus, cocScale, maxR;
+      uniform highp sampler2D tShown, tHalf; uniform vec2 texel; uniform int stage;
+      uniform float gray, focus, cocScale, maxR;
       uniform bool falseColor, dof;
       varying vec2 vUv;
-      float viewZ(vec2 uv) {
-        return -perspectiveDepthToViewZ(texture2D(tDepth, uv).x, near, far);
-      }
       float cocAt(float z) {
         return clamp(cocScale * abs(z - focus) / max(z, 1e-3), 0.0, maxR);
-      }
-      // Un píxel sin cuentas raras: lo que se sale del medio float (una
-      // bombilla, un cono sumado) no puede volverse negro al mezclarse.
-      vec3 clean(vec3 c) {
-        if (!(c.r == c.r) || !(c.g == c.g) || !(c.b == c.b)) return vec3(0.0);
-        return clamp(c, 0.0, 6.0e4);
-      }
-      // Lo que se ve en pantalla de un píxel: con su curva y su exposición,
-      // igual que sin desenfoque. El desenfoque mezcla esto, así la
-      // exposición no cambia al encenderlo (UI.13).
-      vec3 shown(vec3 c) {
-        c = clean(c);
-        #if defined( TONE_MAPPING )
-        c = toneMapping(c);
-        #endif
-        return clamp(c, 0.0, 1.0);
-      }
-      vec3 look(vec2 uv) {
-        vec3 c = texture2D(tColor, uv).rgb;
-        return falseColor ? clean(c) : shown(c);
       }
       // Ruido por píxel para girar el patrón: sin anillos.
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
-        vec3 c = look(vUv);
+        vec4 own = texture2D(tShown, vUv);
+        vec3 c = own.rgb;
         if (dof) {
-          float zc = viewZ(vUv);
+          float zc = own.a;
           float r0 = cocAt(zc);
-          if (r0 > 0.5) {
+          if (stage == 2) {
+            // Lo borroso viene a media resolución: de los cuatro vecinos
+            // cuentan los que están a la misma distancia, y así el fondo no
+            // se tiñe de quien está delante.
+            if (r0 > 0.5) {
+              ivec2 top = textureSize(tHalf, 0) - 1;
+              vec2 at = vUv * vec2(top + 1) - 0.5, f = fract(at);
+              vec3 sum = vec3(0.0); float ws = 0.0;
+              for (int i = 0; i < 4; i++) {
+                ivec2 o = ivec2(i & 1, i >> 1);
+                vec4 s = texelFetch(tHalf, clamp(ivec2(floor(at)) + o, ivec2(0), top), 0);
+                float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y) + 1e-3;
+                w *= max(1e-3, 1.0 - abs(s.a - zc) / (0.1 * zc + 0.02));
+                sum += s.rgb * w; ws += w;
+              }
+              c = mix(c, sum / ws, smoothstep(0.5, 2.0, r0));
+            }
+          } else if (r0 > 0.5) {
             // Disco de diafragma, muestreado en espiral (64 puntos). Lo de
             // detrás solo entra si también está desenfocado hasta aquí;
             // lo de delante, si su propio disco llega.
@@ -3831,15 +5380,16 @@
               float r = sqrt((fi + 0.5) / 64.0) * r0;
               float a = fi * 2.39996 + spin;
               vec2 uv = vUv + vec2(cos(a), sin(a)) * r * texel;
-              float zs = viewZ(uv);
-              float rs = cocAt(zs);
-              float reach = zs < zc ? rs : min(rs, r0);
+              vec4 s = texture2D(tShown, uv);
+              float rs = cocAt(s.a);
+              float reach = s.a < zc ? rs : min(rs, r0);
               float w = smoothstep(r - 1.5, r + 0.5, reach);
-              sum += look(uv) * w; ws += w;
+              sum += s.rgb * w; ws += w;
             }
             c = sum / ws;
           }
         }
+        if (stage == 1) { gl_FragColor = vec4(c, own.a); return; }
         if (falseColor) {
           float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
           float s = log2(max(y, 1e-6) / gray);
@@ -3862,13 +5412,50 @@
     depthTest: false,
     depthWrite: false,
   });
-  fx.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fx.mat));
+  // Antes, cada píxel como se ve en pantalla (con su curva y su exposición:
+  // así la exposición no cambia al encender el desenfoque, UI.13) y a qué
+  // distancia está. El desenfoque mira 64 vecinos por píxel: la curva se
+  // calcula una vez y no 64.
+  fx.shown = new THREE.ShaderMaterial({
+    uniforms: { tColor: { value: null }, tDepth: { value: null }, near: { value: 0.05 }, far: { value: 2000 }, toneMappingExposure: { value: 1 } },
+    defines: { CURVE: 'vec3' },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+      #include <packing>
+      #include <tonemapping_pars_fragment>
+      uniform highp sampler2D tColor; uniform highp sampler2D tDepth; uniform float near, far;
+      varying vec2 vUv;
+      void main() {
+        vec3 c = texture2D(tColor, vUv).rgb;
+        // Un píxel sin cuentas raras: lo que se sale del medio float (una
+        // bombilla, un cono sumado) no puede volverse negro al mezclarse.
+        c = c.r == c.r && c.g == c.g && c.b == c.b ? clamp(c, 0.0, 6.0e4) : vec3(0.0);
+        #ifndef RAW
+          c = clamp(CURVE(c), 0.0, 1.0);
+        #endif
+        gl_FragColor = vec4(c, -perspectiveDepthToViewZ(texture2D(tDepth, vUv).x, near, far));
+      }`,
+    depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
+  });
+  fx.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fx.mat);
+  fx.scene.add(fx.quad);
 
+  function dropImage(rt) {
+    rt.depthTexture.dispose();
+    if (rt.shown) rt.shown.dispose();
+    if (rt.half) rt.half.dispose();
+    rt.dispose();
+  }
   function fxTarget(w, h) {
     const pr = renderer.getPixelRatio();
     const W = Math.max(1, Math.floor(w * pr)), H = Math.max(1, Math.floor(h * pr));
     if (fx.rt && fx.rt.width === W && fx.rt.height === H) return;
-    if (fx.rt) fx.rt.dispose();
+    // Se guarda el anterior: al parar y arrancar se alternan los dos.
+    const other = fx.other;
+    fx.other = fx.rt;
+    fx.rt = other;
+    if (fx.rt && fx.rt.width === W && fx.rt.height === H) return;
+    if (fx.rt) dropImage(fx.rt);
     fx.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
     fx.rt.depthTexture = new THREE.DepthTexture(W, H);
   }
@@ -3891,28 +5478,199 @@
 
   // El paso de imagen: lo pintado en [rt] con [camera], a la pantalla (o al
   // trozo de ella que marquen el viewport y el scissor).
-  function fxDraw(rt, camera, cocScale, focus, fc) {
+  // [fast]: en movimiento, el desenfoque se calcula a media resolución.
+  function fxDraw(rt, camera, cocScale, focus, fc, fast) {
+    const near = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
+    rt.shown = rt.shown || new THREE.WebGLRenderTarget(rt.width, rt.height, { type: THREE.HalfFloatType, depthBuffer: false, ...near });
+    const s = fx.shown.uniforms, curve = { [THREE.AgXToneMapping]: 'AgXToneMapping', [THREE.ACESFilmicToneMapping]: 'ACESFilmicToneMapping' }[renderer.toneMapping] || '';
+    s.tColor.value = rt.texture;
+    s.tDepth.value = rt.depthTexture;
+    s.near.value = camera.near;
+    s.far.value = camera.far;
+    s.toneMappingExposure.value = renderer.toneMappingExposure;
+    // En falso color se mira la luz, sin curva.
+    const defines = fc ? { RAW: 1 } : { CURVE: curve || 'vec3' };
+    if (JSON.stringify(defines) !== JSON.stringify(fx.shown.defines)) {
+      fx.shown.defines = defines;
+      fx.shown.needsUpdate = true;
+    }
+    const old = renderer.getRenderTarget();
+    fx.quad.material = fx.shown;
+    renderer.setRenderTarget(rt.shown);
+    renderer.render(fx.scene, fx.cam);
+    renderer.setRenderTarget(old);
+    fx.quad.material = fx.mat;
     const u = fx.mat.uniforms;
-    u.tColor.value = rt.texture;
-    u.tDepth.value = rt.depthTexture;
+    u.tShown.value = rt.shown.texture;
     u.texel.value.set(1 / rt.width, 1 / rt.height);
-    u.near.value = camera.near;
-    u.far.value = camera.far;
     u.falseColor.value = fc;
     u.dof.value = cocScale > 0;
     u.cocScale.value = cocScale;
     // Hasta un 2,5 % del alto del marco: un fondo bien desenfocado.
     u.maxR.value = Math.max(10, Math.min(48, rt.height * 0.025));
     u.focus.value = focus;
+    u.stage.value = 0;
+    if (fast && cocScale > 0) {
+      rt.half = rt.half || new THREE.WebGLRenderTarget(Math.ceil(rt.width / 2), Math.ceil(rt.height / 2), { type: THREE.HalfFloatType, depthBuffer: false, ...near });
+      u.stage.value = 1;
+      u.tHalf.value = null;
+      renderer.setRenderTarget(rt.half);
+      renderer.render(fx.scene, fx.cam);
+      renderer.setRenderTarget(old);
+      u.stage.value = 2;
+      u.tHalf.value = rt.half.texture;
+    }
     renderer.render(fx.scene, fx.cam);
   }
+
+  // ── La sombra de contacto (R.1) ─────────────────────────────────────────
+  // Lo que se tapan entre sí las cosas a menos de AO_RADIUS: el pie en el
+  // suelo, el mueble contra la pared. Se pinta la profundidad de lo opaco, se
+  // mira cuánto cielo queda libre alrededor de cada punto (GTAO, Jimenez 2016)
+  // y los materiales lo leen. Las sondas no llegan a esa escala.
+  const AO_LAYER = 6, AO_RADIUS = 0.6;
+  const ao = { on: true, rt: {}, scene: new THREE.Scene(), depth: new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }) };
+  ao.find = new THREE.ShaderMaterial({
+    uniforms: { tDepth: { value: null }, inv: { value: new THREE.Matrix4() }, size: { value: new THREE.Vector2() }, zoom: { value: 1 } },
+    defines: { SLICES: navigator.maxTouchPoints > 1 ? 1 : 2, STEPS: 4, RADIUS: AO_RADIUS.toFixed(2) },
+    vertexShader: FULL_QUAD,
+    fragmentShader: `
+      varying vec2 vUv;
+      uniform highp sampler2D tDepth; uniform mat4 inv; uniform vec2 size; uniform float zoom;
+      vec3 at(vec2 uv) {
+        vec4 q = inv * vec4(vec3(uv, texture2D(tDepth, uv).x) * 2.0 - 1.0, 1.0);
+        return q.xyz / q.w;
+      }
+      void main() {
+        if (texture2D(tDepth, vUv).x >= 1.0) { gl_FragColor = vec4(1.0, 6.0e4, 0.0, 1.0); return; }
+        vec2 px = 1.0 / size;
+        vec3 p = at(vUv);
+        vec3 r = at(vUv + vec2(px.x, 0.0)) - p, l = p - at(vUv - vec2(px.x, 0.0));
+        vec3 u = at(vUv + vec2(0.0, px.y)) - p, d = p - at(vUv - vec2(0.0, px.y));
+        vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+        vec3 v = normalize(-p);
+        float reach = min(RADIUS * zoom * 0.5 * size.y / -p.z, size.y * 0.25);
+        ivec2 c = ivec2(gl_FragCoord.xy);
+        float turn = float((((c.x + c.y) & 3) << 2) + (c.x & 3)) / 16.0, shift = float((c.y - c.x) & 3) / 4.0;
+        float open = 0.0;
+        for (int s = 0; s < SLICES; s++) {
+          float phi = (float(s) + turn) * 3.14159265 / float(SLICES);
+          vec2 dir = vec2(cos(phi), sin(phi));
+          vec3 ortho = vec3(dir, 0.0) - dot(vec3(dir, 0.0), v) * v;
+          vec3 axis = normalize(cross(ortho, v));
+          vec3 pn = n - axis * dot(n, axis);
+          float len = max(length(pn), 1e-4);
+          float a = sign(dot(ortho, pn)) * acos(clamp(dot(pn, v) / len, 0.0, 1.0));
+          vec2 low = vec2(cos(a + 1.5707963), cos(a - 1.5707963)), hor = low;
+          for (int j = 0; j < STEPS; j++) {
+            float t = (float(j) + shift + 0.1) / float(STEPS);
+            vec2 o = dir * (t * t * reach + 1.3) * px;
+            for (int k = 0; k < 2; k++) {
+              vec2 q = k == 0 ? vUv + o : vUv - o;
+              if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) continue;
+              vec3 w = at(q) - p;
+              float far = length(w);
+              float h = dot(w / max(far, 1e-5), v), near = clamp(1.6 * (1.0 - far / RADIUS), 0.0, 1.0);
+              if (k == 0) hor.x = max(hor.x, mix(low.x, h, near)); else hor.y = max(hor.y, mix(low.y, h, near));
+            }
+          }
+          float h0 = -acos(clamp(hor.y, -1.0, 1.0)), h1 = acos(clamp(hor.x, -1.0, 1.0));
+          open += len * (2.0 * cos(a) + 2.0 * (h0 + h1) * sin(a) - cos(2.0 * h0 - a) - cos(2.0 * h1 - a)) * 0.25;
+        }
+        // De lejos el alcance es menos de un par de píxeles: se retira.
+        open = mix(1.0, clamp(open / float(SLICES), 0.03, 1.0), smoothstep(1.5, 5.0, reach));
+        gl_FragColor = vec4(open, -p.z, 0.0, 1.0);
+      }`,
+    depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  // El grano se quita con los vecinos de la misma superficie.
+  ao.clean = new THREE.ShaderMaterial({
+    uniforms: { tAo: { value: null } }, vertexShader: FULL_QUAD,
+    fragmentShader: `
+      uniform highp sampler2D tAo;
+      void main() {
+        ivec2 c = ivec2(gl_FragCoord.xy), top = textureSize(tAo, 0) - 1;
+        vec2 own = texelFetch(tAo, c, 0).rg;
+        float sum = 0.0, all = 0.0;
+        for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) {
+          vec2 s = texelFetch(tAo, clamp(c + ivec2(x, y), ivec2(0), top), 0).rg;
+          float w = max(1e-4, 1.0 - abs(s.g - own.g) / (0.05 * own.g + 0.02));
+          sum += s.r * w; all += w;
+        }
+        gl_FragColor = vec4(sum / all, own.g, 0.0, 1.0);
+      }`,
+    depthTest: false, depthWrite: false, toneMapped: false,
+  });
+  ao.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), ao.find);
+  ao.scene.add(ao.quad);
+
+  function aoTargets(W, H, key) {
+    let t = ao.rt[key];
+    if (t && t.depth.width === W && t.depth.height === H) return t;
+    if (t) { t.depth.depthTexture.dispose(); t.depth.dispose(); t.raw.dispose(); t.out.dispose(); }
+    const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false };
+    t = { depth: new THREE.WebGLRenderTarget(W, H, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), raw: new THREE.WebGLRenderTarget(W, H, o), out: new THREE.WebGLRenderTarget(W, H, o) };
+    t.depth.depthTexture = new THREE.DepthTexture(W, H);
+    return (ao.rt[key] = t);
+  }
+
+  // Prepara la sombra de contacto de lo que ve [camera] y llama a [draw], que
+  // pinta la escena. [box]: dónde cae la imagen, en píxeles. [w]×[h]: su
+  // tamaño sin la densidad de la pantalla, que es al que se calcula.
+  function withContact(camera, box, w, h, key, draw) {
+    if (!aoReady || !ao.on || !gi.on || !camera.isPerspectiveCamera) return draw();
+    const t = aoTargets(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), key);
+    scene.traverse((o) => {
+      if (o.isLight) { if (o.layers.mask & 1) o.layers.enable(AO_LAYER); else o.layers.disable(AO_LAYER); return; }
+      if (!o.isMesh) return;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (o.receiveShadow && m && !m.transparent && m.depthWrite && (o.layers.mask & 1)) o.layers.enable(AO_LAYER);
+      else o.layers.disable(AO_LAYER);
+    });
+    const old = { rt: renderer.getRenderTarget(), mask: camera.layers.mask, shadows: renderer.shadowMap.autoUpdate, before: scene.onBeforeRender };
+    try {
+      renderer.shadowMap.autoUpdate = false;
+      scene.onBeforeRender = () => {};
+      scene.overrideMaterial = ao.depth;
+      camera.layers.set(AO_LAYER);
+      renderer.setRenderTarget(t.depth);
+      renderer.clear();
+      renderer.render(scene, camera);
+    } finally {
+      scene.overrideMaterial = null;
+      scene.onBeforeRender = old.before;
+      camera.layers.mask = old.mask;
+      renderer.shadowMap.autoUpdate = old.shadows;
+    }
+    const u = ao.find.uniforms;
+    u.tDepth.value = t.depth.depthTexture;
+    u.inv.value.copy(camera.projectionMatrixInverse);
+    u.size.value.set(t.depth.width, t.depth.height);
+    u.zoom.value = camera.projectionMatrix.elements[5];
+    ao.quad.material = ao.find;
+    renderer.setRenderTarget(t.raw);
+    renderer.render(ao.scene, fx.cam);
+    ao.clean.uniforms.tAo.value = t.raw.texture;
+    ao.quad.material = ao.clean;
+    renderer.setRenderTarget(t.out);
+    renderer.render(ao.scene, fx.cam);
+    renderer.setRenderTarget(old.rt);
+    aoUniforms.irisAo.value = t.out.texture;
+    aoUniforms.irisAoBox.value.copy(box);
+    try {
+      return draw();
+    } finally {
+      aoUniforms.irisAoBox.value.set(0, 0, 0, 0);
+    }
+  }
+  const aoBox = new THREE.Vector4();
 
   // Pinta la escena: directo, o pasando por la imagen si hay falso color o
   // desenfoque.
   function renderMain(w, h) {
     // Por la cámara se ve como en su visor: sin conos de luz ni los de las
     // otras cámaras (UI.13).
-    const hidden = camView && cam === camP ? cones.filter((o) => o.visible) : [];
+    const hidden = camView && cam === camP ? [floorGrid, ...cones].filter((o) => o && o.visible) : [];
     hidden.forEach((o) => (o.visible = false));
     try {
       renderScene(w, h);
@@ -3921,18 +5679,79 @@
     }
   }
 
+  // La escena vista desde debajo del suelo, para el reflejo del agua. A media
+  // resolución: el agua de la calle no es un espejo de baño.
+  const flat = { cam: new THREE.PerspectiveCamera(), rt: null, none: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1), plane: new THREE.Plane(), v: new THREE.Vector4() };
+  flat.none.needsUpdate = true;
+  wetUniforms.irisFlat.value = flat.none;
+  function flatTarget(w, h) {
+    const W = Math.max(2, Math.round(w / 2)), H = Math.max(2, Math.round(h / 2));
+    if (!flat.rt) flat.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    else if (flat.rt.width !== W || flat.rt.height !== H) flat.rt.setSize(W, H);
+    return flat.rt;
+  }
+  function dryMirror() {
+    wetUniforms.irisWet.value.w = 0;
+    wetUniforms.irisFlat.value = flat.none;
+  }
+  // [w]×[h]: los píxeles de la imagen que se va a pintar con [camera].
+  function wetMirror(camera, w, h) {
+    dryMirror();
+    const wet = wetUniforms.irisWet.value, y = wet.z;
+    camera.updateMatrixWorld();
+    const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
+    if (!wet.x || !camera.isPerspectiveCamera || eye.y <= y + 0.02) return;
+    const rt = flatTarget(w, h), c = flat.cam;
+    const ahead = new THREE.Vector3(0, 0, -1).transformDirection(camera.matrixWorld), up = new THREE.Vector3(0, 1, 0).transformDirection(camera.matrixWorld);
+    c.position.set(eye.x, 2 * y - eye.y, eye.z);
+    c.up.set(up.x, -up.y, up.z);
+    c.lookAt(c.position.x + ahead.x, c.position.y - ahead.y, c.position.z + ahead.z);
+    c.near = camera.near;
+    c.far = camera.far;
+    c.layers.mask = camera.layers.mask;
+    c.updateMatrixWorld();
+    c.projectionMatrix.copy(camera.projectionMatrix);
+    wetUniforms.irisFlatAt.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+    wetUniforms.irisFlatPx.value.set(rt.height * camera.projectionMatrix.elements[5] / 2, rt.height);
+    // Corta por el suelo (Lengyel): lo que hay debajo no se refleja.
+    flat.plane.setComponents(0, 1, 0, -y - 0.01).applyMatrix4(c.matrixWorldInverse);
+    const e = c.projectionMatrix.elements, n = flat.plane.normal, q = flat.v;
+    q.set((Math.sign(n.x) + e[8]) / e[0], (Math.sign(n.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
+    const k = 2 / (n.x * q.x + n.y * q.y + n.z * q.z + flat.plane.constant * q.w);
+    e[2] = n.x * k; e[6] = n.y * k; e[10] = n.z * k + 1; e[14] = flat.plane.constant * k;
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    const old = renderer.getRenderTarget(), ao4 = aoUniforms.irisAoBox.value.clone();
+    aoUniforms.irisAoBox.value.set(0, 0, 0, 0);
+    try {
+      renderer.setRenderTarget(rt);
+      renderer.clear();
+      renderer.render(scene, c);
+    } finally {
+      renderer.setRenderTarget(old);
+      aoUniforms.irisAoBox.value.copy(ao4);
+    }
+    wet.w = 1;
+    wetUniforms.irisFlat.value = rt.texture;
+  }
+
   function renderScene(w, h) {
+    dome.visible = domeOn && cam === camP;
+    setOpaque(insideSet());
+    wetMirror(cam, w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
     const cocScale = dofScale();
     if (!falseColor && cocScale <= 0) {
-      renderer.render(scene, cam);
+      const pr = renderer.getPixelRatio();
+      withContact(cam, aoBox.set(0, 0, Math.floor(w * pr), Math.floor(h * pr)), w, h, 'view', () => renderer.render(scene, cam));
       return;
     }
     fxTarget(w, h);
-    renderer.setRenderTarget(fx.rt);
-    renderer.clear();
-    renderer.render(scene, cam);
-    renderer.setRenderTarget(null);
-    fxDraw(fx.rt, camP, cocScale, camView ? camView.focusM : 3, falseColor);
+    withContact(cam, aoBox.set(0, 0, fx.rt.width, fx.rt.height), w, h, 'view', () => {
+      renderer.setRenderTarget(fx.rt);
+      renderer.clear();
+      renderer.render(scene, cam);
+      renderer.setRenderTarget(null);
+    });
+    fxDraw(fx.rt, camP, cocScale, camView ? camView.focusM : 3, falseColor, wasMoving);
   }
 
   // Lo que necesita rigging.js (el montaje por pasos) del visor.
@@ -3942,9 +5761,12 @@
     trussMaterials: [steel, lattice],
     camera: () => camP,
     center: () => center,
+    // [f] devuelve si se está moviendo algo.
     onFrame: (f) => { onFrame = f; },
+    touch: () => { lastMove = performance.now(); },
     // Una imagen del encuadre actual, sin cubo ni marcos.
     snapshot(w, h) {
+      wake();
       const ratio = renderer.getPixelRatio(), aspect = camP.aspect;
       renderer.setPixelRatio(1);
       renderer.setSize(w, h, false);
@@ -3961,20 +5783,127 @@
     },
   };
 
+  // three.js prepara cada material al pintarlo por primera vez, de uno en uno
+  // y con el visor parado: segundos al abrir. Aquí se piden todos a la vez y
+  // se sigue con la imagen que había hasta que están.
+  const warm = { key: '', since: 0, next: '', asked: 0, hold: 0, ok: false, shown: false, told: false, spare: 0 };
+  function askMaterials(camera, target, list) {
+    const old = { rt: renderer.getRenderTarget(), auto: renderer.shadowMap.autoUpdate };
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(target);
+    try {
+      renderer.compile({ traverse: (f) => list.forEach(f), traverseVisible() {} }, camera, scene);
+    } finally {
+      renderer.setRenderTarget(old.rt);
+      renderer.shadowMap.autoUpdate = old.auto;
+    }
+  }
+  // Un objeto por material: los demás usan el mismo programa.
+  function inUse(camera) {
+    const seen = new Set(), list = [];
+    scene.traverseVisible((o) => {
+      if (!(o.isMesh || o.isLine || o.isPoints || o.isSprite) || !o.layers.test(camera.layers)) return;
+      const key = [].concat(o.material).map((m) => m.uuid).join() + !!o.receiveShadow + !!o.isInstancedMesh + !!(o.geometry && o.geometry.attributes.color);
+      if (!seen.has(key)) { seen.add(key); list.push(o); }
+    });
+    return list;
+  }
+  const allReady = () => renderer.info.programs.every((p) => p.isReady());
+  // Si ya se puede pintar esta vista sin pararse.
+  function viewReady(w, h, now) {
+    if (now < warm.hold) return false;
+    const opaque = insideSet(), blur = !!falseColor || dofScale() > 0, key = [lastLoad, opaque, blur, cam.type].join();
+    if (key !== warm.key) {
+      warm.key = key;
+      warm.since = now;
+      warm.ok = false;
+      dome.visible = domeOn && cam === camP;
+      setOpaque(opaque);
+      if (blur) fxTarget(w, h);
+      askMaterials(cam, blur ? fx.rt : null, inUse(cam));
+      if (wetUniforms.irisWet.value.x && !blur) askMaterials(cam, flatTarget(w, h), inUse(cam));
+    }
+    // Lista una vez, lista: lo que se prepare después para otra cosa no la para.
+    return (warm.ok = warm.ok || allReady() || now - warm.since > 10000);
+  }
+  // Lo mismo para el rebote.
+  function bounceReady(now) {
+    if (!gi.on) return true;
+    const key = lastLoad + '|gi';
+    if (key !== warm.next) {
+      warm.next = key;
+      warm.asked = now;
+      giAside(() => {
+        askMaterials(gi.cam, gi.sheets[0], inUse(gi.cam));
+        gi.dots.visible = true;
+        askMaterials(gi.cam, gi.sheets[2], [gi.dots]);
+        gi.dots.visible = false;
+      });
+    }
+    return allReady() || now - warm.asked > 10000;
+  }
+
+  // Con todo quieto y visto desde fuera, lo que hará falta al entrar en una
+  // cámara: las paredes macizas y el techo.
+  function readyInside() {
+    if (warm.spare === lastLoad || insideSet() || gi.busy || gi.mirror || !(lastScene.cameras || []).length) return;
+    warm.spare = lastLoad;
+    setOpaque(true);
+    try {
+      askMaterials(camP, null, inUse(camP));
+    } finally {
+      setOpaque(false);
+    }
+  }
+
   function loop(now) {
     requestAnimationFrame(loop);
     if (paused) return;
-    if (frames && now) watchFrames(now);
+    now = now || performance.now();
+    const dt = now - lastTick;
+    lastTick = now;
     if (anim) anim(now || performance.now());
-    if (onFrame) onFrame(now || performance.now());
+    if (onFrame) rigBusy = !!onFrame(now);
     stepRecording(now || performance.now());
     if (play) stepPlaying(now || performance.now());
     else if (fly) stepFly(now || performance.now());
     else controls.update();
+    // Quieto: resolución completa y menos repintados.
+    const moving = inMotion(now, dt);
+    if (moving) watchFrames(dt);
+    else {
+      skip = Math.max(skip, 2);
+      if (renderer.getPixelRatio() === fullRatio && now - lastDraw < (gi.busy ? 600 : REST_EVERY)) {
+        // El rebote avanza sin repintar lo demás: nada se ha movido.
+        if (lastDraw > lastLoad && (giLooked() || now - lastLoad > 200) && bounceReady(now)) stepBounce();
+        if (now - lastLoad > 200) settleMirror();
+        if (lastScene && now - lastLoad > 1500) readyInside();
+        return;
+      }
+    }
+    const ratio = moving ? fullRatio * sharp : fullRatio;
+    if (Math.abs(renderer.getPixelRatio() - ratio) > 1e-3) {
+      renderer.setPixelRatio(ratio);
+      skip = Math.max(skip, 2);
+    }
+    const { w, h } = size();
+    if (!viewReady(w, h, now)) {
+      skip = Math.max(skip, 2);
+      // La primera vez no hay imagen que dejar puesta: se dice qué pasa.
+      if (!warm.shown && lastScene && msg.style.display === 'none') {
+        msg.textContent = 'Preparando la imagen…';
+        msg.style.display = 'grid';
+        warm.told = true;
+      }
+      return;
+    }
+    if (warm.told) msg.style.display = 'none';
+    warm.told = false;
+    warm.shown = warm.shown || !!lastScene;
+    lastDraw = now;
     if (selectedBox) selectedBox.update();
     scaleLabels();
     scaleVertices();
-    const { w, h } = size();
     renderer.setViewport(0, 0, w, h);
     renderer.setScissorTest(false);
     renderer.clear();
@@ -3996,6 +5925,13 @@
       renderer.render(cubeScene, cubeCam);
     }
     renderer.setScissorTest(false);
+    if (!gi.busy || (now - lastLoad <= 200 && !giLooked()) || !bounceReady(now)) return;
+    if (!moving) stepBounce();
+    else if (giLooked() || ++gi.turn % 4 === 0) {
+      // En movimiento, a sorbos; y esa imagen no cuenta para el ritmo.
+      stepBounce(6);
+      skip = Math.max(skip, 1);
+    }
   }
 
   // glTF de lo que se ve, en base64, para exportar desde la app.
@@ -4009,6 +5945,7 @@
     return new THREE.GLTFExporter().register((writer) => ({
       writeNode(o, def) {
         const ext = def.extensions && def.extensions.KHR_lights_punctual;
+        if (o.userData && o.userData.tube && ext) delete writer.json.extensions.KHR_lights_punctual.lights[ext.light].range;
         if (!physicalLights && o.isLight && ext) writer.json.extensions.KHR_lights_punctual.lights[ext.light].intensity /= Math.PI;
       },
     }));
@@ -4080,6 +6017,18 @@
     const what = opts && opts.structure
       ? [...roofs, L.walls, L.glass, L.drapes, L.pillars, L.rig].filter(Boolean)
       : [root, scansGroup];
+    // Las paredes van con su material de dos caras, no con el de verlas aquí.
+    const walls = [];
+    setOpaque(false);
+    const plain = (m) => {
+      const b = bothSides.get(m) || m;
+      return b && b.userData.irisMat === RAW_WALL ? wallMat : b;
+    };
+    L.walls.traverse((o) => {
+      if (!o.isMesh) return;
+      walls.push([o, o.material]);
+      o.material = Array.isArray(o.material) ? o.material.map(plain) : plain(o.material);
+    });
     return new Promise((resolve, reject) => {
       gltfExporter().parse(what, (glb) => {
         const bytes = new Uint8Array(glb);
@@ -4087,7 +6036,7 @@
         for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
         resolve(btoa(bin));
       }, reject, { binary: true });
-    });
+    }).finally(() => walls.forEach(([o, m]) => (o.material = m)));
   }
 
   // Cenital ortográfica de un escaneo, a escala, con fondo transparente:
@@ -4341,6 +6290,7 @@
     kit,
     // La animación de las marcas (UI.14): [{id, at:[x,y], dir:[x,y]}].
     pose(list) {
+      lastMove = performance.now();
       setPoses(list);
     },
     // El pellizco del trackpad, desde la app (UI.10): en el Mac, Flutter se
@@ -4365,6 +6315,9 @@
       if (p) post({ type: 'place', x: p.x, y: -p.z });
     },
     load,
+    // La app va a pedir una vista nada más cargar (el VF, una cámara): no se
+    // prepara antes la general, que no se llegaría a ver.
+    hold() { warm.hold = performance.now() + 800; },
     scanToPlan,
     planToScan,
     scanTop,
@@ -4411,6 +6364,7 @@
       }
     },
     set: (o) => {
+      wake();
       if (o.snap) for (const k of ['move', 'rotate', 'scale']) if (typeof o.snap[k] === 'number') snap[k] = o.snap[k];
       if ('scalable' in o) {
         scalableIds = new Set(o.scalable || []);
@@ -4442,8 +6396,8 @@
       if ('paused' in o && paused !== !!o.paused) {
         paused = !!o.paused;
         // Con el otro visor parado o andando cambia lo que da de sí la GPU.
-        slowAt = 0;
-        if (!paused && frames) frames = { n: 0, sum: 0, last: 0 };
+        slowAt = slowSharp = 0;
+        remeasure();
       }
       if ('measure' in o) {
         measuring = !!o.measure;

@@ -30,9 +30,10 @@ class CameraExposure {
     );
   }
 
-  /// Diafragma al que se quiere rodar.
-  static double stopOf(PlanElement? camera) =>
-      (camera?.props[stopKey] as num?)?.toDouble() ?? defaultStop;
+  /// Diafragma al que se quiere rodar: el de la cámara o, si no lleva,
+  /// [base] (el del plano o el de Ajustes), el mismo con el que se ve el 3D.
+  static double stopOf(PlanElement? camera, [double? base]) =>
+      (camera?.props[stopKey] as num?)?.toDouble() ?? base ?? defaultStop;
 
   /// «2.8», «T4», «f/5,6» → 2.8, 4, 5.6.
   static double? parseStop(String? text) {

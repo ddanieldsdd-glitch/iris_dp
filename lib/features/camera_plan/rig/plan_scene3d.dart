@@ -108,6 +108,9 @@ class PlanScene3d {
           !(environment?.isStudio ?? false))
         'sun': _sun(ambient),
       'environment': ?environment?.toScene(),
+      if (ambient != null && !(environment?.isStudio ?? false))
+        'sky': ambient.skyToScene(),
+      if (!(ambient?.wallBounce ?? true)) 'bounce': false,
       if (ambient != null && ambient.hasFog)
         'fog': {
           'pct': ambient.fogPct,
@@ -518,7 +521,7 @@ class PlanScene3d {
                 exposure?.shutterDeg ??
                 180,
             'nd': CameraExposure.settingsOf(el).ndStops,
-            'tStop': CameraExposure.stopOf(el),
+            'tStop': CameraExposure.stopOf(el, stop),
             'hfovDeg': _r(
               cameraFovDegrees(
                     el.lens,
@@ -566,8 +569,73 @@ class PlanScene3d {
       ..['assets'] = [
         for (final (i, el) in elements.indexed) ?_asset(el, idOf(el, i), mpu),
       ];
+    final rooms = _rooms(litScene().rooms, elements, fixtures, mpu, xy);
+    // El rebote va por salas (R.3), también en un plató o sin techo.
+    out['rooms'] = [for (final (room, _) in rooms) room];
+    if (ambient != null && !(environment?.isStudio ?? false)) {
+      out['ceilings'] = [
+        for (final (room, drawn) in rooms)
+          if (room['roofed'] == true && !drawn)
+            {'outline': room['outline'], 'z': room['z']},
+      ];
+    }
     out['materials'] = materialsOf(out);
     return out;
+  }
+
+  /// Las salas cerradas por paredes, y si su techo ya es una pieza dibujada
+  /// (nave o forjado). A las demás el visor les pone el que el fotómetro da
+  /// por puesto: sin él, el cielo entraría por arriba.
+  static List<(Map<String, dynamic>, bool)> _rooms(
+    List<SceneRoom> rooms,
+    List<PlanElement> elements,
+    List<Map<String, dynamic>> fixtures,
+    double mpu,
+    List<double> Function(Offset) xy,
+  ) {
+    final slabs = elements.where(ArchSolid.isSlab).toList();
+    final halls = elements.where(PlanHall.isHall).toList();
+    bool drawn(SceneRoom room) {
+      final p = room.room.interiorPoint;
+      return slabs.any(
+            (s) =>
+                PlanLevel.of(s) + ArchSolid.bottomM(s) > 1.8 &&
+                ArchSolid.contains(s, p, mpu),
+          ) ||
+          halls.any(
+            (h) =>
+                PlanHall.recipeOf(h)?.contains((p - h.position) * mpu) ?? false,
+          );
+    }
+
+    return [
+      for (final room in rooms)
+        (
+          {
+            'roofed': room.roofed,
+            'floor': _r(room.groundM),
+            'outline': [for (final p in room.room.polygon) xy(p)],
+            // Por encima de lo que cuelga dentro, para no taparlo.
+            'z': _r(
+              fixtures
+                  .where((f) {
+                    final at = f['pos'] as List;
+                    return room.room.contains(
+                      Offset((at[0] as num) / mpu, -(at[1] as num) / mpu),
+                    );
+                  })
+                  .fold(
+                    room.groundM + room.ceilingM,
+                    (z, f) => math.max(
+                      z,
+                      ((f['pos'] as List)[2] as num).toDouble() + 0.15,
+                    ),
+                  ),
+            ),
+          },
+          drawn(room),
+        ),
+    ];
   }
 
   /// La cubierta de un volumen (AM.3): el alero, su material y la malla
@@ -624,6 +692,7 @@ class PlanScene3d {
         }
       }
     }
+    if (scene['environment'] case {'groundMat': final String id}) used.add(id);
     final links = UnrealLibrary.instance.materialPaths;
     return {
       for (final id in used.toList()..sort())
@@ -1284,8 +1353,7 @@ class PlanScene3d {
   /// Largo de un tubo: el que se le ponga, el del catálogo o 1,2 m.
   static double tubeLengthM(PlanElement el, PlanLight? light) {
     final own = (el.props[PlanLight.sizeKey] as num?)?.toDouble();
-    final size = own ?? light?.source.sizeM;
-    return size == null || size < 0.2 ? 1.2 : size.clamp(0.2, 2.5).toDouble();
+    return PlanLight.tubeLengthFor(own ?? light?.source.sizeM);
   }
 
   static Map<String, dynamic>? _fixture(

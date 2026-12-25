@@ -168,6 +168,10 @@ class Plan3dView extends StatefulWidget {
 
   /// La cámara con la que se mide y su diafragma (F6.21.4).
   final ExposureSettings? exposure;
+
+  /// Stops de ND que lleva [exposure] puestos solos, por ser de día y no
+  /// haber cámara. Se avisa sobre el visor.
+  final double autoNd;
   final double? stop;
 
   /// Plató, interior o exterior (F6.21.1).
@@ -278,6 +282,7 @@ class Plan3dView extends StatefulWidget {
     this.onScanTop,
     this.onCapture,
     this.exposure,
+    this.autoNd = 0,
     this.stop,
     this.environment,
     this.onRoom,
@@ -1031,7 +1036,16 @@ class _Plan3dViewState extends State<Plan3dView> {
     if (json == _sent) return;
     _sent = json;
     setState(() => _scene = scene);
-    await web.evaluateJavascript(source: 'iris.load($json);');
+    // Si se abre mirando por una cámara, el visor no prepara antes la vista
+    // general: son segundos para algo que no se llega a ver.
+    final looks =
+        !_lookedThrough &&
+        (widget.lookRequests?.value != null ||
+            (!_initialUsed && widget.initialView != null) ||
+            (widget.lookThrough && _cameras.isNotEmpty));
+    await web.evaluateJavascript(
+      source: 'iris.load($json);${looks ? 'iris.hold();' : ''}',
+    );
     // La escena nueva pone a cada uno en su marca 1: si se está viendo el
     // movimiento, vuelven a donde iban.
     if (PlanPlayback.instance.active) _onPlayback();
@@ -1120,7 +1134,9 @@ class _Plan3dViewState extends State<Plan3dView> {
   /// Con ND automático, el de la cámara por la que se mira sigue a la luz.
   void _syncAutoNd(PlanElement cam, double? needed) {
     final save = widget.onChanged;
-    if (save == null || !VfExposure.syncAuto(cam, needed)) return;
+    if (save == null ||
+        !VfExposure.syncAuto(cam, needed, baseStop: widget.stop))
+      return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await save(cam);
       if (mounted) _schedule();
@@ -2637,10 +2653,39 @@ class _Plan3dViewState extends State<Plan3dView> {
               label: const Text('Para el storyboard'),
             ),
           ),
+        // De día y sin cámara (la imagen saldría en blanco sin ND).
+        if (widget.autoNd > 0 && _realLight && _ev100 != null)
+          Positioned(
+            left: AppSpacing.sm,
+            right: AppSpacing.sm,
+            bottom: AppSpacing.sm + (playBar || _drawing != null ? 56 : 0),
+            child: IgnorePointer(
+              child: Center(
+                child: DecoratedBox(
+                  key: const ValueKey('auto-nd-notice'),
+                  decoration: BoxDecoration(
+                    color: palette.surfaceElevated.withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    child: Text(
+                      'De día y sin cámara: ${VfExposure.ndLabel(widget.autoNd)} automático',
+                      style: AppTypography.caption(palette),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (_status != null)
           Positioned(
             left: AppSpacing.sm,
-            bottom: AppSpacing.sm,
+            bottom: AppSpacing.sm + (widget.autoNd > 0 ? 34 : 0),
             child: Text(
               _status!,
               style: AppTypography.caption(
@@ -3088,6 +3133,7 @@ class _Plan3dViewState extends State<Plan3dView> {
             elements: widget.elements,
             metersPerUnit: widget.metersPerUnit,
             neededStop: needed,
+            baseStop: widget.stop,
             isoBase:
                 widget.isoBaseOf?.call(vfCam) ??
                 (
@@ -4402,6 +4448,10 @@ class Plan3dScreen extends StatefulWidget {
   final ScanTopSink? onScanTop;
   final CaptureSink? onCapture;
   final ExposureSettings? exposure;
+
+  /// Stops de ND que lleva [exposure] puestos solos, por ser de día y no
+  /// haber cámara. Se avisa sobre el visor.
+  final double autoNd;
   final double? stop;
   final SetEnvironment? environment;
   final Future<void> Function(RoomSetting)? onRoom;
@@ -4461,6 +4511,7 @@ class Plan3dScreen extends StatefulWidget {
     this.onScanTop,
     this.onCapture,
     this.exposure,
+    this.autoNd = 0,
     this.stop,
     this.environment,
     this.onRoom,
@@ -4864,6 +4915,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
     onScanTop: _cfg.onScanTop,
     onCapture: _cfg.onCapture,
     exposure: _cfg.exposure,
+    autoNd: _cfg.autoNd,
     stop: _cfg.stop,
     environment: _cfg.environment,
     onRoom: _cfg.onRoom,
@@ -4909,6 +4961,7 @@ class _Plan3dScreenState extends State<Plan3dScreen> {
       primary: false,
       projectId: _cfg.projectId,
       exposure: _cfg.exposure,
+      autoNd: _cfg.autoNd,
       stop: _cfg.stop,
       environment: _cfg.environment,
       navTarget: _cfg.navTarget,

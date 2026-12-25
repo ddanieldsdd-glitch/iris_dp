@@ -76,6 +76,10 @@ class LightSource {
   /// https://en.wikipedia.org/wiki/Lambert%27s_cosine_law
   final bool lambertian;
 
+  /// Largo del tubo, en metros; `null` si no lo es. Un tubo alumbra desde
+  /// toda su longitud: ver [_tubeFalloff].
+  final double? tubeM;
+
   const LightSource({
     required this.candela,
     required this.beamDeg,
@@ -84,6 +88,7 @@ class LightSource {
     this.rgb,
     this.status = PhotometryStatus.estimated,
     this.lambertian = false,
+    this.tubeM,
   });
 
   bool get isOmni => beamDeg >= 359;
@@ -158,6 +163,7 @@ class LightSource {
     int? rgb,
     PhotometryStatus? status,
     bool? lambertian,
+    double? tubeM,
   }) => LightSource(
     candela: candela ?? this.candela,
     beamDeg: beamDeg ?? this.beamDeg,
@@ -166,6 +172,7 @@ class LightSource {
     rgb: rgb ?? this.rgb,
     status: status ?? this.status,
     lambertian: lambertian ?? this.lambertian,
+    tubeM: tubeM ?? this.tubeM,
   );
 
   /// Cuánto queda de la intensidad del eje a [offAxisDeg] grados de él.
@@ -189,15 +196,64 @@ class LightSource {
   /// Ley del cuadrado de la distancia, corregida de cerca por el tamaño de
   /// la fuente: una pantalla de un metro no se comporta como un punto a
   /// medio metro.
-  double illuminance(double meters, {double offAxisDeg = 0}) {
+  ///
+  /// En un tubo, [alongM] son los metros que el punto se aparta del centro
+  /// en la dirección del propio tubo (0 = justo enfrente).
+  double illuminance(
+    double meters, {
+    double offAxisDeg = 0,
+    double alongM = 0,
+  }) {
+    if (tubeM case final length? when length > 0) {
+      return candela *
+          profile(offAxisDeg) *
+          _tubeFalloff(meters, alongM, length);
+    }
     final d2 = meters * meters + (sizeM / 2) * (sizeM / 2);
     if (d2 <= 0) return 0;
     return candela * profile(offAxisDeg) / d2;
   }
 
+  /// Lo que en un punto sería `1/d²`, sumado a lo largo de un tubo: la
+  /// integral exacta de un cilindro fino y mate, que da `sen θ` a un ángulo
+  /// θ de su eje: todo de lado y nada por las puntas.
+  /// Es la misma cuenta que hace el visor 3D (`lineLights` en `viewer.js`).
+  static double _tubeFalloff(double meters, double alongM, double length) {
+    final half = length / 2;
+    // A menos de 1 cm del eje ya se está tocando el tubo.
+    final across = math.max(
+      math.sqrt(math.max(0, meters * meters - alongM * alongM)),
+      0.01,
+    );
+    final a = alongM - half, b = alongM + half;
+    final rA = math.sqrt(across * across + a * a);
+    final rB = math.sqrt(across * across + b * b);
+    final inA = 1 / (rA * rA), inB = 1 / (rB * rB);
+    final facing =
+        b * inB -
+        a * inA +
+        math.atan2(across * length, across * across + a * b) / across;
+    final lengthwise = across * (inA - inB);
+    return math.sqrt(facing * facing + lengthwise * lengthwise) / (2 * length);
+  }
+
   /// Distancia a la que el eje baja a [lux].
   double distanceFor(double lux) {
     if (lux <= 0) return double.infinity;
+    if (tubeM case final length? when length > 0) {
+      // No se puede despejar: se busca por mitades. Un tubo da siempre
+      // menos que un punto con las mismas candelas, así que ese es el tope.
+      var near = 0.0, far = math.sqrt(candela / lux);
+      for (var i = 0; i < 40 && far - near > 1e-6; i++) {
+        final mid = (near + far) / 2;
+        if (candela * _tubeFalloff(mid, 0, length) > lux) {
+          near = mid;
+        } else {
+          far = mid;
+        }
+      }
+      return near;
+    }
     final d2 = candela / lux - (sizeM / 2) * (sizeM / 2);
     return d2 <= 0 ? 0 : math.sqrt(d2);
   }

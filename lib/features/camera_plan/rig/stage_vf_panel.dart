@@ -32,11 +32,15 @@ abstract final class VfExposure {
   };
 
   /// Con ND automático, pone el que pide la luz ahora. Devuelve si cambió.
-  static bool syncAuto(PlanElement cam, double? needed) {
+  /// [baseStop] es el T si la cámara no lleva uno.
+  static bool syncAuto(PlanElement cam, double? needed, {double? baseStop}) {
     if (needed == null || modeOf(cam) != VfNdMode.auto) return false;
-    final want = recommendedNd(needed, CameraExposure.stopOf(cam)).toDouble();
+    final want = recommendedNd(
+      needed,
+      CameraExposure.stopOf(cam, baseStop),
+    ).toDouble();
     if (want == ndOf(cam)) return false;
-    return applyMode(cam, VfNdMode.auto, needed);
+    return applyMode(cam, VfNdMode.auto, needed, baseStop: baseStop);
   }
 
   static double ndOf(PlanElement cam) =>
@@ -53,7 +57,12 @@ abstract final class VfExposure {
       excess(needed, stop).round().clamp(0, 10);
 
   /// Pone el ND según el modo. Devuelve si cambió.
-  static bool applyMode(PlanElement cam, VfNdMode mode, double? needed) {
+  static bool applyMode(
+    PlanElement cam,
+    VfNdMode mode,
+    double? needed, {
+    double? baseStop,
+  }) {
     final before = ndOf(cam);
     cam.props[ndModeKey] = mode.name;
     final nd = switch (mode) {
@@ -62,7 +71,10 @@ abstract final class VfExposure {
       VfNdMode.auto =>
         needed == null
             ? before
-            : recommendedNd(needed, CameraExposure.stopOf(cam)).toDouble(),
+            : recommendedNd(
+                needed,
+                CameraExposure.stopOf(cam, baseStop),
+              ).toDouble(),
     };
     if (nd <= 0) {
       cam.props.remove(CameraExposure.ndKey);
@@ -136,6 +148,9 @@ class StageVfPanel extends StatelessWidget {
   /// El diafragma que pide la luz en el sujeto sin ND; nulo si no llega luz.
   final double? neededStop;
 
+  /// El diafragma con el que se ve si la cámara no lleva uno.
+  final double? baseStop;
+
   /// De dónde sale el ISO si la cámara no lleva uno.
   final VfIsoBase isoBase;
 
@@ -159,6 +174,7 @@ class StageVfPanel extends StatelessWidget {
     required this.elements,
     required this.metersPerUnit,
     required this.neededStop,
+    this.baseStop,
     this.isoBase = (settings: 800, native: null, body: null),
     this.sensorModes = const [],
     this.onSensorMode,
@@ -200,7 +216,7 @@ class StageVfPanel extends StatelessWidget {
     );
 
     final lens = lensMm(camera);
-    final stop = CameraExposure.stopOf(camera);
+    final stop = CameraExposure.stopOf(camera, baseStop);
     final stopIndex = _nearestStop(stop);
     final mode = VfExposure.modeOf(camera);
     final nd = VfExposure.ndOf(camera);
@@ -214,7 +230,9 @@ class StageVfPanel extends StatelessWidget {
 
     void setStop(double t, {required bool save}) {
       camera.props[CameraExposure.stopKey] = t;
-      if (mode == VfNdMode.auto) VfExposure.applyMode(camera, mode, needed);
+      if (mode == VfNdMode.auto) {
+        VfExposure.applyMode(camera, mode, needed, baseStop: baseStop);
+      }
       save ? onSave() : onPreview();
     }
 
@@ -365,7 +383,7 @@ class StageVfPanel extends StatelessWidget {
           ],
           selected: {mode},
           onSelectionChanged: (v) {
-            VfExposure.applyMode(camera, v.first, needed);
+            VfExposure.applyMode(camera, v.first, needed, baseStop: baseStop);
             onSave();
           },
         ),

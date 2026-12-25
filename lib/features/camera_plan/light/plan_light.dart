@@ -325,12 +325,16 @@ class PlanLight {
             cct: beam.cct,
           );
 
+    final lamp = el.lightType == LightType.floSingle
+        ? emitted.copyWith(tubeM: tubeLengthFor(sizeM))
+        : emitted;
+
     // Un color saturado sale con menos luz que el blanco del mismo aparato.
     final rgb = beam.rgb;
     final bare = rgb == null
-        ? emitted
-        : emitted.copyWith(
-            candela: emitted.candela * LightMix.relativeOutput(rgb),
+        ? lamp
+        : lamp.copyWith(
+            candela: lamp.candela * LightMix.relativeOutput(rgb),
             rgb: rgb,
           );
 
@@ -352,6 +356,11 @@ class PlanLight {
       tech: tech,
     );
   }
+
+  /// Largo de un tubo según su tamaño: por debajo de 20 cm no es un dato
+  /// de tubo y se toma 1,2 m. Lo usan el fotómetro y el 3D.
+  static double tubeLengthFor(double? sizeM) =>
+      sizeM == null || sizeM < 0.2 ? 1.2 : sizeM.clamp(0.2, 2.5).toDouble();
 
   /// Cuánto cambia el eje de un dato medido con [measuredDeg] de haz al
   /// llevarlo a [beamDeg]: el flujo es el mismo, repartido en otro cono.
