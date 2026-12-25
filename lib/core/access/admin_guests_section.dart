@@ -14,6 +14,7 @@ import 'admin_invites_section.dart';
 import 'admin_service.dart';
 import 'app_access.dart';
 import 'guest_projects_screen.dart';
+import 'update_mode_card.dart';
 
 /// Ajustes → Invitados (solo administrador): quién entra, cuánto ocupa cada
 /// cuenta, su tope y el mantenimiento de toda la app.
@@ -62,7 +63,7 @@ class AdminGuestsSection extends ConsumerWidget {
         const SizedBox(height: AppSpacing.xl),
         const AdminInvitesSection(),
         const SizedBox(height: AppSpacing.xl),
-        const _MaintenanceCard(),
+        const UpdateModeCard(),
       ],
     );
   }
@@ -180,125 +181,6 @@ class _AccountCard extends ConsumerWidget {
       ),
     );
   }
-}
-
-class _MaintenanceCard extends ConsumerStatefulWidget {
-  const _MaintenanceCard();
-
-  @override
-  ConsumerState<_MaintenanceCard> createState() => _MaintenanceCardState();
-}
-
-class _MaintenanceCardState extends ConsumerState<_MaintenanceCard> {
-  final _message = TextEditingController();
-  bool _loaded = false;
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    _message.dispose();
-    super.dispose();
-  }
-
-  Future<void> _set(bool maintenance) async {
-    final service = ref.read(adminServiceProvider);
-    if (service == null) return;
-    if (maintenance) {
-      final ok = await _confirm(
-        context,
-        '¿Poner IRIS en mantenimiento?',
-        'Los invitados no podrán abrir la app hasta que lo quites. A ti no '
-            'te afecta.',
-      );
-      if (!ok) return;
-    }
-    setState(() => _busy = true);
-    try {
-      await service.setAppState(
-        maintenance: maintenance,
-        message: _message.text,
-      );
-      unawaited(ref.read(realtimeHubProvider)?.announceAccess());
-      ref.invalidate(adminAppStateProvider);
-      if (mounted) {
-        AppSnackBar.show(
-          context,
-          maintenance ? 'Mantenimiento activado.' : 'Mantenimiento quitado.',
-        );
-      }
-    } catch (e) {
-      if (mounted) AppSnackBar.showError(context, 'No se pudo: $e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final state = ref.watch(adminAppStateProvider);
-    final row = state.valueOrNull;
-    if (row != null && !_loaded) {
-      _loaded = true;
-      _message.text = row.message ?? '';
-    }
-    final on = row?.maintenance ?? false;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Mantenimiento', style: AppTypography.titleMedium(palette)),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          'Cierra la app a todos los invitados a la vez, por ejemplo mientras '
-          'publicas una versión.',
-          style: AppTypography.caption(
-            palette,
-          ).copyWith(color: palette.textSecondary),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        TextField(
-          controller: _message,
-          decoration: const InputDecoration(
-            labelText: 'Mensaje para los invitados',
-            hintText: 'Volvemos mañana con la versión nueva.',
-          ),
-          maxLines: 2,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(
-            on ? 'En mantenimiento' : 'Abierta',
-            style: AppTypography.bodyMedium(palette),
-          ),
-          value: on,
-          onChanged: _busy || row == null ? null : _set,
-        ),
-      ],
-    );
-  }
-}
-
-Future<bool> _confirm(BuildContext context, String title, String body) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Text(body),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('Aceptar'),
-        ),
-      ],
-    ),
-  );
-  return ok == true;
 }
 
 Future<String?> _askText(

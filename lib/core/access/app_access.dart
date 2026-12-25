@@ -172,12 +172,15 @@ enum AccessVerdict {
 const kAccessOfflineGrace = Duration(days: 7);
 
 /// Decide si se entra. [fresh] es si [last] acaba de llegar del servidor.
-/// El administrador entra siempre que su cuenta esté activa.
+/// El administrador entra siempre que su cuenta esté activa. [updatesItself]
+/// es falso en iPad y iPhone, que instala un Mac: exigirles la versión dejaría
+/// fuera a quien no puede ponérsela.
 AccessVerdict decideAccess({
   required AccessCheck? last,
   required bool fresh,
   required int localBuild,
   required DateTime now,
+  bool updatesItself = true,
 }) {
   if (last == null) return AccessVerdict.offlineExpired;
   switch (last.status) {
@@ -192,7 +195,9 @@ AccessVerdict decideAccess({
   }
   if (last.isAdmin) return AccessVerdict.open;
   if (last.maintenance) return AccessVerdict.maintenance;
-  if (last.minBuild > localBuild) return AccessVerdict.outdated;
+  if (updatesItself && last.minBuild > localBuild) {
+    return AccessVerdict.outdated;
+  }
   if (!fresh) {
     final age = now.difference(last.checkedAt);
     // Un reloj que va hacia atrás no alarga el margen.
