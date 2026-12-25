@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/database/database_provider.dart';
+import '../../core/cloud/read_only_project.dart';
 import '../../core/sync/live_editing.dart';
 import '../../core/sync/realtime_hub.dart';
 import '../../core/theme/app_colors.dart';
@@ -311,7 +312,9 @@ class _SceneFormSheetState extends ConsumerState<SceneFormSheet> {
     final lockedBy = ref.watch(
       liveEditingProvider.select((l) => l.holderOf(_liveKey)?.label),
     );
+    final readOnly = ref.watchReadOnly(widget.projectId);
     final canSave =
+        !readOnly &&
         lockedBy == null &&
         _choice != null &&
         parseSceneNumberLabel(_numberCtrl.text) != null;
@@ -461,7 +464,7 @@ class _SceneFormSheetState extends ConsumerState<SceneFormSheet> {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  if (lockedBy != null) ...[
+                  if (readOnly || lockedBy != null) ...[
                     const Icon(
                       Icons.lock_outline,
                       size: 16,
@@ -469,7 +472,9 @@ class _SceneFormSheetState extends ConsumerState<SceneFormSheet> {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      'La está editando $lockedBy',
+                      readOnly
+                          ? readOnlyLabel
+                          : 'La está editando $lockedBy',
                       style: AppTypography.caption(
                         palette,
                       ).copyWith(color: const Color(0xFF7F77DD)),

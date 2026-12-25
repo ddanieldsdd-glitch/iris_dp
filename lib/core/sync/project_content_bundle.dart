@@ -1339,14 +1339,16 @@ class ProjectContentBundle {
     // vuelve con la ruta de aquí, no con la del otro equipo, y no hay que
     // bajar una copia de lo que ya está en disco.
     final localFiles = await _localFilesByUid(db, projectId);
-    await db.transaction(() async {
-      await _replaceContent(db, projectId, bundle);
-      await _restoreLocalFiles(db, projectId, localFiles);
-      await RentalBundle.import(db, projectId, bundle);
-      await MaterialBundle.import(db, projectId, bundle);
-      await NotebookBundle.import(db, projectId, bundle);
+    await AppDatabase.applyingCloud(() async {
+      await db.transaction(() async {
+        await _replaceContent(db, projectId, bundle);
+        await _restoreLocalFiles(db, projectId, localFiles);
+        await RentalBundle.import(db, projectId, bundle);
+        await MaterialBundle.import(db, projectId, bundle);
+        await NotebookBundle.import(db, projectId, bundle);
+      });
+      await _clearMissingSlotPaths(db, projectId);
     });
-    await _clearMissingSlotPaths(db, projectId);
   }
 
   /// Tablas con archivo por fila: (tabla, columna, SELECT id, uid, ruta del

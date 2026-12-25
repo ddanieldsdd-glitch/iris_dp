@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import '../cloud/project_role.dart';
 import 'database_journal.dart';
 import 'local_database_backup.dart';
 import 'dart:convert';
@@ -109,6 +112,24 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   AppDatabase.forTesting(super.executor);
+
+  final _readOnlyEdits = StreamController<Project>.broadcast();
+
+  /// Alguien ha cambiado aquí un proyecto que solo consulta: no llegará a
+  /// los demás. Lo que baja de la nube no cuenta ([applyingCloud]).
+  Stream<Project> get readOnlyEdits => _readOnlyEdits.stream;
+
+  static const _applyingCloudKey = #irisApplyingCloud;
+
+  /// Hace [body] como descarga: sus cambios no son ediciones de nadie.
+  static Future<T> applyingCloud<T>(Future<T> Function() body) =>
+      runZoned(body, zoneValues: {_applyingCloudKey: true});
+
+  @override
+  Future<void> close() {
+    unawaited(_readOnlyEdits.close());
+    return super.close();
+  }
 
   @override
   int get schemaVersion => kSchemaVersion;
@@ -1262,6 +1283,12 @@ class AppDatabase extends _$AppDatabase {
       ),
     );
     final project = await getProject(projectId);
+    if (project != null &&
+        ProjectRole.isReadOnly(project.memberRole) &&
+        Zone.current[_applyingCloudKey] != true &&
+        !_readOnlyEdits.isClosed) {
+      _readOnlyEdits.add(project);
+    }
     if (project?.cloudId != null) {
       final pending =
           await (select(cloudSyncQueue)..where(

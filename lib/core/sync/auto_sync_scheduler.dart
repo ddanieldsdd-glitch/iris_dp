@@ -61,6 +61,8 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
   Timer? _librarySync;
   Timer? _editDebounce;
   StreamSubscription<int>? _queueWatch;
+  StreamSubscription<Project>? _readOnlyWatch;
+  DateTime? _readOnlyNoticeAt;
   int _lastQueueCount = 0;
   DateTime? _lastFullPass;
   bool _foreground = true;
@@ -94,6 +96,25 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
             .watch()
             .map((rows) => rows.length)
             .listen(_onQueueCount);
+    _readOnlyWatch = db.readOnlyEdits.listen(_onReadOnlyEdit);
+  }
+
+  /// Ha cambiado algo de un proyecto que solo consulta, desde la pantalla que
+  /// sea: se le dice al momento, no cuando ya se ha deshecho.
+  void _onReadOnlyEdit(Project project) {
+    final last = _readOnlyNoticeAt;
+    final now = DateTime.now();
+    if (!mounted || (last != null && now.difference(last).inSeconds < 20)) {
+      return;
+    }
+    _readOnlyNoticeAt = now;
+    AppSnackBar.show(
+      context,
+      'Solo puedes ver «${project.name}»: este cambio no llega al equipo y '
+      'se deshará al sincronizar.',
+      duration: const Duration(seconds: 6),
+      isError: true,
+    );
   }
 
   @override
@@ -112,6 +133,7 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
     _librarySync?.cancel();
     _editDebounce?.cancel();
     _queueWatch?.cancel();
+    _readOnlyWatch?.cancel();
     super.dispose();
   }
 

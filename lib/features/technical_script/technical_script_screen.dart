@@ -12,6 +12,7 @@ import '../../core/database/database_provider.dart';
 import '../../core/theme/app_layout.dart';
 import '../shoot_documents/shoot_day_on_set.dart';
 import '../shoot_documents/shoot_day_screen.dart';
+import '../../core/cloud/read_only_project.dart';
 import '../../core/sync/live_editing.dart';
 import '../../core/sync/live_editing_scope.dart';
 import '../../core/sync/realtime_hub.dart';
@@ -114,13 +115,22 @@ class _RowLock {
 /// Un plano que edita otro equipo: borde de su color, la etiqueta
 /// «Editando en iPad» encima y sin poder tocarlo aquí mientras tanto.
 class _LockedShot extends StatelessWidget {
-  final String device;
+  /// Nulo: el proyecto solo se consulta; se cierra sin etiqueta.
+  final String? device;
   final Widget child;
 
   const _LockedShot({required this.device, required this.child});
 
   @override
   Widget build(BuildContext context) {
+    final device = this.device;
+    if (device == null) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => AppSnackBar.show(context, readOnlyHint),
+        child: AbsorbPointer(child: ExcludeFocus(child: child)),
+      );
+    }
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -241,6 +251,7 @@ class TechnicalScriptScreen extends ConsumerWidget {
     final palette = context.palette;
     final settings = ref.watch(technicalScriptSettingsProvider);
     final theme = ScriptSheetTheme.resolve(settings, palette);
+    final readOnly = ref.watchReadOnly(projectId);
 
     // Al salir del guion, el plano que se editaba queda libre al momento.
     return ProjectJumpShortcut(
@@ -286,8 +297,12 @@ class TechnicalScriptScreen extends ConsumerWidget {
             onPressed: () => _export(context),
           ),
           PopupMenuButton<String>(
-            tooltip: 'Importar guion técnico',
-            icon: Icon(Icons.upload_file_outlined, color: palette.accent),
+            tooltip: readOnly ? readOnlyLabel : 'Importar guion técnico',
+            enabled: !readOnly,
+            icon: Icon(
+              Icons.upload_file_outlined,
+              color: readOnly ? palette.textTertiary : palette.accent,
+            ),
             color: palette.surfaceElevated,
             onSelected: (action) => switch (action) {
               'undo' => restoreTechnicalScriptBeforeImport(
@@ -2463,6 +2478,7 @@ class _ShotRowState extends ConsumerState<_ShotRow> {
     final lock = ref.watch(
       liveEditingProvider.select((l) => _RowLock.of(l, shot.uid)),
     );
+    final readOnly = ref.watchReadOnly(shot.projectId);
     final live = ref.read(liveEditingProvider);
 
     Widget field({
@@ -2784,8 +2800,11 @@ class _ShotRowState extends ConsumerState<_ShotRow> {
         ],
       ),
     );
-    if (lock == null) return content;
-    return _LockedShot(device: lock.device, child: content);
+    if (lock == null && !readOnly) return content;
+    return _LockedShot(
+      device: readOnly ? null : lock?.device,
+      child: content,
+    );
   }
 }
 
