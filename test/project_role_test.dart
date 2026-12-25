@@ -34,6 +34,29 @@ void main() {
     expect(sql, contains("NOT IN ('viewer', 'best_boy', 'electrician')"));
   });
 
+  test('el permiso cambiado a mano manda sobre el puesto', () {
+    expect(ProjectRole.localCode('best_boy', canEdit: false), 'best_boy');
+    expect(ProjectRole.localCode('best_boy'), 'best_boy');
+    expect(ProjectRole.localCode(null, canEdit: false), isNull);
+    final bestBoy = ProjectRole.localCode('best_boy', canEdit: true);
+    final gaffer = ProjectRole.localCode('gaffer', canEdit: false);
+    expect(ProjectRole.fromCode(bestBoy), ProjectRole.bestBoy);
+    expect(ProjectRole.isReadOnly(bestBoy), isFalse);
+    expect(ProjectRole.fromCode(gaffer), ProjectRole.gaffer);
+    expect(ProjectRole.isReadOnly(gaffer), isTrue);
+    expect(ProjectRole.shortLabel(gaffer), 'gaffer');
+    // Un puesto futuro que solo consulta tampoco edita aquí.
+    expect(
+      ProjectRole.isReadOnly(ProjectRole.localCode('nuevo', canEdit: false)),
+      isTrue,
+    );
+    expect(MemberAccess.forRole(ProjectRole.gaffer, canEdit: true), isNull);
+    expect(
+      MemberAccess.forRole(ProjectRole.gaffer, canEdit: false),
+      MemberAccess.view,
+    );
+  });
+
   test('fromCode y etiquetas', () {
     expect(ProjectRole.fromCode('first_ac'), ProjectRole.firstAc);
     expect(ProjectRole.fromCode('nada'), isNull);

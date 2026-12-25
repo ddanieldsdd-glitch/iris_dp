@@ -278,8 +278,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen>
   }
 
   void _openProject(BuildContext context, Project p) {
-    // Los eléctricos solo consultan la luz (LZ.3).
-    if (ProjectRole.fromCode(p.memberRole)?.isLightCrew ?? false) {
+    // Los eléctricos solo consultan la luz (LZ.3), salvo que el dueño les
+    // deje editar: entonces abren el proyecto entero.
+    if (ProjectRole.isReadOnly(p.memberRole) &&
+        (ProjectRole.fromCode(p.memberRole)?.isLightCrew ?? false)) {
       LightCrewScreen.open(context, p);
       return;
     }

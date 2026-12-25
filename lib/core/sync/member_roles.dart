@@ -1,20 +1,25 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../cloud/project_role.dart';
 import '../database/app_database.dart';
 
 /// Los proyectos de otros espacios a los que esta cuenta está invitada, con
-/// su papel en cada uno (id en la nube → código).
+/// su papel en cada uno (id en la nube → [ProjectRole.localCode]).
 Future<Map<String, String?>> fetchMemberRoles(
   SupabaseClient client,
   String userId,
 ) async {
   final rows = await client
       .from('project_members')
-      .select('project_id, role')
+      .select('project_id, role, can_edit')
       .eq('user_id', userId);
   return {
     for (final row in rows)
-      if (row['project_id'] case final String id) id: row['role'] as String?,
+      if (row['project_id'] case final String id)
+        id: ProjectRole.localCode(
+          row['role'] as String?,
+          canEdit: row['can_edit'] as bool?,
+        ),
   };
 }
 
@@ -38,7 +43,7 @@ Future<void> fillMyRolesFromMembers(
     if (code == null) continue;
     if (p.memberRole != code) await db.setProjectMemberRole(p.id, code);
     if (p.myRole != null) continue;
-    final page = pageOf[code];
+    final page = pageOf[ProjectRole.fromCode(code)?.code];
     if (page != null) await db.setProjectMyRole(p.id, page);
   }
 }

@@ -113,6 +113,7 @@ class AppInvite {
     this.email,
     this.projectId,
     this.role,
+    this.access,
     this.revokedAt,
     this.note,
   });
@@ -122,6 +123,9 @@ class AppInvite {
   final String? email;
   final String? projectId;
   final ProjectRole? role;
+
+  /// Permiso distinto del habitual del puesto (023).
+  final MemberAccess? access;
   final bool grantsAccess;
   final int maxUses;
   final int uses;
@@ -139,6 +143,7 @@ class AppInvite {
     email: row['email'] as String?,
     projectId: row['project_id'] as String?,
     role: ProjectRole.fromCode(row['project_role'] as String?),
+    access: MemberAccess.fromCode(row['project_access'] as String?),
     grantsAccess: row['grants_access'] == true,
     maxUses: (row['max_uses'] as num?)?.toInt() ?? 1,
     uses: (row['uses'] as num?)?.toInt() ?? 0,

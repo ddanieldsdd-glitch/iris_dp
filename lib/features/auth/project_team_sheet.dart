@@ -14,6 +14,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_snackbar.dart';
+import 'project_role_picker.dart';
+import 'project_team_rows.dart';
 
 /// Se puede invitar a este proyecto desde este equipo: hay nube y el
 /// proyecto es propio: ni una copia de consulta del de otra cuenta ni uno al
@@ -92,6 +94,9 @@ class _ProjectTeamSheetState extends ConsumerState<ProjectTeamSheet> {
 
   /// Sin puesto de partida: se elige siempre a propósito.
   ProjectRole? _role;
+
+  /// Permiso distinto del habitual del puesto.
+  MemberAccess? _access;
   var _busy = false;
   List<ProjectTeamEntry>? _team;
   List<AppInvite> _links = const [];
@@ -169,69 +174,125 @@ class _ProjectTeamSheetState extends ConsumerState<ProjectTeamSheet> {
     }
   }
 
-  /// Crea el enlace (con correo, solo para esa persona) y lo comparte. Sin
-  /// la 020 en la nube, solo por correo y como antes.
+  /// Los correos escritos, sin repetir: separados por comas, espacios o
+  /// líneas.
+  List<String> get _emails => {
+    for (final e in _emailCtrl.text.split(RegExp(r'[\s,;]+')))
+      if (e.isNotEmpty) e.toLowerCase(),
+  }.toList();
+
+  /// Crea una invitación por correo (cada una solo para esa persona) o, sin
+  /// correos, un enlace. Sin la 020 en la nube, solo por correo y como antes.
   Future<void> _invite() async {
-    final email = _emailCtrl.text.trim();
-    if (email.isNotEmpty && !email.contains('@')) {
-      AppSnackBar.showError(context, 'Escribe un correo válido');
-      return;
-    }
     final role = _role;
     if (role == null) {
       AppSnackBar.showError(context, 'Elige el puesto de esa persona');
       return;
     }
-    final invites = _invites;
-    if (invites == null) return;
-    setState(() => _busy = true);
-    AppInvite? created;
-    try {
-      created = await invites.create(
-        projectCloudId: widget.projectCloudId,
-        role: role,
-        email: email.isEmpty ? null : email,
+    final emails = _emails;
+    final wrong = emails.where(
+      (e) => !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(e),
+    );
+    if (wrong.isNotEmpty) {
+      AppSnackBar.showError(
+        context,
+        'Este correo no es válido: ${wrong.first}',
       );
-    } on InviteLinksUnavailable {
-      if (email.isEmpty) {
-        if (mounted) {
-          AppSnackBar.showError(
-            context,
-            'Para crear enlaces falta la migración 020 en Supabase. '
-            'De momento, invita escribiendo el correo.',
-          );
-        }
-      } else {
-        try {
-          await _service?.invite(
-            projectCloudId: widget.projectCloudId,
-            email: email,
-            role: role,
-          );
-          if (mounted) {
-            AppSnackBar.show(
-              context,
-              'Invitación guardada: entrará al abrir IRIS con ese correo',
-            );
-          }
-        } catch (e) {
-          if (mounted) AppSnackBar.showError(context, inviteErrorText(e));
-        }
+      return;
+    }
+    if (_invites == null) return;
+    setState(() => _busy = true);
+    final created = <AppInvite>[];
+    // Los que fallen se quedan escritos, para volver a intentarlo.
+    final failed = <String>[];
+    Object? error;
+    for (final email in emails.isEmpty ? const <String?>[null] : emails) {
+      try {
+        final invite = await _createOne(role, email);
+        if (invite != null) created.add(invite);
+      } catch (e) {
+        error = e;
+        if (email != null) failed.add(email);
       }
-    } catch (e) {
-      if (mounted) AppSnackBar.showError(context, inviteErrorText(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
     await _load();
     if (!mounted) return;
-    _emailCtrl.clear();
-    if (created != null) {
-      await InviteShareSheet.show(
+    setState(() => _busy = false);
+    _emailCtrl.text = failed.join(', ');
+    if (error != null) {
+      AppSnackBar.showError(
         context,
-        invite: created,
-        projectName: widget.projectName,
+        error is InviteLinksUnavailable || error is MemberAccessUnavailable
+            ? error.toString()
+            : inviteErrorText(error),
       );
+      return;
+    }
+    if (created.length == 1) {
+      await _share(created.single);
+    } else {
+      AppSnackBar.show(
+        context,
+        emails.length == 1
+            ? 'Invitación guardada: entrará al abrir IRIS con ese correo'
+            : '${emails.length} invitaciones creadas. Compártelas desde la '
+                  'lista del equipo.',
+      );
+    }
+  }
+
+  Future<AppInvite?> _createOne(ProjectRole role, String? email) async {
+    try {
+      return await _invites!.create(
+        projectCloudId: widget.projectCloudId,
+        role: role,
+        access: _access,
+        email: email,
+      );
+    } on InviteLinksUnavailable {
+      if (email == null) rethrow;
+      await _service?.invite(
+        projectCloudId: widget.projectCloudId,
+        email: email,
+        role: role,
+      );
+      return null;
+    }
+  }
+
+  Future<void> _share(AppInvite invite) => InviteShareSheet.show(
+    context,
+    invite: invite,
+    projectName: widget.projectName,
+  );
+
+  /// El enlace abierto de alguien invitado por correo.
+  AppInvite? _linkOf(ProjectTeamEntry entry) => entry.pending
+      ? _links
+            .where(
+              (l) => l.email != null && l.email == entry.email?.toLowerCase(),
+            )
+            .firstOrNull
+      : null;
+
+  Future<void> _edit(ProjectTeamEntry entry) async {
+    final change = await TeamEntryDialog.show(context, entry);
+    if (!mounted) return;
+    switch (change) {
+      case null:
+        return;
+      case RemoveEntry():
+        await _remove(entry);
+      case UpdateEntry(:final role, :final access):
+        await _run((s) async {
+          final newRole = role != entry.role;
+          if (newRole) await s.setRole(widget.projectCloudId, entry, role);
+          // Al cambiar de puesto la nube ya vuelve a lo habitual.
+          final before = newRole ? null : entry.access;
+          if (access != before) {
+            await s.setAccess(widget.projectCloudId, entry, access);
+          }
+        });
     }
   }
 
@@ -316,223 +377,78 @@ class _ProjectTeamSheetState extends ConsumerState<ProjectTeamSheet> {
               )
             else
               for (final entry in team)
-                _TeamRow(
+                ProjectTeamRow(
                   key: ValueKey(entry.userId ?? entry.invitationId),
                   entry: entry,
-                  enabled: !_busy,
-                  onRole: (r) =>
-                      _run((s) => s.setRole(widget.projectCloudId, entry, r)),
-                  onRemove: () => _remove(entry),
+                  status: teamEntryStatus(
+                    entry,
+                    invite: _linkOf(entry),
+                    now: DateTime.now(),
+                  ),
+                  onTap: _busy ? null : () => _edit(entry),
+                  onShare: switch (_linkOf(entry)) {
+                    final link? when !_busy => () => _share(link),
+                    _ => null,
+                  },
                 ),
             for (final link in _links.where((l) => l.email == null))
-              _LinkRow(
+              ProjectLinkRow(
                 key: ValueKey(link.id),
                 link: link,
-                enabled: !_busy,
-                onShare: () => InviteShareSheet.show(
-                  context,
-                  invite: link,
-                  projectName: widget.projectName,
-                ),
-                onRevoke: () => _revokeLink(link),
+                onShare: _busy ? null : () => _share(link),
+                onRevoke: _busy ? null : () => _revokeLink(link),
               ),
             const Divider(height: AppSpacing.xl),
             Text('Invitar', style: AppTypography.label(palette)),
             const SizedBox(height: AppSpacing.sm),
+            ProjectRolePicker(
+              role: _role,
+              access: _access,
+              enabled: !_busy,
+              onRole: (r) => setState(() {
+                if (r == _role) return;
+                _role = r;
+                _access = null;
+              }),
+              onAccess: (a) => setState(() => _access = a),
+            ),
+            const SizedBox(height: AppSpacing.md),
             TextField(
               controller: _emailCtrl,
               keyboardType: TextInputType.emailAddress,
               autocorrect: false,
+              onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
-                labelText: 'Correo (opcional)',
-                hintText: 'nombre@estudio.com',
+                labelText: 'Correos, uno o varios (opcional)',
+                hintText: 'ana@estudio.com, leo@estudio.com',
                 helperText:
                     'Con correo, solo esa persona puede usar la invitación. '
                     'Sin correo, sirve para quien reciba el enlace.',
-                helperMaxLines: 2,
+                helperMaxLines: 3,
               ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _RolePicker(
-              value: _role,
-              onChanged: _busy ? null : (r) => setState(() => _role = r),
             ),
             const SizedBox(height: AppSpacing.md),
             FilledButton.icon(
               onPressed: _busy ? null : _invite,
               icon: const Icon(Icons.person_add_outlined),
-              label: Text(_busy ? 'Creando…' : 'Crear invitación'),
+              label: Text(
+                _busy
+                    ? 'Creando…'
+                    : switch (_emails.length) {
+                        0 => 'Crear enlace',
+                        1 => 'Invitar',
+                        final n => 'Invitar a $n personas',
+                      },
+              ),
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              '${_role == null ? '' : '${_role!.summary} '}Después '
-              'podrás mandarla por Correo, WhatsApp o Mensajes: el enlace lleva '
-              'a la descarga de IRIS para su ordenador.',
+              'Después podrás mandarla por Correo, WhatsApp o Mensajes: el '
+              'enlace lleva a la descarga de IRIS para su ordenador.',
               style: AppTypography.caption(palette),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _TeamRow extends StatelessWidget {
-  const _TeamRow({
-    super.key,
-    required this.entry,
-    required this.enabled,
-    required this.onRole,
-    required this.onRemove,
-  });
-
-  final ProjectTeamEntry entry;
-  final bool enabled;
-  final ValueChanged<ProjectRole> onRole;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final title = entry.name ?? entry.email ?? 'Sin nombre';
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-      child: Row(
-        children: [
-          Icon(
-            entry.pending ? Icons.mail_outline : Icons.person_outline,
-            size: 20,
-            color: palette.textSecondary,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: AppTypography.bodyMedium(palette),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (entry.pending)
-                  Text(
-                    'Invitación pendiente',
-                    style: AppTypography.caption(palette),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Flexible(
-            child: _RolePicker(
-              value: entry.role,
-              dense: true,
-              onChanged: enabled ? onRole : null,
-            ),
-          ),
-          IconButton(
-            tooltip: entry.pending ? 'Retirar invitación' : 'Quitar',
-            icon: const Icon(Icons.close),
-            onPressed: enabled ? onRemove : null,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RolePicker extends StatelessWidget {
-  const _RolePicker({
-    required this.value,
-    required this.onChanged,
-    this.dense = false,
-  });
-
-  final ProjectRole? value;
-  final ValueChanged<ProjectRole>? onChanged;
-  final bool dense;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return DropdownButtonFormField<ProjectRole>(
-      initialValue: value,
-      isExpanded: true,
-      isDense: dense,
-      decoration: InputDecoration(
-        labelText: dense ? null : 'Puesto',
-        isDense: dense,
-      ),
-      items: [
-        for (final r in ProjectRole.values)
-          DropdownMenuItem(
-            value: r,
-            child: Text(
-              r.label,
-              style: AppTypography.bodyMedium(palette),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-      ],
-      onChanged: onChanged == null
-          ? null
-          : (r) {
-              if (r != null && r != value) onChanged!(r);
-            },
-    );
-  }
-}
-
-class _LinkRow extends StatelessWidget {
-  const _LinkRow({
-    super.key,
-    required this.link,
-    required this.enabled,
-    required this.onShare,
-    required this.onRevoke,
-  });
-
-  final AppInvite link;
-  final bool enabled;
-  final VoidCallback onShare;
-  final VoidCallback onRevoke;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-      child: Row(
-        children: [
-          Icon(Icons.link, size: 20, color: palette.textSecondary),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Enlace · ${link.role?.label ?? ''}',
-                  style: AppTypography.bodyMedium(palette),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  '${formatInviteCode(link.code)} · ${link.uses}/${link.maxUses} usos',
-                  style: AppTypography.caption(palette),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: 'Compartir otra vez',
-            icon: const Icon(Icons.ios_share),
-            onPressed: enabled ? onShare : null,
-          ),
-          IconButton(
-            tooltip: 'Retirar enlace',
-            icon: const Icon(Icons.close),
-            onPressed: enabled ? onRevoke : null,
-          ),
-        ],
       ),
     );
   }

@@ -553,9 +553,9 @@ class SyncEngine {
     var accepted = 0;
     if (!light) {
       try {
-        accepted = await ProjectInviteService(
-          _client!,
-        ).acceptPendingInvitations();
+        final team = ProjectInviteService(_client!);
+        accepted = await team.acceptPendingInvitations();
+        await team.markSeen();
       } catch (e, st) {
         // Una invitación que no entra no para la sincronización: se vuelve
         // a intentar en la próxima pasada completa.

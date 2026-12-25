@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:iris_dp/core/cloud/project_role.dart';
 import 'package:iris_dp/core/database/app_database.dart';
 import 'package:iris_dp/core/sync/content_sync_base_store.dart';
 import 'package:iris_dp/core/sync/project_content_bundle.dart';
@@ -57,6 +58,7 @@ void main() {
     Map<String, dynamic>? project,
     Map<String, dynamic>? snapshot,
     int memberStatus = 200,
+    bool? canEdit,
   }) => SupabaseClient(
     'http://127.0.0.1:9',
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSJ9.test',
@@ -68,7 +70,7 @@ void main() {
       if (path.endsWith('/project_members')) {
         status = memberStatus;
         body = [
-          {'project_id': _shared, 'role': role},
+          {'project_id': _shared, 'role': role, 'can_edit': ?canEdit},
         ];
       } else if (path.endsWith('/cloud_projects')) {
         // La nube solo devuelve lo que se pide.
@@ -116,6 +118,21 @@ void main() {
     expect(p.name, 'Kiosco');
     expect(p.memberRole, 'best_boy');
     expect(p.myRole, 'gaffer');
+  });
+
+  test('un best boy al que dejan editar, edita; y al revés', () async {
+    final id = await localProject('best_boy');
+    Future<String?> after(String role, bool canEdit) async {
+      await SyncPlanBuilder(
+        db,
+        client(role: role, canEdit: canEdit),
+      ).build(_ws, userId: 'yo');
+      return (await db.getProject(id))!.memberRole;
+    }
+
+    expect(ProjectRole.isReadOnly(await after('best_boy', true)), isFalse);
+    expect(ProjectRole.isReadOnly(await after('gaffer', false)), isTrue);
+    expect(await after('gaffer', true), 'gaffer');
   });
 
   test('una cuenta de dirección, sin espacio propio, también lo recibe', () {
