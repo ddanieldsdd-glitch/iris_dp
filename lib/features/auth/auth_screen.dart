@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/cloud/cloud_providers.dart';
-import '../../core/cloud/cloud_session.dart';
 import '../../core/cloud/supabase_health_check.dart';
-import '../../core/sync/project_sync_service.dart';
+import '../../core/sync/cloud_account_setup.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
@@ -175,40 +174,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       }
 
       if (client.auth.currentUser != null) {
-        await _setupWorkspace(client);
+        await setUpCloudAccount(client);
         if (mounted) widget.onAuthenticated();
       }
     } catch (e) {
       if (mounted) AppSnackBar.showError(context, _friendlyAuthError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _setupWorkspace(dynamic client) async {
-    final user = client.auth.currentUser!;
-    final meta = user.userMetadata ?? {};
-    final role = meta['role'] as String? ?? 'dp';
-    final displayName = meta['display_name'] as String? ??
-        user.email?.split('@').first ??
-        'Usuario';
-
-    if (role == 'director') {
-      final inviteService = ProjectInviteService(client);
-      await inviteService.acceptPendingInvitations();
-      await CloudSessionStore.saveWorkspace(
-        id: 'director',
-        name: displayName,
-        role: CloudUserRole.director,
-      );
-    } else {
-      final ws = WorkspaceService(client);
-      final workspace = await ws.ensureOwnerWorkspace(displayName: displayName);
-      await CloudSessionStore.saveWorkspace(
-        id: workspace.id,
-        name: workspace.name,
-        role: CloudUserRole.dpOwner,
-      );
     }
   }
 

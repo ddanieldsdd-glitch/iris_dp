@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/auth_screen.dart';
+import '../../features/onboarding/invite_entry_form.dart';
 import '../cloud/cloud_usage_service.dart' show formatBytes;
 import '../cloud/profile_providers.dart';
 import '../theme/app_colors.dart';
@@ -11,6 +14,7 @@ import '../update/app_update_providers.dart';
 import '../update/update_actions_row.dart';
 import '../widgets/app_button.dart';
 import 'app_access.dart';
+import 'guest_welcome_store.dart';
 
 Future<void> openAuthFromGate(BuildContext context) => openAuthScreen(context);
 
@@ -27,6 +31,8 @@ class AccessBlockedScreen extends ConsumerStatefulWidget {
     required this.onSignIn,
     required this.onSignOut,
     this.onRedeem,
+    this.onUseIrisCloud,
+    @visibleForTesting this.account,
   });
 
   final AccessVerdict verdict;
@@ -40,6 +46,12 @@ class AccessBlockedScreen extends ConsumerStatefulWidget {
   /// ha ido bien.
   final Future<String?> Function(String code)? onRedeem;
 
+  /// Prepara la nube de IRIS antes de crear una cuenta o entrar.
+  final Future<void> Function()? onUseIrisCloud;
+
+  /// La cuenta en la nube (otra en las pruebas).
+  final InviteAccount? account;
+
   @override
   ConsumerState<AccessBlockedScreen> createState() =>
       _AccessBlockedScreenState();
@@ -49,6 +61,13 @@ class _AccessBlockedScreenState extends ConsumerState<AccessBlockedScreen> {
   bool _busy = false;
   final _codeCtrl = TextEditingController();
   String? _codeError;
+
+  /// Entra con una invitación: código y cuenta juntos. Sigue ahí aunque la
+  /// cuenta pase de «sin sesión» a «pendiente» a mitad del camino.
+  bool _inviting = false;
+
+  /// El código que se escribió antes de ir a confirmar el correo.
+  String? _savedCode;
 
   @override
   void dispose() {
@@ -72,6 +91,15 @@ class _AccessBlockedScreenState extends ConsumerState<AccessBlockedScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(
+      GuestWelcomeStore.pendingCode().then((code) {
+        if (code == null || !mounted) return;
+        setState(() {
+          _savedCode = code;
+          _inviting = true;
+        });
+      }),
+    );
     if (widget.verdict == AccessVerdict.outdated) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => ref.read(appUpdateProvider.notifier).check(force: true),
@@ -96,8 +124,8 @@ class _AccessBlockedScreenState extends ConsumerState<AccessBlockedScreen> {
         icon: Icons.login,
         title: 'Inicia sesión para usar IRIS',
         body:
-            'Entra con tu cuenta. Si es nueva, el administrador tiene que '
-            'aprobarla antes de que puedas empezar.',
+            'Entra con tu cuenta. Si te han invitado a un proyecto, ten a '
+            'mano el código o el enlace.',
       ),
       AccessVerdict.pending => (
         icon: Icons.hourglass_top,
@@ -153,6 +181,20 @@ class _AccessBlockedScreenState extends ConsumerState<AccessBlockedScreen> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final onRedeem = widget.onRedeem;
+    if (_inviting &&
+        onRedeem != null &&
+        (widget.verdict == AccessVerdict.needsSignIn || _acceptsCode)) {
+      return InviteEntryForm(
+        initialCode: _savedCode,
+        signedIn: widget.verdict != AccessVerdict.needsSignIn,
+        account: widget.account ?? SupabaseInviteAccount(ref),
+        onUseIrisCloud: widget.onUseIrisCloud,
+        onRedeem: onRedeem,
+        onSignOut: widget.onSignOut,
+        onBack: () => setState(() => _inviting = false),
+      );
+    }
     final copy = _copy;
     final update = widget.verdict == AccessVerdict.outdated
         ? ref.watch(appUpdateProvider).availableRelease
@@ -211,14 +253,21 @@ class _AccessBlockedScreenState extends ConsumerState<AccessBlockedScreen> {
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,
                   children: [
-                    if (widget.verdict == AccessVerdict.needsSignIn)
+                    if (widget.verdict == AccessVerdict.needsSignIn) ...[
                       AppButton(
                         label: 'Iniciar sesión',
                         icon: Icons.login,
                         loading: busy,
                         onTap: () => _run(widget.onSignIn),
-                      )
-                    else
+                      ),
+                      if (onRedeem != null)
+                        AppButton(
+                          label: 'Tengo una invitación',
+                          icon: Icons.key,
+                          variant: AppButtonVariant.secondary,
+                          onTap: () => setState(() => _inviting = true),
+                        ),
+                    ] else
                       AppButton(
                         label: 'Reintentar',
                         icon: Icons.refresh,

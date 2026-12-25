@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,8 +17,14 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../auth/auth_screen.dart';
 import '../migration/cloud_migration_wizard.dart';
+import '../../core/access/guest_welcome_store.dart';
+import '../../core/cloud/project_role.dart';
+import '../../core/database/app_database.dart';
+import '../light_crew/light_crew_screen.dart';
+import '../project_hub/project_hub_screen.dart';
 import 'app_tutorial_store.dart';
 import 'cloud_tutorial_pages.dart';
+import 'guest_welcome_flow.dart';
 import 'home_tutorial_overlay.dart';
 import 'install_update_guide_screen.dart';
 import 'tutorial_shell.dart';
@@ -45,7 +53,11 @@ class InitialTutorialFlow extends ConsumerStatefulWidget {
     super.key,
     this.replayFromStart = false,
     required this.homeContentBuilder,
+    @visibleForTesting this.guestSource,
   });
+
+  /// De dónde sale el proyecto de quien viene invitado (otra en las pruebas).
+  final GuestWelcomeSource? guestSource;
 
   @override
   ConsumerState<InitialTutorialFlow> createState() =>
@@ -58,6 +70,10 @@ class _InitialTutorialFlowState extends ConsumerState<InitialTutorialFlow> {
   late List<_TutorialPhase> _phases;
   var _needsMigration = false;
 
+  /// Acaba de entrar con una invitación: en vez del recorrido de quien
+  /// instala IRIS para sí, el de su proyecto (B.6).
+  List<String> _welcome = const [];
+
   @override
   void initState() {
     super.initState();
@@ -69,6 +85,15 @@ class _InitialTutorialFlowState extends ConsumerState<InitialTutorialFlow> {
     _needsMigration = cloud && !await CloudSessionStore.isMigrationComplete();
     _phases = _buildPhases(cloud: cloud, needsMigration: _needsMigration);
 
+    final user = ref.read(supabaseClientProvider)?.auth.currentUser;
+    if (!widget.replayFromStart && cloud && user != null) {
+      _welcome = await GuestWelcomeStore.projects(user.id);
+    }
+    if (_welcome.isNotEmpty) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+
     if (widget.replayFromStart) {
       _phaseIndex = 0;
     } else {
@@ -79,6 +104,34 @@ class _InitialTutorialFlowState extends ConsumerState<InitialTutorialFlow> {
 
     if (_currentPhase == _TutorialPhase.home) {
       await _enterHome();
+    }
+  }
+
+  /// Terminado el primer día: a su proyecto, con la lista detrás.
+  Future<void> _finishWelcome(Project? project) async {
+    final user = ref.read(supabaseClientProvider)?.auth.currentUser;
+    if (user != null) await GuestWelcomeStore.clear(user.id);
+    // La visita de la portada enseña a crear proyectos: no es lo suyo.
+    await AppTutorialStore.setHomeTourComplete(true);
+    if (!mounted) return;
+    setState(() {
+      _welcome = const [];
+      _phaseIndex = _phases.indexOf(_TutorialPhase.home);
+    });
+    unawaited(_enterHome());
+    if (project == null) return;
+    final crew =
+        ProjectRole.fromCode(project.memberRole)?.isLightCrew ?? false;
+    if (crew) {
+      unawaited(LightCrewScreen.open(context, project, material: true));
+    } else {
+      unawaited(
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ProjectHubScreen(project: project),
+          ),
+        ),
+      );
     }
   }
 
@@ -224,6 +277,14 @@ class _InitialTutorialFlowState extends ConsumerState<InitialTutorialFlow> {
     if (_loading) {
       return const Scaffold(
         body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_welcome.isNotEmpty) {
+      return GuestWelcomeFlow(
+        projectCloudIds: _welcome,
+        source: widget.guestSource ?? CloudGuestWelcomeSource(ref),
+        onDone: _finishWelcome,
       );
     }
 
