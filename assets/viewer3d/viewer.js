@@ -184,13 +184,14 @@
     THREE.ShaderChunk.fog_pars_fragment += '\n#ifdef USE_FOG\n\tvarying vec2 vIrisAir;\n\t' + AIR + '\n#endif';
     THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(FOG_MIX, 'mix( gl_FragColor.rgb, fogColor * irisAir( vIrisAir ), fogFactor )');
   }
-  // Con el suelo seco no se paga nada: ni cuentas ni la textura del reflejo,
+  // Con el sitio nuevo y seco no se paga nada: ni cuentas ni la textura del reflejo,
   // que con todas las sombras no cabría.
-  let wetNow = false;
-  THREE.MeshStandardMaterial.prototype.customProgramCacheKey = function () { return this.onBeforeCompile.toString() + wetNow; };
+  let wetNow = false, ageNow = false;
+  const ground = () => (wetNow ? 'w' : '') + (ageNow ? 'a' : '');
+  THREE.MeshStandardMaterial.prototype.customProgramCacheKey = function () { return this.onBeforeCompile.toString() + ground(); };
   THREE.Material.prototype.onBeforeCompile = function (shader) {
     Object.assign(shader.uniforms, aoUniforms, airUniforms, giUniforms, wetUniforms);
-    if (wetNow && this.isMeshStandardMaterial) shader.fragmentShader = '#define IRIS_WETTED\n' + shader.fragmentShader;
+    if (this.isMeshStandardMaterial) shader.fragmentShader = (wetNow ? '#define IRIS_WETTED\n' : '') + (ageNow ? '#define IRIS_AGED\n' : '') + shader.fragmentShader;
   };
   // Los reflejos (R.2) salen de una vista de 360° tomada en el set. La luz
   // difusa ya la dan las sondas, así que de ahí solo se coge el brillo; donde
@@ -216,21 +217,26 @@
   // una sala cerrada no llueve.
   const wetUniforms = {
     irisWet: { value: new THREE.Vector4() }, // cuánto, charcos, cota, si hay espejo
-    irisFlat: { value: null }, irisFlatAt: { value: new THREE.Matrix4() }, irisFlatPx: { value: new THREE.Vector2(1, 1) },
+    irisAge: { value: 0 }, irisFlat: { value: null }, irisFlatAt: { value: new THREE.Matrix4() }, irisFlatPx: { value: new THREE.Vector2(1, 1) },
   };
   const wetReady = mirrorReady && (THREE.ShaderChunk.lights_pars_begin || '').length > 0;
   if (wetReady) {
     THREE.ShaderChunk.lights_pars_begin += `
-#ifdef IRIS_WETTED
-uniform vec4 irisWet;
-uniform sampler2D irisFlat;
-uniform mat4 irisFlatAt;
-uniform vec2 irisFlatPx; // píxeles por radián; alto
+#if defined( IRIS_WETTED ) || defined( IRIS_AGED )
 float irisHash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
 float irisNoise( vec2 p ) {
 	vec2 i = floor( p ), f = p - i; f = f * f * ( 3.0 - 2.0 * f );
 	return mix( mix( irisHash( i ), irisHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( irisHash( i + vec2( 0.0, 1.0 ) ), irisHash( i + 1.0 ), f.x ), f.y );
 }
+#endif
+#ifdef IRIS_AGED
+uniform float irisAge;
+#endif
+#ifdef IRIS_WETTED
+uniform vec4 irisWet;
+uniform sampler2D irisFlat;
+uniform mat4 irisFlatAt;
+uniform vec2 irisFlatPx; // píxeles por radián; alto
 // Una superficie rugosa vista de refilón estira el reflejo hacia la cámara:
 // a lo ancho se borra poco y a lo alto, mucho.
 vec3 irisFlatMirror( vec3 at, vec2 tilt, float roughness, float facing ) {
@@ -249,7 +255,44 @@ vec3 irisFlatMirror( vec3 at, vec2 tilt, float roughness, float facing ) {
 	return sum / total;
 }
 #endif`;
+    // El desgaste (G.4): suciedad que salpica al pie de la pared, chorretones,
+    // manchas de humedad y suelo pisado. Va por la posición en el set, así
+    // que no se repite ni se corta entre dos paredes. Lo fino se retira de
+    // lejos, antes de que parpadee.
     THREE.ShaderChunk.emissivemap_fragment += `
+#if defined( IRIS_AGED ) && defined( IRIS_WEAR )
+{
+	vec3 n = normalize( ( vec4( nonPerturbedNormal, 0.0 ) * viewMatrix ).xyz );
+	vec3 p = cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz;
+	float each = max( length( dFdx( p ) ), length( dFdy( p ) ) ), fine = 1.0 - smoothstep( 0.03, 0.15, each );
+	float foot = 0.0, indoors = 0.0;
+	#if NUM_LIGHT_PROBE_GRIDS > 0
+		int room = irisRoomAt( p, n );
+		if ( room >= 0 ) { foot = irisRoomEdges[ room ].z; indoors = irisRoomRes[ room ].w; }
+	#endif
+	float dirt = 0.0, damp = 0.0;
+	if ( abs( n.y ) < 0.5 ) {
+		float along = dot( p.xz, normalize( vec2( - n.z, n.x ) ) ), h = p.y - foot;
+		vec2 q = vec2( along + floor( n.x * 3.0 + 0.5 ) * 7.0 + floor( n.z * 3.0 + 0.5 ) * 13.0, h );
+		float ragged = irisNoise( q * vec2( 1.1, 0.0 ) ) * 0.6 + irisNoise( q * vec2( 5.0, 3.0 ) ) * 0.4;
+		float reach = mix( 0.75, 0.25, indoors ) * ( 0.35 + ragged );
+		dirt = ( 1.0 - smoothstep( 0.0, reach, h ) ) * ( 0.65 + 0.35 * mix( 0.5, irisNoise( q * 23.0 ), fine ) );
+		// El agua baja: manchas largas y estrechas, por tramos.
+		float run = irisNoise( vec2( q.x * 7.0, h * 0.35 ) ) * 0.65 + irisNoise( vec2( q.x * 19.0, h * 0.8 + 9.0 ) ) * 0.35;
+		float where = smoothstep( 0.45, 0.8, irisNoise( vec2( q.x * 0.45 + 31.0, 2.0 ) ) );
+		dirt = max( dirt, smoothstep( 0.45, 0.85, mix( 0.5, run, fine ) ) * where * mix( 0.6, 0.2, indoors ) );
+		damp = smoothstep( 0.35, 0.95, irisNoise( q * vec2( 0.45, 0.35 ) + 57.0 ) * 0.6 + irisNoise( q * vec2( 2.3, 1.1 ) + 11.0 ) * 0.25 + irisNoise( q * 9.0 + 5.0 ) * 0.15 );
+	} else {
+		vec2 q = p.xz;
+		float broad = irisNoise( q * 0.4 + 3.0 ) * 0.6 + irisNoise( q * 1.7 + 71.0 ) * 0.4;
+		dirt = smoothstep( 0.45, 0.8, broad ) * 0.6;
+		if ( n.y > 0.5 ) dirt = max( dirt, smoothstep( 0.84, 0.92, irisNoise( q * 13.0 + 23.0 ) ) * 0.4 * fine );
+		damp = smoothstep( 0.4, 0.9, irisNoise( q * 0.23 + 91.0 ) * 0.7 + irisNoise( q * 1.3 + 7.0 ) * 0.3 );
+	}
+	diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.42, 0.38, 0.33 ), dirt * irisAge ) * mix( vec3( 1.0 ), vec3( 0.74, 0.72, 0.68 ), damp * irisAge );
+	roughnessFactor = mix( roughnessFactor, max( roughnessFactor, 0.92 ), dirt * irisAge );
+}
+#endif
 #ifdef IRIS_WETTED
 float irisWetness = 0.0;
 vec3 irisWetAt = vec3( 0.0 );
@@ -3054,6 +3097,9 @@ if ( irisWet.x > 0.0 ) {
     const skyOn = physical && env !== 'studio';
     const bounce = physical && giReady && sc.bounce !== false;
     wetNow = !!(wetReady && bounce && sc.environment && ['wet', 'puddles'].includes(sc.environment.wet));
+    const age = (physical && !clearView && sc.environment && { used: 0.55, old: 1 }[sc.environment.wear]) || 0;
+    ageNow = wetReady && age > 0;
+    wetUniforms.irisAge.value = age;
     const horizon = skyOn ? setSky(sc, k) : new THREE.Color(0, 0, 0);
     domeOn = skyOn;
     if (skyOn) scene.background = horizon.clone();
@@ -3139,6 +3185,7 @@ if ( irisWet.x > 0.0 ) {
     const floorSpan = env === 'studio' || clearView ? span + 30 : span + 1500;
     const floorArch = !clearView && env === 'exterior' ? archMaterial(sc.environment.groundMat, false) : null;
     const floorMat = floorArch ? worn(floorArch.clone()) : new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.95 });
+    if (ageNow) floorMat.defines.IRIS_WEAR = '';
     // Las coordenadas, las del set: la textura no se mueve al crecer la planta.
     const floorGeo = new THREE.PlaneGeometry(floorSpan, floorSpan).translate(c.x, -c.z, 0);
     const floor = new THREE.Mesh((floorArch && boxUV(floorGeo, floorArch)) || floorGeo, floorMat);
@@ -3581,7 +3628,7 @@ if ( irisWet.x > 0.0 ) {
         spare.push((point ? 'point' : 'spot') + (cast ? '+' : '') + (map ? '*' : ''));
       });
     }
-    steadyLights(spare, JSON.stringify([fixtures.map((f) => f.id), (sc.grip || []).map((g) => g.id), (sc.walls || []).length, maxLights, clearView, bounce, wetNow]));
+    steadyLights(spare, JSON.stringify([fixtures.map((f) => f.id), (sc.grip || []).map((g) => g.id), (sc.walls || []).length, maxLights, clearView, bounce, ground()]));
 
     // Quién da sombra: todo menos los haces, el suelo, el cristal, el agua y
     // el propio cuerpo de los aparatos, que taparía su luz.
@@ -3597,7 +3644,7 @@ if ( irisWet.x > 0.0 ) {
 
     wetUniforms.irisWet.value.set(wetNow ? 1 : 0, wetNow && sc.environment.wet === 'puddles' ? 1 : 0, 0, 0);
     // Un material hecho para el otro suelo se rehace.
-    const suit = (m) => { if (m && m.isMeshStandardMaterial && m !== gi.dots.material && (m.userData.wetted || false) !== wetNow) { m.userData.wetted = wetNow; if (m.version) m.needsUpdate = true; } };
+    const suit = (m) => { if (m && m.isMeshStandardMaterial && m !== gi.dots.material && (m.userData.ground || '') !== ground()) { m.userData.ground = ground(); if (m.version) m.needsUpdate = true; } };
     scene.traverse((o) => { if (o.material) [].concat(o.material).forEach(suit); });
     for (const m of looks) { [].concat(m.userData.looks.solid).forEach(suit); [].concat(m.userData.looks.seen).forEach(suit); }
     placeScans(sc.scans || []);

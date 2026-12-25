@@ -42,15 +42,28 @@ enum SetWet {
   const SetWet(this.label);
 }
 
+/// Lo gastado que está el sitio: suciedad al pie de las paredes, chorretones y
+/// manchas. Como el agua, solo cambia la imagen del 3D.
+enum SetWear {
+  clean('Nuevo'),
+  used('Usado'),
+  old('Viejo');
+
+  final String label;
+  const SetWear(this.label);
+}
+
 class SetEnvironment {
   final SetEnvironmentKind kind;
   final SetGround ground;
   final SetWet wet;
+  final SetWear wear;
 
   const SetEnvironment({
     this.kind = SetEnvironmentKind.interior,
     this.ground = SetGround.grass,
     this.wet = SetWet.dry,
+    this.wear = SetWear.clean,
   });
 
   bool get isStudio => kind == SetEnvironmentKind.studio;
@@ -65,6 +78,7 @@ class SetEnvironment {
     'kind': kind.name,
     'ground': ground.name,
     if (wet != SetWet.dry) 'wet': wet.name,
+    if (wear != SetWear.clean) 'wear': wear.name,
   };
 
   /// Para la escena del 3D y Unreal.
@@ -74,6 +88,7 @@ class SetEnvironment {
     'groundRgb': ground.rgb,
     if (isExterior) 'groundMat': ground.mat,
     if (wet != SetWet.dry) 'wet': wet.name,
+    if (wear != SetWear.clean) 'wear': wear.name,
   };
 
   static SetEnvironment fromJson(Object? raw) {
@@ -88,6 +103,7 @@ class SetEnvironment {
       ),
       ground: pick(SetGround.values, raw['ground'], SetGround.grass),
       wet: pick(SetWet.values, raw['wet'], SetWet.dry),
+      wear: pick(SetWear.values, raw['wear'], SetWear.clean),
     );
   }
 
@@ -95,10 +111,12 @@ class SetEnvironment {
     SetEnvironmentKind? kind,
     SetGround? ground,
     SetWet? wet,
+    SetWear? wear,
   }) => SetEnvironment(
     kind: kind ?? this.kind,
     ground: ground ?? this.ground,
     wet: wet ?? this.wet,
+    wear: wear ?? this.wear,
   );
 
   @override
@@ -106,8 +124,9 @@ class SetEnvironment {
       other is SetEnvironment &&
       other.kind == kind &&
       other.ground == ground &&
-      other.wet == wet;
+      other.wet == wet &&
+      other.wear == wear;
 
   @override
-  int get hashCode => Object.hash(kind, ground, wet);
+  int get hashCode => Object.hash(kind, ground, wet, wear);
 }

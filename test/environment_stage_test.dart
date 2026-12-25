@@ -68,6 +68,15 @@ void main() {
     expect(scene(studio)['environment'].containsKey('groundMat'), isFalse);
   });
 
+  test('el desgaste se guarda y llega al 3D; nuevo no deja rastro', () {
+    final old = outside.copyWith(wear: SetWear.old);
+    expect(SetEnvironment.fromJson(old.toJson()), old);
+    expect(old, isNot(outside));
+    expect(old.toScene()['wear'], 'old');
+    expect(outside.toJson().containsKey('wear'), isFalse);
+    expect(outside.toScene().containsKey('wear'), isFalse);
+  });
+
   test('guardar los elementos o el entorno no borra lo otro', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);

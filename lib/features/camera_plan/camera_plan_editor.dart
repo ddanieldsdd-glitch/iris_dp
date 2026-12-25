@@ -1758,6 +1758,21 @@ class _CameraPlanEditorState extends ConsumerState<CameraPlanEditor> {
                     ),
                 ],
               ),
+              const SizedBox(height: AppSpacing.md),
+              const Text('Paredes y suelo (en el 3D)'),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final w in SetWear.values)
+                    ChoiceChip(
+                      label: Text(w.label),
+                      selected: next.wear == w,
+                      onSelected: (_) =>
+                          setInner(() => next = next.copyWith(wear: w)),
+                    ),
+                ],
+              ),
             ],
           ),
           actions: [
