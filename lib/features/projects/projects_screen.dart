@@ -278,8 +278,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen>
   }
 
   void _openProject(BuildContext context, Project p) {
-    // Los eléctricos solo consultan la luz (LZ.3).
-    if (ProjectRole.fromCode(p.memberRole)?.isLightCrew ?? false) {
+    // Los eléctricos solo consultan la luz (LZ.3), salvo que el dueño les
+    // deje editar: entonces abren el proyecto entero.
+    if (ProjectRole.isReadOnly(p.memberRole) &&
+        (ProjectRole.fromCode(p.memberRole)?.isLightCrew ?? false)) {
       LightCrewScreen.open(context, p);
       return;
     }
@@ -351,16 +353,23 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen>
     Project p,
   ) async {
     final palette = context.palette;
+    // De un proyecto ajeno se sale; eliminarlo es cosa de su dueño.
+    final leaving = p.memberRole != null;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
         backgroundColor: palette.surfaceElevated,
         title: Text(
-          'Eliminar proyecto',
+          leaving ? 'Salir del proyecto' : 'Eliminar proyecto',
           style: AppTypography.titleLarge(palette),
         ),
         content: Text(
-          '¿Eliminar "${p.name}"? Esta acción no se puede deshacer.',
+          leaving
+              ? '¿Salir de «${p.name}»? Desaparece de este aparato, con lo '
+                    'que hayas cambiado y no se haya subido. El resto del '
+                    'equipo lo sigue teniendo. Para volver tendrán que '
+                    'invitarte otra vez.'
+              : '¿Eliminar "${p.name}"? Esta acción no se puede deshacer.',
           style: AppTypography.bodyLarge(palette),
         ),
         actions: [
@@ -371,7 +380,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen>
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             child: Text(
-              'Eliminar',
+              leaving ? 'Salir' : 'Eliminar',
               style: AppTypography.bodyMedium(
                 palette,
               ).copyWith(color: palette.error),
@@ -382,7 +391,11 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen>
     );
     if (confirm == true) {
       try {
-        await ProjectCloudActions.deleteProject(ref, p);
+        if (leaving) {
+          await ProjectCloudActions.leaveProject(ref, p);
+        } else {
+          await ProjectCloudActions.deleteProject(ref, p);
+        }
       } catch (e) {
         if (context.mounted) {
           AppSnackBar.show(context, userFriendlyError(e));
@@ -686,11 +699,7 @@ class _EmptyRolePage extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.lg),
-          AppButton(
-            label: 'Nuevo proyecto',
-            icon: Icons.add,
-            onTap: onCreate,
-          ),
+          AppButton(label: 'Nuevo proyecto', icon: Icons.add, onTap: onCreate),
         ],
       ),
     );

@@ -331,7 +331,8 @@ class _ProjectFormSheetState extends ConsumerState<ProjectFormSheet> {
               const SizedBox(height: AppSpacing.lg),
               if (_isEditing &&
                   CloudRuntimeConfig.isActive &&
-                  widget.project?.cloudId != null) ...[
+                  widget.project?.cloudId != null &&
+                  canManageProjectTeam(widget.project!)) ...[
                 OutlinedButton.icon(
                   onPressed: () => ProjectTeamSheet.show(
                     context,

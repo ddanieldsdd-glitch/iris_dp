@@ -1,4 +1,5 @@
 import '../../core/database/app_database.dart';
+import '../../core/database/material_queries.dart';
 import '../../shared/pdf_export/shoot_day_material.dart';
 import '../camera_plan/camera_plan_element_model.dart';
 import '../camera_plan/light_sheet_jobs.dart';
@@ -28,6 +29,69 @@ class LightCrewScheme {
   double get amps => watts / GearList.mainsVolts;
 }
 
+/// Una línea del material tal como se marca: lo de las plantas del día y lo
+/// de la lista del proyecto.
+class CrewMaterialLine {
+  /// La misma en todos los aparatos y entre recargas.
+  final String key;
+  final String name;
+  final int quantity;
+  final String detail;
+
+  /// Lo que falta por reservar, si se sabe.
+  final String? stockWarning;
+
+  /// De la lista de material, no de las plantas del día.
+  final bool fromList;
+
+  const CrewMaterialLine({
+    required this.key,
+    required this.name,
+    required this.quantity,
+    this.detail = '',
+    this.stockWarning,
+    this.fromList = false,
+  });
+
+  static String _norm(String name) =>
+      name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+  static String _short(String s, int max) =>
+      s.length <= max ? s : s.substring(0, max);
+
+  /// Lo de las plantas va por su nombre; lo de la lista, por su uid. Lo que
+  /// está en los dos sitios sale una vez, con lo que se usa ese día.
+  static List<CrewMaterialLine> of(
+    List<MaterialLine> lights,
+    List<MaterialItem> list,
+  ) {
+    final seen = {for (final l in lights) _norm(l.name)};
+    return [
+      for (final l in lights)
+        CrewMaterialLine(
+          key: _short('luz:${_norm(l.name)}', 200),
+          name: _short(l.name, 200),
+          quantity: l.quantity,
+          detail: l.detail,
+          stockWarning: switch (l.stock) {
+            MaterialStock.short => 'Falta alguno por reservar',
+            MaterialStock.missing => 'Sin reservar',
+            _ => null,
+          },
+        ),
+      for (final i in list)
+        if (!seen.contains(_norm(i.name)))
+          CrewMaterialLine(
+            key: 'lista:${i.uid}',
+            name: _short(i.name, 200),
+            // 0 es «sin decidir»: al menos hay una que marcar.
+            quantity: i.quantity < 1 ? 1 : i.quantity,
+            fromList: true,
+          ),
+    ];
+  }
+}
+
 /// Una jornada para el eléctrico: los esquemas que se montan y el material.
 class LightCrewDay {
   /// Nula: el proyecto aún no tiene jornadas y se enseña todo el guion.
@@ -52,7 +116,18 @@ class LightCrewData {
   final PlanProjectData plan;
   final List<LightCrewDay> days;
 
-  const LightCrewData(this.project, this.plan, this.days);
+  /// La lista de material del proyecto, que no va por jornadas.
+  final List<MaterialItem> list;
+
+  const LightCrewData(
+    this.project,
+    this.plan,
+    this.days, [
+    this.list = const [],
+  ]);
+
+  List<CrewMaterialLine> materialOf(LightCrewDay day) =>
+      CrewMaterialLine.of(day.material.lights, list);
 
   static Future<LightCrewData?> load(AppDatabase db, int projectId) async {
     final project = await db.getProject(projectId);
@@ -109,6 +184,7 @@ class LightCrewData {
       days.add(await dayOf(day, dayShots));
     }
     if (days.isEmpty) days.add(await dayOf(null, shots));
-    return LightCrewData(project, data, days);
+    final list = await db.watchMaterialItems(projectId).first;
+    return LightCrewData(project, data, days, list);
   }
 }

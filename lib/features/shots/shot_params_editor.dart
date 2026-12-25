@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/cloud/read_only_project.dart';
 import '../../core/database/app_database.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/sync/live_editing.dart';
@@ -98,13 +99,22 @@ class _ShotParamsEditorState extends ConsumerState<ShotParamsEditor> {
         final holder = ref.watch(
           liveEditingProvider.select((l) => l.holderOf(shot.uid)?.label),
         );
-        if (holder == null) _claim(shot);
-        return _form(context, shot, holder);
+        final readOnly = ref.watchReadOnly(shot.projectId);
+        if (holder == null && !readOnly) _claim(shot);
+        return _form(
+          context,
+          shot,
+          readOnly
+              ? readOnlyHint
+              : holder == null
+              ? null
+              : 'Lo está editando $holder. Podrás cambiarlo en cuanto termine.',
+        );
       },
     );
   }
 
-  Widget _form(BuildContext context, Shot shot, String? holder) {
+  Widget _form(BuildContext context, Shot shot, String? locked) {
     final palette = context.palette;
 
     Widget text(
@@ -252,14 +262,11 @@ class _ShotParamsEditorState extends ConsumerState<ShotParamsEditor> {
       ],
     );
 
-    if (holder == null) return form;
+    if (locked == null) return form;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Lo está editando $holder. Podrás cambiarlo en cuanto termine.',
-          style: AppTypography.bodyMedium(palette),
-        ),
+        Text(locked, style: AppTypography.bodyMedium(palette)),
         const SizedBox(height: AppSpacing.sm),
         IgnorePointer(child: Opacity(opacity: 0.5, child: form)),
       ],

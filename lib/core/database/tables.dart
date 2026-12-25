@@ -1309,6 +1309,65 @@ class MaterialItems extends Table {
   ];
 }
 
+/// Cuántas unidades de una línea del material están ya cargadas, montadas,
+/// probadas o recogidas en una jornada. Va aparte del contenido del proyecto:
+/// el best boy marca aunque solo lo consulte (docs/PLAN_MEJORA_2027.md, B.5).
+@DataClassName('MaterialMark')
+class MaterialMarks extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get projectId => integer().references(Projects, #id)();
+
+  /// uid de la jornada; vacío si el proyecto aún no tiene jornadas.
+  TextColumn get dayUid => text()();
+  TextColumn get itemKey => text()();
+  TextColumn get itemName => text()();
+
+  /// `loaded`, `rigged`, `tested` o `returned`.
+  TextColumn get step => text()();
+  IntColumn get count => integer()();
+
+  /// ISO en UTC, con la hora de la nube.
+  TextColumn get markedAt => text()();
+
+  /// Quién marcó; nulo, esta cuenta.
+  TextColumn get byName => text().nullable()();
+
+  /// Aún no ha subido.
+  BoolColumn get pending => boolean().withDefault(const Constant(true))();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {projectId, dayUid, itemKey, step},
+  ];
+}
+
+/// Un problema con una línea del material, con nota y foto.
+@DataClassName('MaterialIssue')
+class MaterialIssues extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get uid => text()();
+  IntColumn get projectId => integer().references(Projects, #id)();
+  TextColumn get dayUid => text()();
+  TextColumn get itemKey => text()();
+  TextColumn get itemName => text()();
+  TextColumn get note => text()();
+
+  /// La foto en este aparato, si se hizo aquí.
+  TextColumn get photoPath => text().nullable()();
+  TextColumn get photoUrl => text().nullable()();
+  TextColumn get createdAt => text()();
+  TextColumn get byName => text().nullable()();
+  TextColumn get resolvedAt => text().nullable()();
+  TextColumn get resolvedBy => text().nullable()();
+  TextColumn get changedAt => text()();
+  BoolColumn get pending => boolean().withDefault(const Constant(true))();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+}
+
 /// Un ítem de una reserva. Un kit es un ítem y su contenido apunta a él con
 /// [parentUid].
 @DataClassName('RentalItem')

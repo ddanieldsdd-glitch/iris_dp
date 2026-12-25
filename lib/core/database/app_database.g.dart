@@ -42359,6 +42359,1464 @@ class MaterialItemsCompanion extends UpdateCompanion<MaterialItem> {
   }
 }
 
+class $MaterialMarksTable extends MaterialMarks
+    with TableInfo<$MaterialMarksTable, MaterialMark> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MaterialMarksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _projectIdMeta = const VerificationMeta(
+    'projectId',
+  );
+  @override
+  late final GeneratedColumn<int> projectId = GeneratedColumn<int>(
+    'project_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES projects (id)',
+    ),
+  );
+  static const VerificationMeta _dayUidMeta = const VerificationMeta('dayUid');
+  @override
+  late final GeneratedColumn<String> dayUid = GeneratedColumn<String>(
+    'day_uid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemKeyMeta = const VerificationMeta(
+    'itemKey',
+  );
+  @override
+  late final GeneratedColumn<String> itemKey = GeneratedColumn<String>(
+    'item_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemNameMeta = const VerificationMeta(
+    'itemName',
+  );
+  @override
+  late final GeneratedColumn<String> itemName = GeneratedColumn<String>(
+    'item_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stepMeta = const VerificationMeta('step');
+  @override
+  late final GeneratedColumn<String> step = GeneratedColumn<String>(
+    'step',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _countMeta = const VerificationMeta('count');
+  @override
+  late final GeneratedColumn<int> count = GeneratedColumn<int>(
+    'count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _markedAtMeta = const VerificationMeta(
+    'markedAt',
+  );
+  @override
+  late final GeneratedColumn<String> markedAt = GeneratedColumn<String>(
+    'marked_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _byNameMeta = const VerificationMeta('byName');
+  @override
+  late final GeneratedColumn<String> byName = GeneratedColumn<String>(
+    'by_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _pendingMeta = const VerificationMeta(
+    'pending',
+  );
+  @override
+  late final GeneratedColumn<bool> pending = GeneratedColumn<bool>(
+    'pending',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("pending" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    projectId,
+    dayUid,
+    itemKey,
+    itemName,
+    step,
+    count,
+    markedAt,
+    byName,
+    pending,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'material_marks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MaterialMark> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('project_id')) {
+      context.handle(
+        _projectIdMeta,
+        projectId.isAcceptableOrUnknown(data['project_id']!, _projectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_projectIdMeta);
+    }
+    if (data.containsKey('day_uid')) {
+      context.handle(
+        _dayUidMeta,
+        dayUid.isAcceptableOrUnknown(data['day_uid']!, _dayUidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dayUidMeta);
+    }
+    if (data.containsKey('item_key')) {
+      context.handle(
+        _itemKeyMeta,
+        itemKey.isAcceptableOrUnknown(data['item_key']!, _itemKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemKeyMeta);
+    }
+    if (data.containsKey('item_name')) {
+      context.handle(
+        _itemNameMeta,
+        itemName.isAcceptableOrUnknown(data['item_name']!, _itemNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemNameMeta);
+    }
+    if (data.containsKey('step')) {
+      context.handle(
+        _stepMeta,
+        step.isAcceptableOrUnknown(data['step']!, _stepMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stepMeta);
+    }
+    if (data.containsKey('count')) {
+      context.handle(
+        _countMeta,
+        count.isAcceptableOrUnknown(data['count']!, _countMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_countMeta);
+    }
+    if (data.containsKey('marked_at')) {
+      context.handle(
+        _markedAtMeta,
+        markedAt.isAcceptableOrUnknown(data['marked_at']!, _markedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_markedAtMeta);
+    }
+    if (data.containsKey('by_name')) {
+      context.handle(
+        _byNameMeta,
+        byName.isAcceptableOrUnknown(data['by_name']!, _byNameMeta),
+      );
+    }
+    if (data.containsKey('pending')) {
+      context.handle(
+        _pendingMeta,
+        pending.isAcceptableOrUnknown(data['pending']!, _pendingMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {projectId, dayUid, itemKey, step},
+  ];
+  @override
+  MaterialMark map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MaterialMark(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      projectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}project_id'],
+      )!,
+      dayUid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}day_uid'],
+      )!,
+      itemKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_key'],
+      )!,
+      itemName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_name'],
+      )!,
+      step: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}step'],
+      )!,
+      count: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}count'],
+      )!,
+      markedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}marked_at'],
+      )!,
+      byName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}by_name'],
+      ),
+      pending: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}pending'],
+      )!,
+    );
+  }
+
+  @override
+  $MaterialMarksTable createAlias(String alias) {
+    return $MaterialMarksTable(attachedDatabase, alias);
+  }
+}
+
+class MaterialMark extends DataClass implements Insertable<MaterialMark> {
+  final int id;
+  final int projectId;
+
+  /// uid de la jornada; vacío si el proyecto aún no tiene jornadas.
+  final String dayUid;
+  final String itemKey;
+  final String itemName;
+
+  /// `loaded`, `rigged`, `tested` o `returned`.
+  final String step;
+  final int count;
+
+  /// ISO en UTC, con la hora de la nube.
+  final String markedAt;
+
+  /// Quién marcó; nulo, esta cuenta.
+  final String? byName;
+
+  /// Aún no ha subido.
+  final bool pending;
+  const MaterialMark({
+    required this.id,
+    required this.projectId,
+    required this.dayUid,
+    required this.itemKey,
+    required this.itemName,
+    required this.step,
+    required this.count,
+    required this.markedAt,
+    this.byName,
+    required this.pending,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['project_id'] = Variable<int>(projectId);
+    map['day_uid'] = Variable<String>(dayUid);
+    map['item_key'] = Variable<String>(itemKey);
+    map['item_name'] = Variable<String>(itemName);
+    map['step'] = Variable<String>(step);
+    map['count'] = Variable<int>(count);
+    map['marked_at'] = Variable<String>(markedAt);
+    if (!nullToAbsent || byName != null) {
+      map['by_name'] = Variable<String>(byName);
+    }
+    map['pending'] = Variable<bool>(pending);
+    return map;
+  }
+
+  MaterialMarksCompanion toCompanion(bool nullToAbsent) {
+    return MaterialMarksCompanion(
+      id: Value(id),
+      projectId: Value(projectId),
+      dayUid: Value(dayUid),
+      itemKey: Value(itemKey),
+      itemName: Value(itemName),
+      step: Value(step),
+      count: Value(count),
+      markedAt: Value(markedAt),
+      byName: byName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(byName),
+      pending: Value(pending),
+    );
+  }
+
+  factory MaterialMark.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MaterialMark(
+      id: serializer.fromJson<int>(json['id']),
+      projectId: serializer.fromJson<int>(json['projectId']),
+      dayUid: serializer.fromJson<String>(json['dayUid']),
+      itemKey: serializer.fromJson<String>(json['itemKey']),
+      itemName: serializer.fromJson<String>(json['itemName']),
+      step: serializer.fromJson<String>(json['step']),
+      count: serializer.fromJson<int>(json['count']),
+      markedAt: serializer.fromJson<String>(json['markedAt']),
+      byName: serializer.fromJson<String?>(json['byName']),
+      pending: serializer.fromJson<bool>(json['pending']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'projectId': serializer.toJson<int>(projectId),
+      'dayUid': serializer.toJson<String>(dayUid),
+      'itemKey': serializer.toJson<String>(itemKey),
+      'itemName': serializer.toJson<String>(itemName),
+      'step': serializer.toJson<String>(step),
+      'count': serializer.toJson<int>(count),
+      'markedAt': serializer.toJson<String>(markedAt),
+      'byName': serializer.toJson<String?>(byName),
+      'pending': serializer.toJson<bool>(pending),
+    };
+  }
+
+  MaterialMark copyWith({
+    int? id,
+    int? projectId,
+    String? dayUid,
+    String? itemKey,
+    String? itemName,
+    String? step,
+    int? count,
+    String? markedAt,
+    Value<String?> byName = const Value.absent(),
+    bool? pending,
+  }) => MaterialMark(
+    id: id ?? this.id,
+    projectId: projectId ?? this.projectId,
+    dayUid: dayUid ?? this.dayUid,
+    itemKey: itemKey ?? this.itemKey,
+    itemName: itemName ?? this.itemName,
+    step: step ?? this.step,
+    count: count ?? this.count,
+    markedAt: markedAt ?? this.markedAt,
+    byName: byName.present ? byName.value : this.byName,
+    pending: pending ?? this.pending,
+  );
+  MaterialMark copyWithCompanion(MaterialMarksCompanion data) {
+    return MaterialMark(
+      id: data.id.present ? data.id.value : this.id,
+      projectId: data.projectId.present ? data.projectId.value : this.projectId,
+      dayUid: data.dayUid.present ? data.dayUid.value : this.dayUid,
+      itemKey: data.itemKey.present ? data.itemKey.value : this.itemKey,
+      itemName: data.itemName.present ? data.itemName.value : this.itemName,
+      step: data.step.present ? data.step.value : this.step,
+      count: data.count.present ? data.count.value : this.count,
+      markedAt: data.markedAt.present ? data.markedAt.value : this.markedAt,
+      byName: data.byName.present ? data.byName.value : this.byName,
+      pending: data.pending.present ? data.pending.value : this.pending,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MaterialMark(')
+          ..write('id: $id, ')
+          ..write('projectId: $projectId, ')
+          ..write('dayUid: $dayUid, ')
+          ..write('itemKey: $itemKey, ')
+          ..write('itemName: $itemName, ')
+          ..write('step: $step, ')
+          ..write('count: $count, ')
+          ..write('markedAt: $markedAt, ')
+          ..write('byName: $byName, ')
+          ..write('pending: $pending')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    projectId,
+    dayUid,
+    itemKey,
+    itemName,
+    step,
+    count,
+    markedAt,
+    byName,
+    pending,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MaterialMark &&
+          other.id == this.id &&
+          other.projectId == this.projectId &&
+          other.dayUid == this.dayUid &&
+          other.itemKey == this.itemKey &&
+          other.itemName == this.itemName &&
+          other.step == this.step &&
+          other.count == this.count &&
+          other.markedAt == this.markedAt &&
+          other.byName == this.byName &&
+          other.pending == this.pending);
+}
+
+class MaterialMarksCompanion extends UpdateCompanion<MaterialMark> {
+  final Value<int> id;
+  final Value<int> projectId;
+  final Value<String> dayUid;
+  final Value<String> itemKey;
+  final Value<String> itemName;
+  final Value<String> step;
+  final Value<int> count;
+  final Value<String> markedAt;
+  final Value<String?> byName;
+  final Value<bool> pending;
+  const MaterialMarksCompanion({
+    this.id = const Value.absent(),
+    this.projectId = const Value.absent(),
+    this.dayUid = const Value.absent(),
+    this.itemKey = const Value.absent(),
+    this.itemName = const Value.absent(),
+    this.step = const Value.absent(),
+    this.count = const Value.absent(),
+    this.markedAt = const Value.absent(),
+    this.byName = const Value.absent(),
+    this.pending = const Value.absent(),
+  });
+  MaterialMarksCompanion.insert({
+    this.id = const Value.absent(),
+    required int projectId,
+    required String dayUid,
+    required String itemKey,
+    required String itemName,
+    required String step,
+    required int count,
+    required String markedAt,
+    this.byName = const Value.absent(),
+    this.pending = const Value.absent(),
+  }) : projectId = Value(projectId),
+       dayUid = Value(dayUid),
+       itemKey = Value(itemKey),
+       itemName = Value(itemName),
+       step = Value(step),
+       count = Value(count),
+       markedAt = Value(markedAt);
+  static Insertable<MaterialMark> custom({
+    Expression<int>? id,
+    Expression<int>? projectId,
+    Expression<String>? dayUid,
+    Expression<String>? itemKey,
+    Expression<String>? itemName,
+    Expression<String>? step,
+    Expression<int>? count,
+    Expression<String>? markedAt,
+    Expression<String>? byName,
+    Expression<bool>? pending,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (projectId != null) 'project_id': projectId,
+      if (dayUid != null) 'day_uid': dayUid,
+      if (itemKey != null) 'item_key': itemKey,
+      if (itemName != null) 'item_name': itemName,
+      if (step != null) 'step': step,
+      if (count != null) 'count': count,
+      if (markedAt != null) 'marked_at': markedAt,
+      if (byName != null) 'by_name': byName,
+      if (pending != null) 'pending': pending,
+    });
+  }
+
+  MaterialMarksCompanion copyWith({
+    Value<int>? id,
+    Value<int>? projectId,
+    Value<String>? dayUid,
+    Value<String>? itemKey,
+    Value<String>? itemName,
+    Value<String>? step,
+    Value<int>? count,
+    Value<String>? markedAt,
+    Value<String?>? byName,
+    Value<bool>? pending,
+  }) {
+    return MaterialMarksCompanion(
+      id: id ?? this.id,
+      projectId: projectId ?? this.projectId,
+      dayUid: dayUid ?? this.dayUid,
+      itemKey: itemKey ?? this.itemKey,
+      itemName: itemName ?? this.itemName,
+      step: step ?? this.step,
+      count: count ?? this.count,
+      markedAt: markedAt ?? this.markedAt,
+      byName: byName ?? this.byName,
+      pending: pending ?? this.pending,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (projectId.present) {
+      map['project_id'] = Variable<int>(projectId.value);
+    }
+    if (dayUid.present) {
+      map['day_uid'] = Variable<String>(dayUid.value);
+    }
+    if (itemKey.present) {
+      map['item_key'] = Variable<String>(itemKey.value);
+    }
+    if (itemName.present) {
+      map['item_name'] = Variable<String>(itemName.value);
+    }
+    if (step.present) {
+      map['step'] = Variable<String>(step.value);
+    }
+    if (count.present) {
+      map['count'] = Variable<int>(count.value);
+    }
+    if (markedAt.present) {
+      map['marked_at'] = Variable<String>(markedAt.value);
+    }
+    if (byName.present) {
+      map['by_name'] = Variable<String>(byName.value);
+    }
+    if (pending.present) {
+      map['pending'] = Variable<bool>(pending.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MaterialMarksCompanion(')
+          ..write('id: $id, ')
+          ..write('projectId: $projectId, ')
+          ..write('dayUid: $dayUid, ')
+          ..write('itemKey: $itemKey, ')
+          ..write('itemName: $itemName, ')
+          ..write('step: $step, ')
+          ..write('count: $count, ')
+          ..write('markedAt: $markedAt, ')
+          ..write('byName: $byName, ')
+          ..write('pending: $pending')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $MaterialIssuesTable extends MaterialIssues
+    with TableInfo<$MaterialIssuesTable, MaterialIssue> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MaterialIssuesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _uidMeta = const VerificationMeta('uid');
+  @override
+  late final GeneratedColumn<String> uid = GeneratedColumn<String>(
+    'uid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _projectIdMeta = const VerificationMeta(
+    'projectId',
+  );
+  @override
+  late final GeneratedColumn<int> projectId = GeneratedColumn<int>(
+    'project_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES projects (id)',
+    ),
+  );
+  static const VerificationMeta _dayUidMeta = const VerificationMeta('dayUid');
+  @override
+  late final GeneratedColumn<String> dayUid = GeneratedColumn<String>(
+    'day_uid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemKeyMeta = const VerificationMeta(
+    'itemKey',
+  );
+  @override
+  late final GeneratedColumn<String> itemKey = GeneratedColumn<String>(
+    'item_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemNameMeta = const VerificationMeta(
+    'itemName',
+  );
+  @override
+  late final GeneratedColumn<String> itemName = GeneratedColumn<String>(
+    'item_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _photoPathMeta = const VerificationMeta(
+    'photoPath',
+  );
+  @override
+  late final GeneratedColumn<String> photoPath = GeneratedColumn<String>(
+    'photo_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _photoUrlMeta = const VerificationMeta(
+    'photoUrl',
+  );
+  @override
+  late final GeneratedColumn<String> photoUrl = GeneratedColumn<String>(
+    'photo_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<String> createdAt = GeneratedColumn<String>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _byNameMeta = const VerificationMeta('byName');
+  @override
+  late final GeneratedColumn<String> byName = GeneratedColumn<String>(
+    'by_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _resolvedAtMeta = const VerificationMeta(
+    'resolvedAt',
+  );
+  @override
+  late final GeneratedColumn<String> resolvedAt = GeneratedColumn<String>(
+    'resolved_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _resolvedByMeta = const VerificationMeta(
+    'resolvedBy',
+  );
+  @override
+  late final GeneratedColumn<String> resolvedBy = GeneratedColumn<String>(
+    'resolved_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _changedAtMeta = const VerificationMeta(
+    'changedAt',
+  );
+  @override
+  late final GeneratedColumn<String> changedAt = GeneratedColumn<String>(
+    'changed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pendingMeta = const VerificationMeta(
+    'pending',
+  );
+  @override
+  late final GeneratedColumn<bool> pending = GeneratedColumn<bool>(
+    'pending',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("pending" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    uid,
+    projectId,
+    dayUid,
+    itemKey,
+    itemName,
+    note,
+    photoPath,
+    photoUrl,
+    createdAt,
+    byName,
+    resolvedAt,
+    resolvedBy,
+    changedAt,
+    pending,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'material_issues';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MaterialIssue> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('uid')) {
+      context.handle(
+        _uidMeta,
+        uid.isAcceptableOrUnknown(data['uid']!, _uidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_uidMeta);
+    }
+    if (data.containsKey('project_id')) {
+      context.handle(
+        _projectIdMeta,
+        projectId.isAcceptableOrUnknown(data['project_id']!, _projectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_projectIdMeta);
+    }
+    if (data.containsKey('day_uid')) {
+      context.handle(
+        _dayUidMeta,
+        dayUid.isAcceptableOrUnknown(data['day_uid']!, _dayUidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dayUidMeta);
+    }
+    if (data.containsKey('item_key')) {
+      context.handle(
+        _itemKeyMeta,
+        itemKey.isAcceptableOrUnknown(data['item_key']!, _itemKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemKeyMeta);
+    }
+    if (data.containsKey('item_name')) {
+      context.handle(
+        _itemNameMeta,
+        itemName.isAcceptableOrUnknown(data['item_name']!, _itemNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemNameMeta);
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_noteMeta);
+    }
+    if (data.containsKey('photo_path')) {
+      context.handle(
+        _photoPathMeta,
+        photoPath.isAcceptableOrUnknown(data['photo_path']!, _photoPathMeta),
+      );
+    }
+    if (data.containsKey('photo_url')) {
+      context.handle(
+        _photoUrlMeta,
+        photoUrl.isAcceptableOrUnknown(data['photo_url']!, _photoUrlMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('by_name')) {
+      context.handle(
+        _byNameMeta,
+        byName.isAcceptableOrUnknown(data['by_name']!, _byNameMeta),
+      );
+    }
+    if (data.containsKey('resolved_at')) {
+      context.handle(
+        _resolvedAtMeta,
+        resolvedAt.isAcceptableOrUnknown(data['resolved_at']!, _resolvedAtMeta),
+      );
+    }
+    if (data.containsKey('resolved_by')) {
+      context.handle(
+        _resolvedByMeta,
+        resolvedBy.isAcceptableOrUnknown(data['resolved_by']!, _resolvedByMeta),
+      );
+    }
+    if (data.containsKey('changed_at')) {
+      context.handle(
+        _changedAtMeta,
+        changedAt.isAcceptableOrUnknown(data['changed_at']!, _changedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_changedAtMeta);
+    }
+    if (data.containsKey('pending')) {
+      context.handle(
+        _pendingMeta,
+        pending.isAcceptableOrUnknown(data['pending']!, _pendingMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {projectId, uid},
+  ];
+  @override
+  MaterialIssue map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MaterialIssue(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      uid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}uid'],
+      )!,
+      projectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}project_id'],
+      )!,
+      dayUid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}day_uid'],
+      )!,
+      itemKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_key'],
+      )!,
+      itemName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_name'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      )!,
+      photoPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}photo_path'],
+      ),
+      photoUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}photo_url'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_at'],
+      )!,
+      byName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}by_name'],
+      ),
+      resolvedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}resolved_at'],
+      ),
+      resolvedBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}resolved_by'],
+      ),
+      changedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}changed_at'],
+      )!,
+      pending: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}pending'],
+      )!,
+    );
+  }
+
+  @override
+  $MaterialIssuesTable createAlias(String alias) {
+    return $MaterialIssuesTable(attachedDatabase, alias);
+  }
+}
+
+class MaterialIssue extends DataClass implements Insertable<MaterialIssue> {
+  final int id;
+  final String uid;
+  final int projectId;
+  final String dayUid;
+  final String itemKey;
+  final String itemName;
+  final String note;
+
+  /// La foto en este aparato, si se hizo aquí.
+  final String? photoPath;
+  final String? photoUrl;
+  final String createdAt;
+  final String? byName;
+  final String? resolvedAt;
+  final String? resolvedBy;
+  final String changedAt;
+  final bool pending;
+  const MaterialIssue({
+    required this.id,
+    required this.uid,
+    required this.projectId,
+    required this.dayUid,
+    required this.itemKey,
+    required this.itemName,
+    required this.note,
+    this.photoPath,
+    this.photoUrl,
+    required this.createdAt,
+    this.byName,
+    this.resolvedAt,
+    this.resolvedBy,
+    required this.changedAt,
+    required this.pending,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['uid'] = Variable<String>(uid);
+    map['project_id'] = Variable<int>(projectId);
+    map['day_uid'] = Variable<String>(dayUid);
+    map['item_key'] = Variable<String>(itemKey);
+    map['item_name'] = Variable<String>(itemName);
+    map['note'] = Variable<String>(note);
+    if (!nullToAbsent || photoPath != null) {
+      map['photo_path'] = Variable<String>(photoPath);
+    }
+    if (!nullToAbsent || photoUrl != null) {
+      map['photo_url'] = Variable<String>(photoUrl);
+    }
+    map['created_at'] = Variable<String>(createdAt);
+    if (!nullToAbsent || byName != null) {
+      map['by_name'] = Variable<String>(byName);
+    }
+    if (!nullToAbsent || resolvedAt != null) {
+      map['resolved_at'] = Variable<String>(resolvedAt);
+    }
+    if (!nullToAbsent || resolvedBy != null) {
+      map['resolved_by'] = Variable<String>(resolvedBy);
+    }
+    map['changed_at'] = Variable<String>(changedAt);
+    map['pending'] = Variable<bool>(pending);
+    return map;
+  }
+
+  MaterialIssuesCompanion toCompanion(bool nullToAbsent) {
+    return MaterialIssuesCompanion(
+      id: Value(id),
+      uid: Value(uid),
+      projectId: Value(projectId),
+      dayUid: Value(dayUid),
+      itemKey: Value(itemKey),
+      itemName: Value(itemName),
+      note: Value(note),
+      photoPath: photoPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(photoPath),
+      photoUrl: photoUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(photoUrl),
+      createdAt: Value(createdAt),
+      byName: byName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(byName),
+      resolvedAt: resolvedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(resolvedAt),
+      resolvedBy: resolvedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(resolvedBy),
+      changedAt: Value(changedAt),
+      pending: Value(pending),
+    );
+  }
+
+  factory MaterialIssue.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MaterialIssue(
+      id: serializer.fromJson<int>(json['id']),
+      uid: serializer.fromJson<String>(json['uid']),
+      projectId: serializer.fromJson<int>(json['projectId']),
+      dayUid: serializer.fromJson<String>(json['dayUid']),
+      itemKey: serializer.fromJson<String>(json['itemKey']),
+      itemName: serializer.fromJson<String>(json['itemName']),
+      note: serializer.fromJson<String>(json['note']),
+      photoPath: serializer.fromJson<String?>(json['photoPath']),
+      photoUrl: serializer.fromJson<String?>(json['photoUrl']),
+      createdAt: serializer.fromJson<String>(json['createdAt']),
+      byName: serializer.fromJson<String?>(json['byName']),
+      resolvedAt: serializer.fromJson<String?>(json['resolvedAt']),
+      resolvedBy: serializer.fromJson<String?>(json['resolvedBy']),
+      changedAt: serializer.fromJson<String>(json['changedAt']),
+      pending: serializer.fromJson<bool>(json['pending']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'uid': serializer.toJson<String>(uid),
+      'projectId': serializer.toJson<int>(projectId),
+      'dayUid': serializer.toJson<String>(dayUid),
+      'itemKey': serializer.toJson<String>(itemKey),
+      'itemName': serializer.toJson<String>(itemName),
+      'note': serializer.toJson<String>(note),
+      'photoPath': serializer.toJson<String?>(photoPath),
+      'photoUrl': serializer.toJson<String?>(photoUrl),
+      'createdAt': serializer.toJson<String>(createdAt),
+      'byName': serializer.toJson<String?>(byName),
+      'resolvedAt': serializer.toJson<String?>(resolvedAt),
+      'resolvedBy': serializer.toJson<String?>(resolvedBy),
+      'changedAt': serializer.toJson<String>(changedAt),
+      'pending': serializer.toJson<bool>(pending),
+    };
+  }
+
+  MaterialIssue copyWith({
+    int? id,
+    String? uid,
+    int? projectId,
+    String? dayUid,
+    String? itemKey,
+    String? itemName,
+    String? note,
+    Value<String?> photoPath = const Value.absent(),
+    Value<String?> photoUrl = const Value.absent(),
+    String? createdAt,
+    Value<String?> byName = const Value.absent(),
+    Value<String?> resolvedAt = const Value.absent(),
+    Value<String?> resolvedBy = const Value.absent(),
+    String? changedAt,
+    bool? pending,
+  }) => MaterialIssue(
+    id: id ?? this.id,
+    uid: uid ?? this.uid,
+    projectId: projectId ?? this.projectId,
+    dayUid: dayUid ?? this.dayUid,
+    itemKey: itemKey ?? this.itemKey,
+    itemName: itemName ?? this.itemName,
+    note: note ?? this.note,
+    photoPath: photoPath.present ? photoPath.value : this.photoPath,
+    photoUrl: photoUrl.present ? photoUrl.value : this.photoUrl,
+    createdAt: createdAt ?? this.createdAt,
+    byName: byName.present ? byName.value : this.byName,
+    resolvedAt: resolvedAt.present ? resolvedAt.value : this.resolvedAt,
+    resolvedBy: resolvedBy.present ? resolvedBy.value : this.resolvedBy,
+    changedAt: changedAt ?? this.changedAt,
+    pending: pending ?? this.pending,
+  );
+  MaterialIssue copyWithCompanion(MaterialIssuesCompanion data) {
+    return MaterialIssue(
+      id: data.id.present ? data.id.value : this.id,
+      uid: data.uid.present ? data.uid.value : this.uid,
+      projectId: data.projectId.present ? data.projectId.value : this.projectId,
+      dayUid: data.dayUid.present ? data.dayUid.value : this.dayUid,
+      itemKey: data.itemKey.present ? data.itemKey.value : this.itemKey,
+      itemName: data.itemName.present ? data.itemName.value : this.itemName,
+      note: data.note.present ? data.note.value : this.note,
+      photoPath: data.photoPath.present ? data.photoPath.value : this.photoPath,
+      photoUrl: data.photoUrl.present ? data.photoUrl.value : this.photoUrl,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      byName: data.byName.present ? data.byName.value : this.byName,
+      resolvedAt: data.resolvedAt.present
+          ? data.resolvedAt.value
+          : this.resolvedAt,
+      resolvedBy: data.resolvedBy.present
+          ? data.resolvedBy.value
+          : this.resolvedBy,
+      changedAt: data.changedAt.present ? data.changedAt.value : this.changedAt,
+      pending: data.pending.present ? data.pending.value : this.pending,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MaterialIssue(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('dayUid: $dayUid, ')
+          ..write('itemKey: $itemKey, ')
+          ..write('itemName: $itemName, ')
+          ..write('note: $note, ')
+          ..write('photoPath: $photoPath, ')
+          ..write('photoUrl: $photoUrl, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('byName: $byName, ')
+          ..write('resolvedAt: $resolvedAt, ')
+          ..write('resolvedBy: $resolvedBy, ')
+          ..write('changedAt: $changedAt, ')
+          ..write('pending: $pending')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    uid,
+    projectId,
+    dayUid,
+    itemKey,
+    itemName,
+    note,
+    photoPath,
+    photoUrl,
+    createdAt,
+    byName,
+    resolvedAt,
+    resolvedBy,
+    changedAt,
+    pending,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MaterialIssue &&
+          other.id == this.id &&
+          other.uid == this.uid &&
+          other.projectId == this.projectId &&
+          other.dayUid == this.dayUid &&
+          other.itemKey == this.itemKey &&
+          other.itemName == this.itemName &&
+          other.note == this.note &&
+          other.photoPath == this.photoPath &&
+          other.photoUrl == this.photoUrl &&
+          other.createdAt == this.createdAt &&
+          other.byName == this.byName &&
+          other.resolvedAt == this.resolvedAt &&
+          other.resolvedBy == this.resolvedBy &&
+          other.changedAt == this.changedAt &&
+          other.pending == this.pending);
+}
+
+class MaterialIssuesCompanion extends UpdateCompanion<MaterialIssue> {
+  final Value<int> id;
+  final Value<String> uid;
+  final Value<int> projectId;
+  final Value<String> dayUid;
+  final Value<String> itemKey;
+  final Value<String> itemName;
+  final Value<String> note;
+  final Value<String?> photoPath;
+  final Value<String?> photoUrl;
+  final Value<String> createdAt;
+  final Value<String?> byName;
+  final Value<String?> resolvedAt;
+  final Value<String?> resolvedBy;
+  final Value<String> changedAt;
+  final Value<bool> pending;
+  const MaterialIssuesCompanion({
+    this.id = const Value.absent(),
+    this.uid = const Value.absent(),
+    this.projectId = const Value.absent(),
+    this.dayUid = const Value.absent(),
+    this.itemKey = const Value.absent(),
+    this.itemName = const Value.absent(),
+    this.note = const Value.absent(),
+    this.photoPath = const Value.absent(),
+    this.photoUrl = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.byName = const Value.absent(),
+    this.resolvedAt = const Value.absent(),
+    this.resolvedBy = const Value.absent(),
+    this.changedAt = const Value.absent(),
+    this.pending = const Value.absent(),
+  });
+  MaterialIssuesCompanion.insert({
+    this.id = const Value.absent(),
+    required String uid,
+    required int projectId,
+    required String dayUid,
+    required String itemKey,
+    required String itemName,
+    required String note,
+    this.photoPath = const Value.absent(),
+    this.photoUrl = const Value.absent(),
+    required String createdAt,
+    this.byName = const Value.absent(),
+    this.resolvedAt = const Value.absent(),
+    this.resolvedBy = const Value.absent(),
+    required String changedAt,
+    this.pending = const Value.absent(),
+  }) : uid = Value(uid),
+       projectId = Value(projectId),
+       dayUid = Value(dayUid),
+       itemKey = Value(itemKey),
+       itemName = Value(itemName),
+       note = Value(note),
+       createdAt = Value(createdAt),
+       changedAt = Value(changedAt);
+  static Insertable<MaterialIssue> custom({
+    Expression<int>? id,
+    Expression<String>? uid,
+    Expression<int>? projectId,
+    Expression<String>? dayUid,
+    Expression<String>? itemKey,
+    Expression<String>? itemName,
+    Expression<String>? note,
+    Expression<String>? photoPath,
+    Expression<String>? photoUrl,
+    Expression<String>? createdAt,
+    Expression<String>? byName,
+    Expression<String>? resolvedAt,
+    Expression<String>? resolvedBy,
+    Expression<String>? changedAt,
+    Expression<bool>? pending,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (uid != null) 'uid': uid,
+      if (projectId != null) 'project_id': projectId,
+      if (dayUid != null) 'day_uid': dayUid,
+      if (itemKey != null) 'item_key': itemKey,
+      if (itemName != null) 'item_name': itemName,
+      if (note != null) 'note': note,
+      if (photoPath != null) 'photo_path': photoPath,
+      if (photoUrl != null) 'photo_url': photoUrl,
+      if (createdAt != null) 'created_at': createdAt,
+      if (byName != null) 'by_name': byName,
+      if (resolvedAt != null) 'resolved_at': resolvedAt,
+      if (resolvedBy != null) 'resolved_by': resolvedBy,
+      if (changedAt != null) 'changed_at': changedAt,
+      if (pending != null) 'pending': pending,
+    });
+  }
+
+  MaterialIssuesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? uid,
+    Value<int>? projectId,
+    Value<String>? dayUid,
+    Value<String>? itemKey,
+    Value<String>? itemName,
+    Value<String>? note,
+    Value<String?>? photoPath,
+    Value<String?>? photoUrl,
+    Value<String>? createdAt,
+    Value<String?>? byName,
+    Value<String?>? resolvedAt,
+    Value<String?>? resolvedBy,
+    Value<String>? changedAt,
+    Value<bool>? pending,
+  }) {
+    return MaterialIssuesCompanion(
+      id: id ?? this.id,
+      uid: uid ?? this.uid,
+      projectId: projectId ?? this.projectId,
+      dayUid: dayUid ?? this.dayUid,
+      itemKey: itemKey ?? this.itemKey,
+      itemName: itemName ?? this.itemName,
+      note: note ?? this.note,
+      photoPath: photoPath ?? this.photoPath,
+      photoUrl: photoUrl ?? this.photoUrl,
+      createdAt: createdAt ?? this.createdAt,
+      byName: byName ?? this.byName,
+      resolvedAt: resolvedAt ?? this.resolvedAt,
+      resolvedBy: resolvedBy ?? this.resolvedBy,
+      changedAt: changedAt ?? this.changedAt,
+      pending: pending ?? this.pending,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (uid.present) {
+      map['uid'] = Variable<String>(uid.value);
+    }
+    if (projectId.present) {
+      map['project_id'] = Variable<int>(projectId.value);
+    }
+    if (dayUid.present) {
+      map['day_uid'] = Variable<String>(dayUid.value);
+    }
+    if (itemKey.present) {
+      map['item_key'] = Variable<String>(itemKey.value);
+    }
+    if (itemName.present) {
+      map['item_name'] = Variable<String>(itemName.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (photoPath.present) {
+      map['photo_path'] = Variable<String>(photoPath.value);
+    }
+    if (photoUrl.present) {
+      map['photo_url'] = Variable<String>(photoUrl.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<String>(createdAt.value);
+    }
+    if (byName.present) {
+      map['by_name'] = Variable<String>(byName.value);
+    }
+    if (resolvedAt.present) {
+      map['resolved_at'] = Variable<String>(resolvedAt.value);
+    }
+    if (resolvedBy.present) {
+      map['resolved_by'] = Variable<String>(resolvedBy.value);
+    }
+    if (changedAt.present) {
+      map['changed_at'] = Variable<String>(changedAt.value);
+    }
+    if (pending.present) {
+      map['pending'] = Variable<bool>(pending.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MaterialIssuesCompanion(')
+          ..write('id: $id, ')
+          ..write('uid: $uid, ')
+          ..write('projectId: $projectId, ')
+          ..write('dayUid: $dayUid, ')
+          ..write('itemKey: $itemKey, ')
+          ..write('itemName: $itemName, ')
+          ..write('note: $note, ')
+          ..write('photoPath: $photoPath, ')
+          ..write('photoUrl: $photoUrl, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('byName: $byName, ')
+          ..write('resolvedAt: $resolvedAt, ')
+          ..write('resolvedBy: $resolvedBy, ')
+          ..write('changedAt: $changedAt, ')
+          ..write('pending: $pending')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $RigPlansTable extends RigPlans
     with TableInfo<$RigPlansTable, RigPlanRow> {
   @override
@@ -45371,6 +46829,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $RentalReservationsTable(this);
   late final $RentalItemsTable rentalItems = $RentalItemsTable(this);
   late final $MaterialItemsTable materialItems = $MaterialItemsTable(this);
+  late final $MaterialMarksTable materialMarks = $MaterialMarksTable(this);
+  late final $MaterialIssuesTable materialIssues = $MaterialIssuesTable(this);
   late final $RigPlansTable rigPlans = $RigPlansTable(this);
   late final $NotebooksTable notebooks = $NotebooksTable(this);
   late final $NotebookSectionsTable notebookSections = $NotebookSectionsTable(
@@ -45433,6 +46893,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     rentalReservations,
     rentalItems,
     materialItems,
+    materialMarks,
+    materialIssues,
     rigPlans,
     notebooks,
     notebookSections,
@@ -46301,6 +47763,45 @@ final class $$ProjectsTableReferences
     ).filter((f) => f.projectId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_materialItemsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$MaterialMarksTable, List<MaterialMark>>
+  _materialMarksRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.materialMarks,
+    aliasName: $_aliasNameGenerator(db.projects.id, db.materialMarks.projectId),
+  );
+
+  $$MaterialMarksTableProcessedTableManager get materialMarksRefs {
+    final manager = $$MaterialMarksTableTableManager(
+      $_db,
+      $_db.materialMarks,
+    ).filter((f) => f.projectId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_materialMarksRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$MaterialIssuesTable, List<MaterialIssue>>
+  _materialIssuesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.materialIssues,
+    aliasName: $_aliasNameGenerator(
+      db.projects.id,
+      db.materialIssues.projectId,
+    ),
+  );
+
+  $$MaterialIssuesTableProcessedTableManager get materialIssuesRefs {
+    final manager = $$MaterialIssuesTableTableManager(
+      $_db,
+      $_db.materialIssues,
+    ).filter((f) => f.projectId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_materialIssuesRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -47175,6 +48676,56 @@ class $$ProjectsTableFilterComposer
           }) => $$MaterialItemsTableFilterComposer(
             $db: $db,
             $table: $db.materialItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> materialMarksRefs(
+    Expression<bool> Function($$MaterialMarksTableFilterComposer f) f,
+  ) {
+    final $$MaterialMarksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.materialMarks,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MaterialMarksTableFilterComposer(
+            $db: $db,
+            $table: $db.materialMarks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> materialIssuesRefs(
+    Expression<bool> Function($$MaterialIssuesTableFilterComposer f) f,
+  ) {
+    final $$MaterialIssuesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.materialIssues,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MaterialIssuesTableFilterComposer(
+            $db: $db,
+            $table: $db.materialIssues,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -48250,6 +49801,56 @@ class $$ProjectsTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> materialMarksRefs<T extends Object>(
+    Expression<T> Function($$MaterialMarksTableAnnotationComposer a) f,
+  ) {
+    final $$MaterialMarksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.materialMarks,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MaterialMarksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.materialMarks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> materialIssuesRefs<T extends Object>(
+    Expression<T> Function($$MaterialIssuesTableAnnotationComposer a) f,
+  ) {
+    final $$MaterialIssuesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.materialIssues,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MaterialIssuesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.materialIssues,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> rigPlansRefs<T extends Object>(
     Expression<T> Function($$RigPlansTableAnnotationComposer a) f,
   ) {
@@ -48415,6 +50016,8 @@ class $$ProjectsTableTableManager
             bool rentalReservationsRefs,
             bool rentalItemsRefs,
             bool materialItemsRefs,
+            bool materialMarksRefs,
+            bool materialIssuesRefs,
             bool rigPlansRefs,
             bool notebooksRefs,
             bool notebookSectionsRefs,
@@ -48596,6 +50199,8 @@ class $$ProjectsTableTableManager
                 rentalReservationsRefs = false,
                 rentalItemsRefs = false,
                 materialItemsRefs = false,
+                materialMarksRefs = false,
+                materialIssuesRefs = false,
                 rigPlansRefs = false,
                 notebooksRefs = false,
                 notebookSectionsRefs = false,
@@ -48630,6 +50235,8 @@ class $$ProjectsTableTableManager
                     if (rentalReservationsRefs) db.rentalReservations,
                     if (rentalItemsRefs) db.rentalItems,
                     if (materialItemsRefs) db.materialItems,
+                    if (materialMarksRefs) db.materialMarks,
+                    if (materialIssuesRefs) db.materialIssues,
                     if (rigPlansRefs) db.rigPlans,
                     if (notebooksRefs) db.notebooks,
                     if (notebookSectionsRefs) db.notebookSections,
@@ -49174,6 +50781,48 @@ class $$ProjectsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (materialMarksRefs)
+                        await $_getPrefetchedData<
+                          Project,
+                          $ProjectsTable,
+                          MaterialMark
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProjectsTableReferences
+                              ._materialMarksRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProjectsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).materialMarksRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.projectId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (materialIssuesRefs)
+                        await $_getPrefetchedData<
+                          Project,
+                          $ProjectsTable,
+                          MaterialIssue
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProjectsTableReferences
+                              ._materialIssuesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProjectsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).materialIssuesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.projectId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (rigPlansRefs)
                         await $_getPrefetchedData<
                           Project,
@@ -49325,6 +50974,8 @@ typedef $$ProjectsTableProcessedTableManager =
         bool rentalReservationsRefs,
         bool rentalItemsRefs,
         bool materialItemsRefs,
+        bool materialMarksRefs,
+        bool materialIssuesRefs,
         bool rigPlansRefs,
         bool notebooksRefs,
         bool notebookSectionsRefs,
@@ -80201,6 +81852,932 @@ typedef $$MaterialItemsTableProcessedTableManager =
       MaterialItem,
       PrefetchHooks Function({bool projectId})
     >;
+typedef $$MaterialMarksTableCreateCompanionBuilder =
+    MaterialMarksCompanion Function({
+      Value<int> id,
+      required int projectId,
+      required String dayUid,
+      required String itemKey,
+      required String itemName,
+      required String step,
+      required int count,
+      required String markedAt,
+      Value<String?> byName,
+      Value<bool> pending,
+    });
+typedef $$MaterialMarksTableUpdateCompanionBuilder =
+    MaterialMarksCompanion Function({
+      Value<int> id,
+      Value<int> projectId,
+      Value<String> dayUid,
+      Value<String> itemKey,
+      Value<String> itemName,
+      Value<String> step,
+      Value<int> count,
+      Value<String> markedAt,
+      Value<String?> byName,
+      Value<bool> pending,
+    });
+
+final class $$MaterialMarksTableReferences
+    extends BaseReferences<_$AppDatabase, $MaterialMarksTable, MaterialMark> {
+  $$MaterialMarksTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ProjectsTable _projectIdTable(_$AppDatabase db) =>
+      db.projects.createAlias(
+        $_aliasNameGenerator(db.materialMarks.projectId, db.projects.id),
+      );
+
+  $$ProjectsTableProcessedTableManager get projectId {
+    final $_column = $_itemColumn<int>('project_id')!;
+
+    final manager = $$ProjectsTableTableManager(
+      $_db,
+      $_db.projects,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_projectIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$MaterialMarksTableFilterComposer
+    extends Composer<_$AppDatabase, $MaterialMarksTable> {
+  $$MaterialMarksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dayUid => $composableBuilder(
+    column: $table.dayUid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemKey => $composableBuilder(
+    column: $table.itemKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemName => $composableBuilder(
+    column: $table.itemName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get step => $composableBuilder(
+    column: $table.step,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get count => $composableBuilder(
+    column: $table.count,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get markedAt => $composableBuilder(
+    column: $table.markedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get byName => $composableBuilder(
+    column: $table.byName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get pending => $composableBuilder(
+    column: $table.pending,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProjectsTableFilterComposer get projectId {
+    final $$ProjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MaterialMarksTableOrderingComposer
+    extends Composer<_$AppDatabase, $MaterialMarksTable> {
+  $$MaterialMarksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dayUid => $composableBuilder(
+    column: $table.dayUid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemKey => $composableBuilder(
+    column: $table.itemKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemName => $composableBuilder(
+    column: $table.itemName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get step => $composableBuilder(
+    column: $table.step,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get count => $composableBuilder(
+    column: $table.count,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get markedAt => $composableBuilder(
+    column: $table.markedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get byName => $composableBuilder(
+    column: $table.byName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get pending => $composableBuilder(
+    column: $table.pending,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProjectsTableOrderingComposer get projectId {
+    final $$ProjectsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableOrderingComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MaterialMarksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MaterialMarksTable> {
+  $$MaterialMarksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get dayUid =>
+      $composableBuilder(column: $table.dayUid, builder: (column) => column);
+
+  GeneratedColumn<String> get itemKey =>
+      $composableBuilder(column: $table.itemKey, builder: (column) => column);
+
+  GeneratedColumn<String> get itemName =>
+      $composableBuilder(column: $table.itemName, builder: (column) => column);
+
+  GeneratedColumn<String> get step =>
+      $composableBuilder(column: $table.step, builder: (column) => column);
+
+  GeneratedColumn<int> get count =>
+      $composableBuilder(column: $table.count, builder: (column) => column);
+
+  GeneratedColumn<String> get markedAt =>
+      $composableBuilder(column: $table.markedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get byName =>
+      $composableBuilder(column: $table.byName, builder: (column) => column);
+
+  GeneratedColumn<bool> get pending =>
+      $composableBuilder(column: $table.pending, builder: (column) => column);
+
+  $$ProjectsTableAnnotationComposer get projectId {
+    final $$ProjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MaterialMarksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MaterialMarksTable,
+          MaterialMark,
+          $$MaterialMarksTableFilterComposer,
+          $$MaterialMarksTableOrderingComposer,
+          $$MaterialMarksTableAnnotationComposer,
+          $$MaterialMarksTableCreateCompanionBuilder,
+          $$MaterialMarksTableUpdateCompanionBuilder,
+          (MaterialMark, $$MaterialMarksTableReferences),
+          MaterialMark,
+          PrefetchHooks Function({bool projectId})
+        > {
+  $$MaterialMarksTableTableManager(_$AppDatabase db, $MaterialMarksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MaterialMarksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MaterialMarksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MaterialMarksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> projectId = const Value.absent(),
+                Value<String> dayUid = const Value.absent(),
+                Value<String> itemKey = const Value.absent(),
+                Value<String> itemName = const Value.absent(),
+                Value<String> step = const Value.absent(),
+                Value<int> count = const Value.absent(),
+                Value<String> markedAt = const Value.absent(),
+                Value<String?> byName = const Value.absent(),
+                Value<bool> pending = const Value.absent(),
+              }) => MaterialMarksCompanion(
+                id: id,
+                projectId: projectId,
+                dayUid: dayUid,
+                itemKey: itemKey,
+                itemName: itemName,
+                step: step,
+                count: count,
+                markedAt: markedAt,
+                byName: byName,
+                pending: pending,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int projectId,
+                required String dayUid,
+                required String itemKey,
+                required String itemName,
+                required String step,
+                required int count,
+                required String markedAt,
+                Value<String?> byName = const Value.absent(),
+                Value<bool> pending = const Value.absent(),
+              }) => MaterialMarksCompanion.insert(
+                id: id,
+                projectId: projectId,
+                dayUid: dayUid,
+                itemKey: itemKey,
+                itemName: itemName,
+                step: step,
+                count: count,
+                markedAt: markedAt,
+                byName: byName,
+                pending: pending,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$MaterialMarksTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({projectId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (projectId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.projectId,
+                                referencedTable: $$MaterialMarksTableReferences
+                                    ._projectIdTable(db),
+                                referencedColumn: $$MaterialMarksTableReferences
+                                    ._projectIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$MaterialMarksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MaterialMarksTable,
+      MaterialMark,
+      $$MaterialMarksTableFilterComposer,
+      $$MaterialMarksTableOrderingComposer,
+      $$MaterialMarksTableAnnotationComposer,
+      $$MaterialMarksTableCreateCompanionBuilder,
+      $$MaterialMarksTableUpdateCompanionBuilder,
+      (MaterialMark, $$MaterialMarksTableReferences),
+      MaterialMark,
+      PrefetchHooks Function({bool projectId})
+    >;
+typedef $$MaterialIssuesTableCreateCompanionBuilder =
+    MaterialIssuesCompanion Function({
+      Value<int> id,
+      required String uid,
+      required int projectId,
+      required String dayUid,
+      required String itemKey,
+      required String itemName,
+      required String note,
+      Value<String?> photoPath,
+      Value<String?> photoUrl,
+      required String createdAt,
+      Value<String?> byName,
+      Value<String?> resolvedAt,
+      Value<String?> resolvedBy,
+      required String changedAt,
+      Value<bool> pending,
+    });
+typedef $$MaterialIssuesTableUpdateCompanionBuilder =
+    MaterialIssuesCompanion Function({
+      Value<int> id,
+      Value<String> uid,
+      Value<int> projectId,
+      Value<String> dayUid,
+      Value<String> itemKey,
+      Value<String> itemName,
+      Value<String> note,
+      Value<String?> photoPath,
+      Value<String?> photoUrl,
+      Value<String> createdAt,
+      Value<String?> byName,
+      Value<String?> resolvedAt,
+      Value<String?> resolvedBy,
+      Value<String> changedAt,
+      Value<bool> pending,
+    });
+
+final class $$MaterialIssuesTableReferences
+    extends BaseReferences<_$AppDatabase, $MaterialIssuesTable, MaterialIssue> {
+  $$MaterialIssuesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ProjectsTable _projectIdTable(_$AppDatabase db) =>
+      db.projects.createAlias(
+        $_aliasNameGenerator(db.materialIssues.projectId, db.projects.id),
+      );
+
+  $$ProjectsTableProcessedTableManager get projectId {
+    final $_column = $_itemColumn<int>('project_id')!;
+
+    final manager = $$ProjectsTableTableManager(
+      $_db,
+      $_db.projects,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_projectIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$MaterialIssuesTableFilterComposer
+    extends Composer<_$AppDatabase, $MaterialIssuesTable> {
+  $$MaterialIssuesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dayUid => $composableBuilder(
+    column: $table.dayUid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemKey => $composableBuilder(
+    column: $table.itemKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemName => $composableBuilder(
+    column: $table.itemName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get photoPath => $composableBuilder(
+    column: $table.photoPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get photoUrl => $composableBuilder(
+    column: $table.photoUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get byName => $composableBuilder(
+    column: $table.byName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get resolvedBy => $composableBuilder(
+    column: $table.resolvedBy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get changedAt => $composableBuilder(
+    column: $table.changedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get pending => $composableBuilder(
+    column: $table.pending,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProjectsTableFilterComposer get projectId {
+    final $$ProjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MaterialIssuesTableOrderingComposer
+    extends Composer<_$AppDatabase, $MaterialIssuesTable> {
+  $$MaterialIssuesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dayUid => $composableBuilder(
+    column: $table.dayUid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemKey => $composableBuilder(
+    column: $table.itemKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemName => $composableBuilder(
+    column: $table.itemName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get photoPath => $composableBuilder(
+    column: $table.photoPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get photoUrl => $composableBuilder(
+    column: $table.photoUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get byName => $composableBuilder(
+    column: $table.byName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get resolvedBy => $composableBuilder(
+    column: $table.resolvedBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get changedAt => $composableBuilder(
+    column: $table.changedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get pending => $composableBuilder(
+    column: $table.pending,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProjectsTableOrderingComposer get projectId {
+    final $$ProjectsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableOrderingComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MaterialIssuesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MaterialIssuesTable> {
+  $$MaterialIssuesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get uid =>
+      $composableBuilder(column: $table.uid, builder: (column) => column);
+
+  GeneratedColumn<String> get dayUid =>
+      $composableBuilder(column: $table.dayUid, builder: (column) => column);
+
+  GeneratedColumn<String> get itemKey =>
+      $composableBuilder(column: $table.itemKey, builder: (column) => column);
+
+  GeneratedColumn<String> get itemName =>
+      $composableBuilder(column: $table.itemName, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get photoPath =>
+      $composableBuilder(column: $table.photoPath, builder: (column) => column);
+
+  GeneratedColumn<String> get photoUrl =>
+      $composableBuilder(column: $table.photoUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get byName =>
+      $composableBuilder(column: $table.byName, builder: (column) => column);
+
+  GeneratedColumn<String> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get resolvedBy => $composableBuilder(
+    column: $table.resolvedBy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get changedAt =>
+      $composableBuilder(column: $table.changedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get pending =>
+      $composableBuilder(column: $table.pending, builder: (column) => column);
+
+  $$ProjectsTableAnnotationComposer get projectId {
+    final $$ProjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$MaterialIssuesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MaterialIssuesTable,
+          MaterialIssue,
+          $$MaterialIssuesTableFilterComposer,
+          $$MaterialIssuesTableOrderingComposer,
+          $$MaterialIssuesTableAnnotationComposer,
+          $$MaterialIssuesTableCreateCompanionBuilder,
+          $$MaterialIssuesTableUpdateCompanionBuilder,
+          (MaterialIssue, $$MaterialIssuesTableReferences),
+          MaterialIssue,
+          PrefetchHooks Function({bool projectId})
+        > {
+  $$MaterialIssuesTableTableManager(
+    _$AppDatabase db,
+    $MaterialIssuesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MaterialIssuesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MaterialIssuesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MaterialIssuesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> uid = const Value.absent(),
+                Value<int> projectId = const Value.absent(),
+                Value<String> dayUid = const Value.absent(),
+                Value<String> itemKey = const Value.absent(),
+                Value<String> itemName = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<String?> photoPath = const Value.absent(),
+                Value<String?> photoUrl = const Value.absent(),
+                Value<String> createdAt = const Value.absent(),
+                Value<String?> byName = const Value.absent(),
+                Value<String?> resolvedAt = const Value.absent(),
+                Value<String?> resolvedBy = const Value.absent(),
+                Value<String> changedAt = const Value.absent(),
+                Value<bool> pending = const Value.absent(),
+              }) => MaterialIssuesCompanion(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                dayUid: dayUid,
+                itemKey: itemKey,
+                itemName: itemName,
+                note: note,
+                photoPath: photoPath,
+                photoUrl: photoUrl,
+                createdAt: createdAt,
+                byName: byName,
+                resolvedAt: resolvedAt,
+                resolvedBy: resolvedBy,
+                changedAt: changedAt,
+                pending: pending,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String uid,
+                required int projectId,
+                required String dayUid,
+                required String itemKey,
+                required String itemName,
+                required String note,
+                Value<String?> photoPath = const Value.absent(),
+                Value<String?> photoUrl = const Value.absent(),
+                required String createdAt,
+                Value<String?> byName = const Value.absent(),
+                Value<String?> resolvedAt = const Value.absent(),
+                Value<String?> resolvedBy = const Value.absent(),
+                required String changedAt,
+                Value<bool> pending = const Value.absent(),
+              }) => MaterialIssuesCompanion.insert(
+                id: id,
+                uid: uid,
+                projectId: projectId,
+                dayUid: dayUid,
+                itemKey: itemKey,
+                itemName: itemName,
+                note: note,
+                photoPath: photoPath,
+                photoUrl: photoUrl,
+                createdAt: createdAt,
+                byName: byName,
+                resolvedAt: resolvedAt,
+                resolvedBy: resolvedBy,
+                changedAt: changedAt,
+                pending: pending,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$MaterialIssuesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({projectId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (projectId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.projectId,
+                                referencedTable: $$MaterialIssuesTableReferences
+                                    ._projectIdTable(db),
+                                referencedColumn:
+                                    $$MaterialIssuesTableReferences
+                                        ._projectIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$MaterialIssuesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MaterialIssuesTable,
+      MaterialIssue,
+      $$MaterialIssuesTableFilterComposer,
+      $$MaterialIssuesTableOrderingComposer,
+      $$MaterialIssuesTableAnnotationComposer,
+      $$MaterialIssuesTableCreateCompanionBuilder,
+      $$MaterialIssuesTableUpdateCompanionBuilder,
+      (MaterialIssue, $$MaterialIssuesTableReferences),
+      MaterialIssue,
+      PrefetchHooks Function({bool projectId})
+    >;
 typedef $$RigPlansTableCreateCompanionBuilder =
     RigPlansCompanion Function({
       Value<int> id,
@@ -82355,6 +84932,10 @@ class $AppDatabaseManager {
       $$RentalItemsTableTableManager(_db, _db.rentalItems);
   $$MaterialItemsTableTableManager get materialItems =>
       $$MaterialItemsTableTableManager(_db, _db.materialItems);
+  $$MaterialMarksTableTableManager get materialMarks =>
+      $$MaterialMarksTableTableManager(_db, _db.materialMarks);
+  $$MaterialIssuesTableTableManager get materialIssues =>
+      $$MaterialIssuesTableTableManager(_db, _db.materialIssues);
   $$RigPlansTableTableManager get rigPlans =>
       $$RigPlansTableTableManager(_db, _db.rigPlans);
   $$NotebooksTableTableManager get notebooks =>

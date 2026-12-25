@@ -20,12 +20,15 @@ import '../widgets/app_snackbar.dart';
 import '../widgets/sync/sync_conflict_history_sheet.dart';
 import 'content_sync_base_store.dart';
 import 'editing_guard.dart';
+import 'material_marks_sync.dart';
 import 'media_upload_queue.dart';
 import 'plan_library_store.dart';
 import 'project_content_sync_service.dart';
 import 'realtime_hub.dart';
 import 'sync_engine.dart';
 import 'sync_plan_applier.dart';
+
+export 'member_roles.dart' show fillMyRolesFromMembers;
 
 /// Sincroniza solo, sin que nadie pulse nada:
 /// - al volver a la app, una pasada completa;
@@ -59,6 +62,8 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
   Timer? _librarySync;
   Timer? _editDebounce;
   StreamSubscription<int>? _queueWatch;
+  StreamSubscription<Project>? _readOnlyWatch;
+  DateTime? _readOnlyNoticeAt;
   int _lastQueueCount = 0;
   DateTime? _lastFullPass;
   bool _foreground = true;
@@ -92,6 +97,43 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
             .watch()
             .map((rows) => rows.length)
             .listen(_onQueueCount);
+    _readOnlyWatch = db.readOnlyEdits.listen(_onReadOnlyEdit);
+    _materialAlerts = ref
+        .read(materialMarksSyncProvider)
+        .alerts
+        .listen(_onMaterialAlert);
+  }
+
+  StreamSubscription<MaterialAlert>? _materialAlerts;
+  StreamSubscription<String>? _materialNotices;
+
+  /// Otra persona ha avisado de un problema con el material.
+  void _onMaterialAlert(MaterialAlert a) {
+    if (!mounted) return;
+    AppSnackBar.show(
+      context,
+      '${a.by}: problema con ${a.itemName}. ${a.note}',
+      duration: const Duration(seconds: 8),
+      isError: true,
+    );
+  }
+
+  /// Ha cambiado algo de un proyecto que solo consulta, desde la pantalla que
+  /// sea: se le dice al momento, no cuando ya se ha deshecho.
+  void _onReadOnlyEdit(Project project) {
+    final last = _readOnlyNoticeAt;
+    final now = DateTime.now();
+    if (!mounted || (last != null && now.difference(last).inSeconds < 20)) {
+      return;
+    }
+    _readOnlyNoticeAt = now;
+    AppSnackBar.show(
+      context,
+      'Solo puedes ver «${project.name}»: este cambio no llega al equipo y '
+      'se deshará al sincronizar.',
+      duration: const Duration(seconds: 6),
+      isError: true,
+    );
   }
 
   @override
@@ -110,6 +152,9 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
     _librarySync?.cancel();
     _editDebounce?.cancel();
     _queueWatch?.cancel();
+    _readOnlyWatch?.cancel();
+    _materialAlerts?.cancel();
+    _materialNotices?.cancel();
     super.dispose();
   }
 
@@ -208,9 +253,13 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
     if (!identical(hub, _liveHub)) {
       await _liveNotices?.cancel();
       await _mediaNotices?.cancel();
+      await _materialNotices?.cancel();
       _liveHub = hub;
       _liveNotices = hub.snapshotNotices.listen(_onLiveNotice);
       _mediaNotices = hub.mediaNotices.listen(_onMediaNotice);
+      _materialNotices = hub.materialNotices.listen(
+        (id) => ref.read(materialMarksSyncProvider).syncCloudId(id),
+      );
     }
   }
 
@@ -229,7 +278,6 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
         if (p.cloudId case final id?) id,
     ];
     final roles = <String, String>{};
-    final codes = <String, String>{};
     try {
       final rows = await client
           .from('project_members')
@@ -238,10 +286,8 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
       for (final row in rows) {
         if (row['project_id'] case final String id) {
           roles[id] = memberRoleLabel(row['role'] as String?);
-          if (row['role'] case final String code) codes[id] = code;
         }
       }
-      await fillMyRolesFromMembers(db, codes);
     } catch (e, st) {
       // Sin la lista, se entra igual: solo falta el papel en el aviso.
       unawaited(
@@ -339,6 +385,9 @@ class _AutoSyncSchedulerState extends ConsumerState<AutoSyncScheduler>
     } catch (e, st) {
       _report(e, st);
     }
+    if (mounted) {
+      await ref.read(materialMarksSyncProvider).syncAll(all: full);
+    }
   }
 
   Future<void> _pushEdits() async {
@@ -388,30 +437,6 @@ Future<bool> liveNoticeIsNew(AppDatabase db, SnapshotNotice notice) async {
   if (project == null) return true;
   final base = await ContentSyncBaseStore.load(db, project.id);
   return base?.cloudHash != notice.hash;
-}
-
-/// Apunta en cada proyecto al que te invitaron tu papel en él (LZ.3), y
-/// lo pone en la página que le toca si aún no elegiste una (LZ.2): los
-/// eléctricos, en la de gaffer. Un papel sin página no elige ninguna.
-Future<void> fillMyRolesFromMembers(
-  AppDatabase db,
-  Map<String, String> roleByCloudId,
-) async {
-  const pageOf = {
-    'dp': 'dp',
-    'gaffer': 'gaffer',
-    'first_ac': 'first_ac',
-    'best_boy': 'gaffer',
-    'electrician': 'gaffer',
-  };
-  for (final p in await db.select(db.projects).get()) {
-    final code = roleByCloudId[p.cloudId];
-    if (code == null) continue;
-    if (p.memberRole != code) await db.setProjectMemberRole(p.id, code);
-    if (p.myRole != null) continue;
-    final page = pageOf[code];
-    if (page != null) await db.setProjectMyRole(p.id, page);
-  }
 }
 
 /// Cómo se dice en los avisos el papel de una cuenta en un proyecto

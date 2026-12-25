@@ -267,6 +267,29 @@ class CloudMediaService {
     );
   }
 
+  /// Sube una foto suelta y devuelve su dirección, sin anotarla en
+  /// `media_assets`: ahí solo escribe quien edita el proyecto, y un problema
+  /// con el material lo avisa también quien solo lo ve.
+  Future<String?> uploadLoosePhoto({
+    required String localPath,
+    required String publicId,
+  }) async {
+    if (!CloudinaryConfig.isConfigured) return null;
+    final file = File(localPath);
+    if (!file.existsSync()) return null;
+    final optimized = await MediaOptimizer.optimizeInBackground(
+      await file.readAsBytes(),
+      extension: _extFromPath(localPath),
+    );
+    final response = await _uploadToCloudinary(
+      bytes: optimized.bytes,
+      publicId: publicId,
+      extension: optimized.extension,
+    );
+    final id = response?['public_id'] as String?;
+    return id == null ? null : CloudinaryConfig.deliveryUrl(id);
+  }
+
   Future<Map<String, dynamic>?> _uploadToCloudinary({
     required Uint8List bytes,
     required String publicId,

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/app_database.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/sync/editing_guard.dart';
+import '../../core/cloud/read_only_project.dart';
 import '../../core/sync/live_editing_scope.dart';
 import '../../core/sync/realtime_hub.dart';
 import '../../core/theme/app_colors.dart';
@@ -165,13 +166,25 @@ class _StoryboardViewerState extends ConsumerState<StoryboardViewer> {
     final (:scene, :shot) = sequence[index];
     final db = ref.read(databaseProvider);
     // Otro equipo edita este plano: aquí no se toca hasta que termine.
-    final lockedBy = ref.watch(
+    final peer = ref.watch(
       liveEditingProvider.select((l) => l.holderOf(shot.uid)?.label),
     );
+    final readOnly = ref.watchReadOnly(shot.projectId);
+    // Por qué no se toca, o nulo si se puede.
+    final locked = readOnly
+        ? readOnlyLabel
+        : (peer == null ? null : 'Editando en $peer');
 
     if (AppLayout.isCompact(context)) {
       return LiveEditingScope(
-        child: _compactPage(sequence, index, scene, shot, lockedBy),
+        child: _compactPage(
+          sequence,
+          index,
+          scene,
+          shot,
+          locked,
+          readOnly: readOnly,
+        ),
       );
     }
 
@@ -221,7 +234,7 @@ class _StoryboardViewerState extends ConsumerState<StoryboardViewer> {
                               ],
                             ),
                             const SizedBox(width: AppSpacing.lg),
-                            if (lockedBy != null) ...[
+                            if (locked != null) ...[
                               const Icon(
                                 Icons.lock_outline,
                                 size: 16,
@@ -229,7 +242,7 @@ class _StoryboardViewerState extends ConsumerState<StoryboardViewer> {
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                'Editando en $lockedBy',
+                                locked,
                                 style: AppTypography.caption(
                                   palette,
                                 ).copyWith(color: const Color(0xFF7F77DD)),
@@ -249,7 +262,7 @@ class _StoryboardViewerState extends ConsumerState<StoryboardViewer> {
                                     children: [
                                       const SizedBox(width: AppSpacing.md),
                                       TextButton.icon(
-                                        onPressed: lockedBy != null
+                                        onPressed: locked != null
                                             ? null
                                             : () async {
                                                 // Dibujando o cambiando la imagen, el plano
@@ -278,7 +291,7 @@ class _StoryboardViewerState extends ConsumerState<StoryboardViewer> {
                                           label: const Text('Copiar'),
                                         ),
                                         TextButton.icon(
-                                          onPressed: lockedBy != null
+                                          onPressed: locked != null
                                               ? null
                                               : () => _removeImage(shot, path),
                                           icon: const Icon(
@@ -289,7 +302,7 @@ class _StoryboardViewerState extends ConsumerState<StoryboardViewer> {
                                         ),
                                       ],
                                       TextButton.icon(
-                                        onPressed: lockedBy != null
+                                        onPressed: locked != null
                                             ? null
                                             : () => showShotParamsSheet(
                                                 context,
@@ -312,12 +325,13 @@ class _StoryboardViewerState extends ConsumerState<StoryboardViewer> {
                                         label: const Text('Exportar'),
                                       ),
                                       TextButton.icon(
-                                        onPressed: () =>
-                                            _newShot(scene, sequence),
+                                        onPressed: readOnly
+                                            ? null
+                                            : () => _newShot(scene, sequence),
                                         icon: const Icon(Icons.add, size: 18),
                                         label: const Text('Plano nuevo'),
                                       ),
-                                      if (widget.onMore != null)
+                                      if (widget.onMore != null && !readOnly)
                                         IconButton(
                                           tooltip: 'Más opciones del plano',
                                           icon: const Icon(Icons.more_horiz),
@@ -341,7 +355,7 @@ class _StoryboardViewerState extends ConsumerState<StoryboardViewer> {
                         // El nombre del plano, en su línea y a todo lo ancho:
                         // entre los botones no se leía en el iPad.
                         IgnorePointer(
-                          ignoring: lockedBy != null,
+                          ignoring: locked != null,
                           child: _TitleField(
                             key: ValueKey('titulo_${shot.id}'),
                             large: true,
@@ -411,8 +425,9 @@ class _StoryboardViewerState extends ConsumerState<StoryboardViewer> {
     int index,
     Scene scene,
     Shot shot,
-    String? lockedBy,
-  ) {
+    String? locked, {
+    required bool readOnly,
+  }) {
     final palette = context.palette;
     final db = ref.read(databaseProvider);
     final body = AppTypography.bodyMedium(
@@ -470,13 +485,14 @@ class _StoryboardViewerState extends ConsumerState<StoryboardViewer> {
               }
             },
             itemBuilder: (_) => [
-              if (lockedBy == null)
+              if (locked == null)
                 const PopupMenuItem(value: 'params', child: Text('Datos')),
-              if (lockedBy == null)
+              if (locked == null)
                 const PopupMenuItem(value: 'image', child: Text('Imagen')),
               const PopupMenuItem(value: 'export', child: Text('Exportar')),
-              const PopupMenuItem(value: 'new', child: Text('Plano nuevo')),
-              if (widget.onMore != null)
+              if (!readOnly)
+                const PopupMenuItem(value: 'new', child: Text('Plano nuevo')),
+              if (widget.onMore != null && !readOnly)
                 const PopupMenuItem(value: 'more', child: Text('Más opciones')),
             ],
           ),
@@ -520,7 +536,7 @@ class _StoryboardViewerState extends ConsumerState<StoryboardViewer> {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   IgnorePointer(
-                    ignoring: lockedBy != null,
+                    ignoring: locked != null,
                     child: _TitleField(
                       key: ValueKey('titulo_${shot.id}'),
                       initial: scriptMarkupToPlain(shot.framing),
@@ -538,11 +554,11 @@ class _StoryboardViewerState extends ConsumerState<StoryboardViewer> {
                       ),
                     ),
                   ),
-                  if (lockedBy != null)
+                  if (locked != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
-                        'Editando en $lockedBy',
+                        locked,
                         style: AppTypography.caption(
                           palette,
                         ).copyWith(color: const Color(0xFF7F77DD)),

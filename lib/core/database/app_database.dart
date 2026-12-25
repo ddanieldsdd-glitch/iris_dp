@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import '../cloud/project_role.dart';
 import 'database_journal.dart';
 import 'local_database_backup.dart';
 import 'dart:convert';
@@ -98,6 +101,8 @@ typedef WorkspaceScene = ({
     RentalReservations,
     RentalItems,
     MaterialItems,
+    MaterialMarks,
+    MaterialIssues,
     RigPlans,
     Notebooks,
     NotebookSections,
@@ -109,6 +114,24 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   AppDatabase.forTesting(super.executor);
+
+  final _readOnlyEdits = StreamController<Project>.broadcast();
+
+  /// Alguien ha cambiado aquí un proyecto que solo consulta: no llegará a
+  /// los demás. Lo que baja de la nube no cuenta ([applyingCloud]).
+  Stream<Project> get readOnlyEdits => _readOnlyEdits.stream;
+
+  static const _applyingCloudKey = #irisApplyingCloud;
+
+  /// Hace [body] como descarga: sus cambios no son ediciones de nadie.
+  static Future<T> applyingCloud<T>(Future<T> Function() body) =>
+      runZoned(body, zoneValues: {_applyingCloudKey: true});
+
+  @override
+  Future<void> close() {
+    unawaited(_readOnlyEdits.close());
+    return super.close();
+  }
 
   @override
   int get schemaVersion => kSchemaVersion;
@@ -822,6 +845,11 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(notebookPages);
         await m.createTable(notebookImages);
       }
+      if (from < 68) {
+        // Marcas del material y sus problemas (B.5).
+        await m.createTable(materialMarks);
+        await m.createTable(materialIssues);
+      }
     },
     // Las tablas de la mezcla van en SQL directo y no las comprueba Drift:
     // hubo una base que llegó a 53 sin ellas (una build intermedia) y el
@@ -1110,6 +1138,10 @@ class AppDatabase extends _$AppDatabase {
       await (delete(
         notebookImages,
       )..where((r) => r.projectId.equals(id))).go();
+      await (delete(materialMarks)..where((r) => r.projectId.equals(id))).go();
+      await (delete(
+        materialIssues,
+      )..where((r) => r.projectId.equals(id))).go();
       await (delete(materialItems)..where((r) => r.projectId.equals(id))).go();
       await (delete(rentalItems)..where((r) => r.projectId.equals(id))).go();
       await (delete(
@@ -1262,6 +1294,12 @@ class AppDatabase extends _$AppDatabase {
       ),
     );
     final project = await getProject(projectId);
+    if (project != null &&
+        ProjectRole.isReadOnly(project.memberRole) &&
+        Zone.current[_applyingCloudKey] != true &&
+        !_readOnlyEdits.isClosed) {
+      _readOnlyEdits.add(project);
+    }
     if (project?.cloudId != null) {
       final pending =
           await (select(cloudSyncQueue)..where(
@@ -5619,7 +5657,7 @@ const kQueryIndexes = [
   ('project_annotation_documents', 'project_id'),
 ];
 
-const kSchemaVersion = 67;
+const kSchemaVersion = 68;
 
 /// Copias `antes-de-esquema-…` que se conservan.
 const kSchemaBackupsKept = 3;

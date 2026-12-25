@@ -10,7 +10,18 @@ class InviteLinksUnavailable implements Exception {
 
   @override
   String toString() =>
-      'Falta la migración 020 en Supabase: aún no se pueden crear enlaces.';
+      'Falta la migración 020 en Supabase: aún no se pueden crear enlaces. '
+      'De momento, invita escribiendo el correo.';
+}
+
+/// La nube aún no tiene la migración 023.
+class MemberAccessUnavailable implements Exception {
+  const MemberAccessUnavailable();
+
+  @override
+  String toString() =>
+      'Para cambiar el permiso de una persona falta la migración 023 en '
+      'Supabase.';
 }
 
 /// Crear, usar y retirar invitaciones (020).
@@ -35,24 +46,35 @@ class AppInviteService {
   Future<AppInvite> create({
     String? projectCloudId,
     ProjectRole? role,
+    MemberAccess? access,
     String? email,
     int maxUses = 1,
     int validDays = 30,
     int? planDays,
     String? note,
   }) => _guard(() async {
-    final raw = await _client.rpc(
-      'iris_create_invite',
-      params: {
-        'p_project': projectCloudId,
-        'p_role': role?.code,
-        'p_email': email,
-        'p_max_uses': maxUses,
-        'p_valid_days': validDays,
-        'p_plan_days': planDays,
-        'p_note': note,
-      },
-    );
+    final Object? raw;
+    try {
+      raw = await _client.rpc(
+        'iris_create_invite',
+        params: {
+          'p_project': projectCloudId,
+          'p_role': role?.code,
+          'p_email': email,
+          'p_max_uses': maxUses,
+          'p_valid_days': validDays,
+          'p_plan_days': planDays,
+          'p_note': note,
+          // Solo si hace falta: sin la 023 la función no lo conoce.
+          'p_access': ?access?.name,
+        },
+      );
+    } on PostgrestException catch (e) {
+      if (access != null && AppAccessService.isMissingFunction(e)) {
+        throw const MemberAccessUnavailable();
+      }
+      rethrow;
+    }
     final map = Map<String, dynamic>.from(raw as Map);
     return AppInvite(
       id: map['id'] as String,
@@ -64,6 +86,7 @@ class AppInviteService {
       email: email?.trim().toLowerCase(),
       projectId: projectCloudId,
       role: role,
+      access: access,
       note: note,
     );
   });

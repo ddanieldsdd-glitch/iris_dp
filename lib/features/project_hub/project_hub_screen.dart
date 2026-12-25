@@ -13,6 +13,7 @@ import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/compact_nav_shell.dart';
 import '../../core/cloud/cloud_runtime_config.dart';
+import '../../core/cloud/project_role.dart';
 import '../auth/project_activity_sheet.dart';
 import '../auth/project_team_sheet.dart';
 import '../shoot_documents/shoot_day_screen.dart';
@@ -271,6 +272,29 @@ class _ProjectHubScreenState extends ConsumerState<ProjectHubScreen> {
                     'Maestro → Set → Plano: guion, localizaciones, plantas y guion técnico.',
                     style: AppTypography.bodyMedium(palette),
                   ),
+                  if (ProjectRole.isReadOnly(widget.project.memberRole)) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    AppCard(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.visibility_outlined,
+                            color: palette.accent,
+                            size: 20,
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              'Solo consulta. Si cambias algo aquí, no lo '
+                              'verá nadie y se perderá al sincronizar.',
+                              style: AppTypography.bodyMedium(palette),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   if (_stats.isShooting && _primaryShootDoc != null) ...[
                     const SizedBox(height: AppSpacing.md),
                     AppCard(

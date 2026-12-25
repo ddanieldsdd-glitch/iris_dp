@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/cloud/project_role.dart';
 import '../../core/database/app_database.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/theme/app_colors.dart';
@@ -9,17 +10,17 @@ import '../../core/theme/app_radius.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_typography.dart';
 import '../../shared/pdf_export/rig_sheet_pdf.dart';
-import '../../shared/pdf_export/shoot_day_material.dart';
 import '../camera_plan/light_sheet_export.dart';
 import '../camera_plan/light_sheet_jobs.dart';
 import '../camera_plan/plan_elevation_screen.dart';
 import '../camera_plan/plan_gear_list.dart';
 import '../camera_plan/plan_thumbnail.dart';
 import 'light_crew_data.dart';
+import 'material_marks_view.dart';
 
 /// Vista de consulta de los eléctricos (LZ.3), pensada para el móvil: por
 /// jornada, las plantas y hojas de luz de cada esquema, lo que consume cada
-/// uno y el material de luz del día. No cambia nada del proyecto.
+/// uno y el material del día, que se marca aquí. No cambia nada del proyecto.
 class LightCrewScreen extends ConsumerStatefulWidget {
   final int projectId;
   final String projectName;
@@ -51,6 +52,9 @@ class _LightCrewScreenState extends ConsumerState<LightCrewScreen> {
       ? Future.value(widget.preloaded)
       : _load();
   int? _dayIndex;
+
+  /// Se ve el material en vez de las plantas.
+  bool _material = false;
 
   Future<LightCrewData?> _load() =>
       LightCrewData.load(ref.read(databaseProvider), widget.projectId);
@@ -85,7 +89,7 @@ class _LightCrewScreenState extends ConsumerState<LightCrewScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(widget.projectName, overflow: TextOverflow.ellipsis),
-            Text('Luz · solo consulta', style: AppTypography.caption(palette)),
+            Text('Luz de cada jornada', style: AppTypography.caption(palette)),
           ],
         ),
         actions: [
@@ -143,27 +147,43 @@ class _LightCrewScreenState extends ConsumerState<LightCrewScreen> {
                   ),
                   children: [
                     _DaySummary(day: day),
+                    const SizedBox(height: AppSpacing.md),
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Plantas')),
+                        ButtonSegment(value: true, label: Text('Material')),
+                      ],
+                      selected: {_material},
+                      onSelectionChanged: (s) =>
+                          setState(() => _material = s.first),
+                    ),
                     const SizedBox(height: AppSpacing.lg),
-                    if (day.schemes.isEmpty)
+                    if (_material)
+                      MaterialMarksView(
+                        projectId: widget.projectId,
+                        dayUid: day.day?.uid ?? '',
+                        lines: data.materialOf(day),
+                        canMark: ProjectRole.canMarkMaterial(
+                          data.project.memberRole,
+                        ),
+                      )
+                    else if (day.schemes.isEmpty)
                       Text(
                         'Ningún plano de esta jornada tiene esquema de luz.',
                         style: AppTypography.bodyMedium(palette),
                       ),
-                    for (final scheme in day.schemes) ...[
-                      _SchemeCard(
-                        scheme: scheme,
-                        info: lightSheetJob(
-                          data.plan,
-                          scheme.use,
-                          project: data.project.name,
-                        ).info,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    if (day.material.lights.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      _MaterialList(lines: day.material.lights),
-                    ],
+                    if (!_material)
+                      for (final scheme in day.schemes) ...[
+                        _SchemeCard(
+                          scheme: scheme,
+                          info: lightSheetJob(
+                            data.plan,
+                            scheme.use,
+                            project: data.project.name,
+                          ).info,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
                   ],
                 ),
               ),
@@ -352,50 +372,6 @@ class _SchemeCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _MaterialList extends StatelessWidget {
-  final List<MaterialLine> lines;
-  const _MaterialList({required this.lines});
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    (String, Color)? badge(MaterialStock s) => switch (s) {
-      MaterialStock.unchecked => null,
-      MaterialStock.reserved => ('Reservado', palette.success),
-      MaterialStock.short => ('Falta alguno', palette.warning),
-      MaterialStock.missing => ('Sin reservar', palette.error),
-    };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Material de luz del día',
-          style: AppTypography.titleMedium(palette),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        for (final line in lines)
-          ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: Text(
-              '${line.quantity}×',
-              style: AppTypography.label(palette),
-            ),
-            title: Text(line.name),
-            subtitle: line.detail.isEmpty ? null : Text(line.detail),
-            trailing: switch (badge(line.stock)) {
-              (final text, final color) => Text(
-                text,
-                style: AppTypography.caption(palette).copyWith(color: color),
-              ),
-              null => null,
-            },
-          ),
-      ],
     );
   }
 }

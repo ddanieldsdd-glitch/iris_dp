@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/sync/realtime_hub.dart';
 
+import '../../core/cloud/read_only_project.dart';
 import '../../core/database/app_database.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/theme/app_colors.dart';
@@ -1014,6 +1015,11 @@ class _StoryboardFrame extends ConsumerWidget {
   /// Cambios en la imagen o los datos: si otro equipo edita el plano, se
   /// espera a que termine.
   bool _free(BuildContext context, WidgetRef ref) {
+    if (ref.read(readOnlyProjectProvider(shot.projectId)).valueOrNull ??
+        false) {
+      AppSnackBar.show(context, readOnlyHint);
+      return false;
+    }
     final holder = ref.read(liveEditingProvider).holderOf(shot.uid);
     if (holder == null) return true;
     AppSnackBar.show(
@@ -1098,6 +1104,8 @@ class _StoryboardFrame extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Vigilado aquí para que [_free] lo sepa ya al tocar.
+    ref.watchReadOnly(shot.projectId);
     final palette = context.palette;
     final db = ref.watch(databaseProvider);
     final path = storyboardImageOf(shot);

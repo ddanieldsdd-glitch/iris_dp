@@ -2,10 +2,12 @@ import 'package:drift/drift.dart' show BooleanExpressionOperators, Value;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../access/app_invite_service.dart' show MemberAccessUnavailable;
 import '../database/app_database.dart';
 import '../cloud/cloud_session.dart';
 import '../cloud/project_role.dart';
 import '../utils/error_log.dart';
+import 'member_roles.dart';
 
 /// Push/pull de proyectos entre Drift (cache) y Supabase.
 class ProjectSyncService {
@@ -204,7 +206,30 @@ class ProjectSyncService {
         .write(ProjectsCompanion(syncUpdatedAt: Value(DateTime.now())));
   }
 
+  /// Salir de un proyecto al que te invitaron: se quita solo tu sitio en el
+  /// equipo y, cuando la nube lo confirma, la copia de este aparato. Sin
+  /// conexión no se hace nada: el proyecto volvería a bajar.
+  Future<void> leaveProject(Project project, {String? userId}) async {
+    final user = userId ?? _client.auth.currentUser?.id;
+    final cloudId = project.cloudId;
+    if (user == null || cloudId == null || project.memberRole == null) {
+      throw StateError('No estás invitado a este proyecto.');
+    }
+    await _client
+        .from('project_members')
+        .delete()
+        .eq('project_id', cloudId)
+        .eq('user_id', user);
+    if ((await fetchMemberRoles(_client, user)).containsKey(cloudId)) {
+      throw StateError('La nube no ha dejado salir del proyecto.');
+    }
+    await _db.deleteProjectFully(project.id);
+  }
+
   Future<void> deleteProject(Project project) async {
+    if (project.memberRole != null) {
+      throw StateError('Solo puede eliminarlo el dueño del proyecto.');
+    }
     if (project.cloudId != null) {
       try {
         await _client
@@ -235,6 +260,9 @@ class ProjectTeamEntry {
     this.name,
     this.email,
     this.invitationId,
+    this.access,
+    this.lastSeenAt,
+    this.tracksSeen = false,
   });
 
   final String? userId;
@@ -242,6 +270,19 @@ class ProjectTeamEntry {
   final String? email;
   final ProjectRole? role;
   final String? invitationId;
+
+  /// Permiso distinto del habitual de su puesto (023).
+  final MemberAccess? access;
+  final DateTime? lastSeenAt;
+
+  /// La nube apunta las conexiones (023).
+  final bool tracksSeen;
+
+  bool get canEdit => switch (access) {
+    MemberAccess.edit => true,
+    MemberAccess.view => false,
+    null => role?.canEdit ?? true,
+  };
 
   bool get pending => userId == null;
 }
@@ -317,29 +358,72 @@ class ProjectInviteService {
   Future<List<ProjectTeamEntry>> team(String projectCloudId) async {
     final members = await _client
         .from('project_members')
-        .select('user_id, role, profiles(display_name)')
+        .select('*, profiles(display_name)')
         .eq('project_id', projectCloudId);
     final invites = await _client
         .from('project_invitations')
-        .select('id, email, role')
+        .select()
         .eq('project_id', projectCloudId)
         .isFilter('accepted_at', null);
     return [
-      for (final m in members as List)
+      for (final m in (members as List).cast<Map<String, dynamic>>())
         ProjectTeamEntry(
           userId: m['user_id'] as String,
           name: (m['profiles'] as Map?)?['display_name'] as String?,
           role: ProjectRole.fromCode(m['role'] as String?),
+          access: MemberAccess.fromCode(m['access'] as String?),
+          lastSeenAt: DateTime.tryParse(m['last_seen_at'] as String? ?? ''),
+          tracksSeen: m.containsKey('last_seen_at'),
         ),
       for (final i in invites as List)
         ProjectTeamEntry(
           invitationId: i['id'] as String,
           email: i['email'] as String?,
           role: ProjectRole.fromCode(i['role'] as String?),
+          access: MemberAccess.fromCode(i['access'] as String?),
         ),
     ];
   }
 
+  /// Le deja editar o solo ver, sin cambiarle el puesto (023). [access] nulo:
+  /// lo habitual del puesto. La nube ajusta `can_edit` sola.
+  Future<void> setAccess(
+    String projectCloudId,
+    ProjectTeamEntry entry,
+    MemberAccess? access,
+  ) async {
+    final values = {'access': access?.name};
+    try {
+      if (entry.pending) {
+        await _client
+            .from('project_invitations')
+            .update(values)
+            .eq('id', entry.invitationId!);
+        return;
+      }
+      await _client
+          .from('project_members')
+          .update(values)
+          .eq('project_id', projectCloudId)
+          .eq('user_id', entry.userId!);
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST204' || e.code == '42703') {
+        throw const MemberAccessUnavailable();
+      }
+      rethrow;
+    }
+  }
+
+  /// Apunta que esta cuenta se ha conectado (023). Sin la 023, nada.
+  Future<void> markSeen() async {
+    try {
+      await _client.rpc('iris_seen');
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST202') rethrow;
+    }
+  }
+
+  /// Cambiar de puesto vuelve a lo habitual del nuevo (lo hace la nube).
   Future<void> setRole(
     String projectCloudId,
     ProjectTeamEntry entry,

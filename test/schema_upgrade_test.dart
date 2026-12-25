@@ -25,4 +25,27 @@ void main() {
     expect(version.data['user_version'], kSchemaVersion);
     await db.close();
   });
+
+  test(
+    'de la 67 a la 68: las marcas del material, sin tocar lo demás',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('iris_schema');
+      final file = File('${dir.path}/db.sqlite');
+      addTearDown(() => dir.delete(recursive: true));
+
+      var db = AppDatabase.forTesting(NativeDatabase(file));
+      await db.into(db.projects).insert(ProjectsCompanion.insert(name: 'P'));
+      await db.customStatement('DROP TABLE material_marks');
+      await db.customStatement('DROP TABLE material_issues');
+      await db.customStatement('PRAGMA user_version = 67');
+      await db.close();
+
+      db = AppDatabase.forTesting(NativeDatabase(file));
+      expect((await db.select(db.projects).get()).single.name, 'P');
+      expect(await db.missingTables(), isEmpty);
+      expect(await db.select(db.materialMarks).get(), isEmpty);
+      expect(await db.select(db.materialIssues).get(), isEmpty);
+      await db.close();
+    },
+  );
 }
